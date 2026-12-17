@@ -1,5 +1,17 @@
 # GHOSTBUSTERS: PARANORMAL TACTICS
-## Design Document v0.4 — December 17, 2026 (Steve's decisions locked)
+## Design Document v0.5 — December 17, 2026 (Steve's decisions locked)
+
+**v0.5 changelog (Dec 17, 2026):** Steve adopted Co-Writer Court Session IV
+("The Things We Leave Behind") after playtesting The Grandfather Clause:
+finalized Anchored rules — Guardian interposition, investigate-first play,
+controlled severance with starting equipment, destroy-vs-preserve priced in
+client emotion, Rebound only as an avoidable fallback (§5, §5.2) — Phase-Lock
+resistance that reduces control without erasing it (§6.2), Stalker support
+readability and the hesitation tell (§5), the Five-Job Ledger campaign-economy
+test and varied client incentives (§8.4), and The Grandfather Clause prototype
+record (§10, §13). All three scope-order prototypes (Animator, Vapor,
+Anchored) are now built, playtested, and hosted. Fo's Sedgewick first-level
+spec is unchanged.
 
 **v0.4 changelog (Dec 17, 2026):** Steve adopted Co-Writer Court Session III
 ("The Phantom, the Debrief, and the Price of Knowing") after playtesting The
@@ -347,12 +359,28 @@ multiplying combat engines:
   vulnerable. Tell: a persistent disturbance tracking one squad member;
   regrouping within support range is the counter. Same phase/manifest
   systems as Flanker — different target selection, not a new system.
-- **Anchored — Guardian:** defends its anchor object. Tell: repeatedly
-  interposes itself between the squad and one specific object; protective
-  positioning reveals the anchor.
-- **Anchored — Rebound:** reconstitutes near its anchor after first collapse.
-  Tell: visible spectral tether to the anchor; one reconstitution maximum,
-  and the objective changes the moment the tether shows.
+  **Readability (adopted v0.5):** support is shown contextually, never as
+  permanent circles (phone clutter). A buster is *supported* when an ally is
+  within 3 traversable tiles — path distance, not geometry through walls.
+  On selection, supported allies get a subtle outline, an unsupported buster
+  gets an isolation warning, and a faint radius overlay appears; when a
+  Stalker targets someone, the disturbance follows them, the isolation
+  warning pulses, and the threatened area shows before manifestation. The
+  best tell: the disturbance visibly hesitates, diminishes, or withdraws
+  when its target regains support — the player sees their own action change
+  enemy behavior. Support reduces vulnerability; it never grants immunity,
+  and must never reward a permanent deathball.
+- **Anchored — Guardian:** defends its anchor object. Tell: deterministic
+  interposition — when a buster approaches the protected object, the ghost
+  steps onto the tile between buster and object, without attacking, and
+  adjusts when the buster repositions. Protective positioning reveals the
+  anchor; no quest marker, highlight, or arrow ever does (adopted v0.5).
+- **Anchored — Rebound:** reconstitutes near its anchor after first collapse
+  — but only as a fallback (adopted v0.5, §5.2): if the ghost is weakened
+  before its anchor is identified or neutralized. Investigating first avoids
+  Rebound entirely. Tell: visible spectral tether to the anchor; one
+  reconstitution maximum, and the objective changes the moment the tether
+  shows.
 
 ### 5.1 The Seven Classes as Enemy Archetypes
 
@@ -367,8 +395,8 @@ multiplying combat engines:
 | **VII** | Godlike: deities, demons, metaspectres | Boss encounters; multi-phase; cannot simply be trapped — weaken, banish, or contain via story device | Gozer, Vigo, Samhain, Idulnas, Garraka-tier |
 
 ### 5.2 Trait System (Description tags → mechanics)
-- **Free-Roaming:** moves anywhere; **Anchored:** bound to a room/object —
-  destroy/move the anchor to force it out or weaken it.
+- **Free-Roaming:** moves anywhere; **Anchored:** bound to a room/object
+  (full rules below).
 - **Repeater:** returns on a cycle (every N rounds / nightly) until its
   source is disabled — a mission timer with teeth.
 - **Animator:** possesses objects → animated-object enemies spawn.
@@ -410,16 +438,42 @@ sight); Anchored establishes that busting requires understanding, not just
 overpowering. Mimic/Trickster/Haunter are postponed as dedicated systems —
 scripted tastes only until detection UI and player expectations are firm.
 Anchored combines with Animator or Vapor, so this is not three separate
-enemy architectures.
+enemy architectures. All three scope-order prototypes are built, playtested,
+and hosted (§10, Appendix B); Disguised/Deceiver/Haunter remain deferred.
 
-**Anchored rule:** one mandatory reconstitution at most. First weakening →
-collapse → reconstitute near the anchor with a visible spectral tether →
-Spirit Guide updates → the encounter becomes investigation/containment, not
-another damage cycle. Players who already know the trait can identify the
-anchor first and skip the surprise; research lets you skip it too. Never
-require repeating an identical combat phase to prove the mechanic was
-understood. Anchor objects may be sentimental (grandma's clock):
-destroy-vs-preserve carries client-satisfaction weight, not only dollars.
+**Anchored rules (finalized v0.5, Session IV + The Grandfather Clause
+playtest):** observation becomes strategy. The Guardian's deterministic
+interposition (§5) reveals what the ghost protects; approaching or PKE
+scanning that object identifies it ("UNUSUAL RESONANCE DETECTED — POSSIBLE
+ANCHOR IDENTIFIED," tether briefly visible) and changes the objective:
+weakening alone may not suffice. While anchored, the ghost cannot be trapped
+or dragged, and the game refuses honestly at no action cost ("It won't hold
+— something is anchoring it") rather than silently disabling buttons.
+
+Two solutions, always, mirroring the Fridge grammar (§3.2):
+- **Destroy the anchor:** immediate severance, fastest capture — priced in
+  client emotion, not just money. Anchor objects may be sentimental (a late
+  husband's clock): destruction means property damage *plus* severe client
+  dissatisfaction and reputation consequences. Irreplaceable is not an
+  appliance with a bigger price tag.
+- **Preserve the anchor:** controlled severance with starting equipment,
+  pre-research — one buster channels at the anchor while a partner assists
+  or distracts/suppresses the ghost, finishing in a round; solo severance
+  works across rounds but is risky and interruptible if the channeler is
+  hit. Same grammar as Fridge exorcism: teamwork safer, never mandatory.
+  Costs actions, positioning, and exposure; satisfaction and reputation
+  survive with the object. Resonance Severance (§6.2) later makes it
+  faster and safer, never newly possible.
+
+**Rebound is a fallback, never a gate:** it fires only if the ghost is
+weakened to collapse before its anchor is identified or neutralized —
+collapse → anchor strikes/flares → visible tether → one reconstitution →
+"ANCHORED — REBOUND OBSERVED" → the encounter becomes
+investigation/containment, not another damage cycle. Investigating first
+avoids Rebound entirely; that avoidance is the reward for observation.
+Capped at one reconstitution, ever; after the anchor is neutralized the
+ghost stays weakened and containable. Never require repeating an identical
+combat phase to prove the mechanic was understood.
 
 ### 5.3 Weaknesses & Research (Steve's "find weaknesses of specific ghosts")
 Every ghost species has hidden traits revealed by:
@@ -494,11 +548,23 @@ research, build time, and the slot):
 - **Phase-Lock Stream** (Vapor; Proton Tech): a manifested ghost struck by
   it cannot phase on its next movement — temporarily convinced that walls
   exist. Costs extra pack heat; also interferes with other phasing movement.
-  Duration and Class VI/VII resistance tiers are tuning questions; it must
-  reward good positioning, not replace it.
+  It must reward good positioning, not replace it. **Resistance (adopted
+  v0.5): resistance reduces control, never erases it.** Starting tiers:
+  Classes III–V lose one complete phase-movement opportunity; Class VI loses
+  its next attempted phasing action (ordinary movement and other abilities
+  remain); Class VII has a specific phase-dependent action interrupted
+  (e.g. a focal-point teleport) while its other attacks function. Tiers
+  ultimately key off Intensity, traits, and encounter rules, not Class
+  alone — Class is nature, not power, and an intense Class IV may resist
+  more than a weak Class VI. Anti-stunlock: after a successful Phase-Lock
+  the entity gains temporary resistance to repeats until it completes a
+  movement opportunity. The first successful use always does something
+  meaningful to an eligible phase action: research creates opportunities,
+  it does not delete boss mechanics.
 - **Resonance Severance Mode** (Anchored; Capture & Containment + Slime &
   Support): a modified slime tether disconnects ghost from anchor, anchor
-  intact — grandma's clock survives, client satisfaction included. Tether
+  intact — grandma's clock survives, client satisfaction included, faster
+  and safer than starting-equipment severance (§5.2). Tether
   breaks if the buster is displaced or incapacitated; also weakens
   possession links and haunting focal points.
 
@@ -611,6 +677,35 @@ After each job, the Face can haggle: push for full fee (Charm check vs.
 client mood/damage), accept a discount for reputation, or walk away
 (Venkman style — risky, sometimes they cave). Small, funny, characterful.
 
+**Varied client incentives (adopted v0.5):** clients want different things —
+speed, preservation, discretion, or simply an end to the terror — and
+bonuses must reflect that mix. If every job pays a swift-resolution bonus,
+the campaign economy quietly drags every decision toward demolition;
+preservation-minded clients (Mrs. Halloran pays for *careful*, not fast)
+keep smash-vs-save a real choice.
+
+### 8.4 The Five-Job Ledger (campaign-economy test, adopted v0.5)
+
+Steve playing both Fridge solutions proves both are interesting, not that
+both survive campaign financial pressure. The test: five consecutive
+comparable possessed-object jobs with simplified payroll, pack recharge,
+damage, injury recovery, satisfaction, reputation, and research spend,
+played three ways — **Demolition Crew** (prioritize Overload),
+**Conservationists** (prioritize exorcism), **Practical Ghostbusters**
+(mixed, by circumstance). Measure net campaign profit; mission
+duration/actions (Overload must actually be faster); squad condition
+(injuries, fatigue, lost actions, equipment failures); client satisfaction
+(proportionate — one fridge can't ruin a campaign); future opportunities
+(job availability, contract quality, bonuses, negotiation leverage); and
+player choice plus reasoning recorded *before* the invoice reveal.
+Controlled variations: financial pressure, injured squad, valuable
+property, high threat, and research unlocked — including whether
+Possession Disruption (§6.2) improves the options or obsoletes both
+originals. Success is not an artificial 50/50 split: both approaches chosen
+voluntarily, both campaign-sustainable, preference shifting with
+circumstances, and players explaining decisions in human terms ("I hated
+destroying that clock, but I couldn't risk losing Theo").
+
 ---
 
 ## 9. Difficulty, Fail States, Consequences
@@ -719,6 +814,30 @@ roh," and hiding Theo behind a bookcase (Patient Hunt instinct; no wall-shot
 attempt). The Fridge proved the environment can become the enemy; The
 Wallflower proves it can stop being your friend.
 
+**Prototype mission — "The Grandfather Clause" (adopted v0.5):** the
+Anchored proof-of-thesis, web lab, June + Theo in Mrs. Halloran's living
+room ($1,000 fee; she asked twice to be careful with her belongings, and
+pays a preservation bonus, not a swift bonus). The antique grandfather
+clock is never highlighted, outlined, or marked; the Guardian reveals it by
+deterministic interposition when a buster approaches, investigate/scan
+identifies the anchor, and the priced choice is destroy (immediate
+severance, $250 damage, satisfaction crash, reputation damaged) vs.
+preserve (controlled severance, partner assist/distract or risky solo,
++$200, clock and client intact). Rebound fired only on the attack-first
+path; anchored trap/drag attempts refuse honestly. Playtested Dec 17, 2026:
+Steve called it fun with a neat twist — "Gotta protect the clock too!" —
+a fun inversion/evolution of the Fridge. Debrief ("What made you think the
+clock mattered?"): it was her husband's clock, *and* he could totally tell
+the ghost was protecting it, especially when he got close — Co-Writer's
+success criterion met, behavior and emotion both landing. He preserved the
+clock, Rebound happened, and he finished by concentrating on the clock
+with one buster while the other pulled the ghost into the trap. (Janine
+deducting a Christmas bonus for a destroyed clock stays a joke, not a
+mechanic.) The trilogy framing: **The Fridge Incident — the environment
+attacks you. The Wallflower — the environment cannot protect you. The
+Grandfather Clause — defeating the enemy requires understanding what
+matters to it.**
+
 ## 11. Campaign Arc — ~40 Jobs, EPIC (locked)
 
 **Campaign length locked Dec 17, 2026: ~40 jobs.** Three acts below are
@@ -797,8 +916,11 @@ Mute button always. No copyrighted music.
   scanning/weaknesses, loadouts, and ghost traits in adopted scope order —
   **Animator** (The Fridge Incident — built, playtested, hosted), then
   **Vapor** (The Wallflower — built, playtested, hosted), then **Anchored**
-  (prototype next; Guardian/Rebound archetypes specced §5);
-  Disguised/Deceiver/Haunter deferred (§5.2). Fairness
+  (The Grandfather Clause — built, playtested, hosted). All three
+  scope-order prototypes are done; next design-lab steps are the Five-Job
+  Ledger economy test (§8.4) alongside Fo's Sedgewick slice (her
+  first-level spec unchanged), with Disguised/Deceiver/Haunter still
+  deferred (§5.2). Fairness
   contract, complexity budget, and tactical event log (§3.6) apply from the
   first trait onward.
 - **Phase 3 — City & Economy:** borough map, PKE Surge, payroll/debt,
@@ -840,6 +962,15 @@ numbers in this doc are starting points, tuned by feel.
     knowledge levels (§5.3), routine-wipe consequences and no cross-campaign
     intelligence (§9, §9.1), research showcase tech (§6.2), six behavior
     archetypes (§5), The Wallflower prototype (§10).
+11. **NEW (v0.5) — Co-Writer Court Session IV:** ✅ Steve adopted "The
+    Things We Leave Behind" as integrated above: finalized Anchored rules —
+    Guardian interposition, investigate-first play, controlled severance
+    with starting equipment, destroy-vs-preserve priced in client emotion,
+    Rebound only as an avoidable fallback (§5, §5.2) — Phase-Lock
+    resistance tiers + anti-stunlock (§6.2), Stalker contextual support
+    display + hesitation tell (§5), Five-Job Ledger test + varied client
+    incentives (§8.4), The Grandfather Clause prototype (§10). Fo's
+    Sedgewick first-level spec unchanged.
 
 ## Appendix A — Sources Consulted (Dec 17, 2026)
 
@@ -884,7 +1015,10 @@ ghost AI + slime, stamina regen. This doc's tactical layer (§3) is that
 loop, grown up. Web-lab prototypes: The Fridge Incident (Animator) —
 https://bunksteve.github.io/paranormal-tactics/fridge-incident.html;
 The Wallflower (Vapor) —
-https://bunksteve.github.io/paranormal-tactics/wallflower.html.
+https://bunksteve.github.io/paranormal-tactics/wallflower.html;
+The Grandfather Clause (Anchored) —
+https://bunksteve.github.io/paranormal-tactics/grandfather-clause.html
+(commit 3bfc778).
 
 ## Appendix C — Co-Writer Court (Dec 17, 2026)
 
@@ -892,10 +1026,13 @@ https://bunksteve.github.io/paranormal-tactics/wallflower.html.
 Copilot), critiqued by Duncan, revised by Co-Writer in response, and adopted
 by Steve into v0.3. Session III ("The Phantom, the Debrief, and the Price of
 Knowing") followed The Fridge Incident playtest and was adopted into v0.4
-after The Wallflower playtest. Working papers live beside this doc:
+after The Wallflower playtest. Session IV ("The Things We Leave Behind")
+followed, and was adopted into v0.5 after The Grandfather Clause playtest.
+Working papers live beside this doc:
 `co-pilot-proposal-assessment.md`, `duncan-pushbacks-for-co-writer.txt`,
 `co-writer-response-synthesis.md`, `duncan-reply-to-co-writer-round2.txt`,
-`co-writer-session-iii-synthesis.md`. Thesis, final form: **GHOSTS CHEAT.
+`co-writer-session-iii-synthesis.md`, `duncan-reply-to-co-writer-round3.txt`,
+`co-writer-session-iv-synthesis.md`. Thesis, final form: **GHOSTS CHEAT.
 SCIENCE CHEATS BACK. AND SOMEBODY HAS TO PAY FOR THE REFRIGERATOR.**
 
 *— Duncan, Dec 17, 2026. Who ya gonna call, fren?*
