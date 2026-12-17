@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ghostbusters: Paranormal Tactics — Vertical Slice</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0d1017;color:#eef1f6;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:10px}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:21px;margin:4px 0}h1 span{color:#ff8c2e}.sub{color:#9aa7bd;font-size:13px;line-height:1.45}
+.hud{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pill{background:#182136;border:1px solid #2b3a5c;border-radius:999px;padding:5px 10px;font-size:13px}
+canvas{width:100%;background:linear-gradient(#1b2340,#10182c);border:1px solid #2b3a5c;border-radius:12px;touch-action:manipulation}
+.card{background:#131b2c;border:1px solid #2b3a5c;border-radius:12px;padding:12px;margin:10px 0;line-height:1.5;font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button{flex:1 1 30%;padding:12px 6px;border-radius:10px;border:1px solid #3a4a6b;background:#1d2942;color:#eef1f6;font-size:14px;font-weight:650;cursor:pointer}
+button.on{background:#ff8c2e;color:#1a1206;border-color:#ff8c2e}button:disabled{opacity:.38}
+button.big{flex-basis:100%;background:#2e7d5b;border-color:#2e7d5b;color:#fff}
+.paper{background:#f4ecd8;color:#26221a;border-radius:6px;padding:16px;font-family:Georgia,serif}
+.paper table{width:100%;border-collapse:collapse}.paper td{padding:4px 0;border-bottom:1px dotted #999}
+#log{color:#9aa7bd;font-size:12.5px;max-height:110px;overflow:auto;line-height:1.55}
+label{display:flex;gap:8px;align-items:center;background:#182136;border:1px solid #2b3a5c;padding:10px;border-radius:10px;margin:8px 0}
+</style></head><body><div class="wrap">
+<h1>🚫👻 Ghostbusters: <span>Paranormal Tactics</span></h1>
+<div class="sub">Phase 1 vertical slice — personal fan game. Job 1: the original four. After that, they mentor your recruits. Wrangle → drag → trap. Mind the furniture: the invoice is watching.</div>
+<div class="hud" id="hud"></div>
+<div id="screen"></div>
+<div id="log"></div>
+</div>
+<script>
+"use strict";
+/* ===== Pure logic (headless-testable) ===== */
+const Core={
+ invoice(fee,damage,bonus){return fee-damage+(bonus||0);},
+ canCapture(ghostStam,distToTrap){return ghostStam<=50&&distToTrap<=1;},
+ streamDrain(crossed,amp,weakness){return 25+(crossed?10:0)+(amp?10:0)+(weakness?15:0);},
+ pkeAfter(pke,captures){return Math.min(100,pke+captures*7);}
+};
+if(typeof module!=="undefined"&&module.exports)module.exports=Core;
+/* ===== Game ===== */
+if(typeof document!=="undefined"){
+const W=11,H=8,KEY="gb-paranormal-tactics-save-v1";
+const JOBS=[
+ {title:"Job 1 — The Sedgewick Ballroom",place:"🏨 Sedgewick Hotel",fee:5000,obstacles:["2,2","8,2","5,3","2,5","8,5"],ghosts:[{type:"Class V Free-Roamer (Slimer-type)",icon:"🟢",stam:100,x:5,y:1,speed:3,slime:true}],intro:"Peter, Ray, Egon, Winston — one last ride as the field team. A Class V free-roamer is eating the ballroom. Fee $5,000. Try not to redecorate."},
+ {title:"Job 2 — The Library Stacks",place:"📚 Public Library",fee:3500,obstacles:["2,1","3,1","7,1","8,1","2,4","3,4","7,4","8,4","5,6"],ghosts:[{type:"Class IV Librarian",icon:"👵",stam:120,x:5,y:1,speed:2,slime:false}],intro:"The original four mentor from the firehouse now. Your recruits take the stacks. She hates noise — research may help."},
+ {title:"Job 3 — The Haunted Apartment",place:"🏢 Upper West Side Apartment",fee:6000,obstacles:["3,2","7,2","5,4","3,6","7,6"],ghosts:[{type:"Class III Jogger Ghost",icon:"🏃",stam:90,x:3,y:1,speed:3,slime:false},{type:"Class VI Terror Pup",icon:"🐺",stam:110,x:8,y:1,speed:4,slime:true}],intro:"Two entities, one very nervous client. PKE is climbing because you keep winning, fren. Funny how that works."}
+];
+const MENTORS=[["Peter","Face"],["Ray","Wrangler"],["Egon","Scientist"],["Winston","Trapper"]];
+const CANDIDATES=[
+ {name:"Maya",icon:"🟠",mentor:"Ray",trait:"Former exterminator",cost:0},
+ {name:"Deshawn",icon:"🔵",mentor:"Winston",trait:"Steady paycheck believer",cost:0},
+ {name:"Priya",icon:"🟣",mentor:"Egon",trait:"Grad student, PKE nerd",cost:600},
+ {name:"Lou",icon:"🟡",mentor:"Peter",trait:"Haunted-house actor",cost:450}];
+let S=null; // state
+function fresh(aa){return{screen:"firehouse",money:2000,pke:10,job:0,aintAfraid:!!aa,research:{},hired:[0,1],captured:0,log:[]};}
+let memSave=null; // fallback when localStorage is blocked (iOS file viewer / sandboxed iframe)
+function save(manual){
+ if(!S)return;
+ if(S.aintAfraid||manual){
+  memSave=JSON.stringify(S);
+  try{localStorage.setItem(KEY,memSave);}catch(e){/* storage denied — keep playing, save lives in memory */}
+ }
+}
+function autosave(){if(S&&S.aintAfraid)save(false); renderHud();}
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||memSave);}catch(e){try{return JSON.parse(memSave);}catch(e2){return null;}}}
+let M=null; // mission
+const $=id=>document.getElementById(id);
+const key=(x,y)=>x+","+y,dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+function log(t){S.log.unshift(t);S.log=S.log.slice(0,30);$("log").innerHTML=S.log.join("<br>");}
+function renderHud(){
+ $("hud").innerHTML=`<span class="pill">💵 $${S.money.toLocaleString()}</span><span class="pill">📟 City PKE ${S.pke}%</span><span class="pill">👻 Contained ${S.captured}</span><span class="pill">${S.aintAfraid?"🚫👻 Ain't Afraid: ON (autosave, no take-backs)":"💾 Normal mode"}</span>`+(M?`<span class="pill">🧾 Damage $${M.damage.toLocaleString()}</span><span class="pill">Round ${M.round}</span>`:"");
+}
+function title(){
+ M=null;S.screen="title";
+ $("screen").innerHTML=`<div class="card"><b>New campaign</b> — 3-job vertical slice of the ~40-job epic.
+ <label><input type="checkbox" id="aa" ${S.aintAfraid?"checked":""}> <span><b>Ain't Afraid mode</b> — Ironman: autosaves after every round & choice, no manual saves, no take-backs.</span></label>
+ <div class="btns"><button class="big" id="new">▶ Start Job 1 — Original Four</button>
+ <button id="cont">↻ Continue saved campaign</button><button id="how">❓ How to play</button></div>
+ <div id="howtxt"></div></div>`;
+ $("new").onclick=()=>{S=fresh($("aa").checked);log("📞 Janine: 'Ghostbusters, whaddaya want?' Campaign started"+(S.aintAfraid?" in Ain't Afraid mode. No take-backs.":""));save(true);firehouse();window.scrollTo(0,0);};
+ $("cont").onclick=()=>{const s=load();if(!s){alert("No save found yet, fren.");return;}S=s;log("↻ Campaign loaded.");firehouse();};
+ $("how").onclick=()=>{$("howtxt").innerHTML=`<p>Tap a buster (2 AP). <b>Move</b> up to 4 tiles/AP (green). <b>Stream</b>: tap a ghost in range 5 with line of sight — drains stamina, drags it 1 tile toward you; 2+ streams/round = crossed-stream bonus. <b>Trap</b>: deploy next to a buster. <b>Spring</b> when ghost ≤50 stamina on/next to a trap. Missed streams break furniture ($). Ghosts hunt and slime adjacent busters (−1 AP). Capture all ghosts to get paid: fee − damage = payday. Every bust raises City PKE.</p>`;};
+ renderHud();
+}
+function firehouse(){
+ M=null;S.screen="firehouse";autosave();
+ if(S.job>=JOBS.length){$("screen").innerHTML=`<div class="card"><h2>🎉 Vertical slice complete!</h2><p>Three jobs busted, $${S.money.toLocaleString()} in the bank, City PKE at ${S.pke}% and climbing — success makes it worse, exactly as designed. The full campaign runs ~40 jobs: Peck, Ghost Smashers, Vigo, Shandor, 55 Central Park West.</p><p>${S.aintAfraid?"🚫👻 Ain't Afraid run. Paid in full. No take-backs. Janine respects you.":""}</p><div class="btns"><button class="big" onclick="location.reload()">↺ Back to title</button></div></div>`;renderHud();return;}
+ const job=JOBS[S.job];
+ let hireHtml="",researchHtml="";
+ if(S.job>=1){
+  hireHtml=`<h3>🧑‍🤝‍🧑 Recruits (mentors: ${MENTORS.map(m=>m[0]+"="+m[1]).join(", ")})</h3>`+CANDIDATES.map((c,i)=>{
+   const hired=S.hired.includes(i);
+   return `<p>${c.icon} <b>${c.name}</b> — mentor ${c.mentor}, ${c.trait}. ${hired?"✅ On roster":`<button data-hire="${i}" ${S.money<c.cost?"disabled":""}>Hire $${c.cost}</button>`}</p>`;}).join("");
+  researchHtml=`<h3>🔬 Egon's Lab — research</h3>
+   <p>${S.research.weakness?"✅ Tobin's Weakness Index: +15 stream drain vs known ghosts.":`<button data-res="weakness" ${S.money<800?"disabled":""}>Tobin's Weakness Index — $800</button> Learn specific ghosts' weaknesses.`}</p>
+   <p>${S.research.amp?"✅ Capture-Stream Amplifier: +10 drain.":`<button data-res="amp" ${S.money<700?"disabled":""}>Capture-Stream Amplifier — $700</button>`}</p>
+   <p>${S.research.trap?"✅ Trap Mk II: spring from 2 tiles away.":`<button data-res="trap" ${S.money<500?"disabled":""}>Trap Mk II — $500</button>`}</p>`;
+ }
+ $("screen").innerHTML=`<div class="card"><h2>🚒 Firehouse — Hook & Ladder No. 8</h2>
+ <p><b>${job.title}</b> · ${job.place} · Fee $${job.fee.toLocaleString()}</p><p>${job.intro}</p>
+ ${S.job===0?`<p>Field team: 🕶️ Peter (Face) · 📚 Ray (Wrangler) · 🧪 Egon (Scientist) · 🔧 Winston (Trapper). After this job they mentor your hires.</p>`:`<p>Field team: your hired recruits. Mentors on radio.</p>`}
+ ${hireHtml}${researchHtml}
+ <div class="btns"><button class="big" id="go">🚨 Roll out — start ${job.title.split("—")[0]}</button>
+ ${S.aintAfraid?"":`<button id="msave">💾 Manual save</button>`}<button id="quit">Title</button></div></div>`;
+ document.querySelectorAll("[data-hire]").forEach(b=>b.onclick=()=>{const i=+b.dataset.hire;S.money-=CANDIDATES[i].cost;S.hired.push(i);log(`🧑‍🤝‍🧑 Hired ${CANDIDATES[i].name} (mentor: ${CANDIDATES[i].mentor}).`);autosave();firehouse();});
+ document.querySelectorAll("[data-res]").forEach(b=>b.onclick=()=>{const r=b.dataset.res,cost={weakness:800,amp:700,trap:500}[r];S.money-=cost;S.research[r]=true;log(`🔬 Research complete: ${r}. Egon is pleased. Probably.`);autosave();firehouse();});
+ $("go").onclick=()=>{startMission();window.scrollTo(0,0);};
+ const ms=$("msave");if(ms)ms.onclick=()=>{save(true);log("💾 Saved manually.");};
+ $("quit").onclick=title;
+ renderHud();
+}
+function squadForJob(){
+ if(S.job===0)return[{name:"Peter",icon:"🕶️"},{name:"Ray",icon:"📚"},{name:"Egon",icon:"🧪"},{name:"Winston",icon:"🔧"}];
+ return S.hired.map(i=>({name:CANDIDATES[i].name,icon:CANDIDATES[i].icon}));
+}
+function startMission(){
+ const job=JOBS[S.job],sq=squadForJob();
+ M={job,round:1,damage:0,sel:0,mode:"move",streams:0,traps:[],over:false,
+    obstacles:new Set(job.obstacles),
+    busters:sq.map((b,i)=>({...b,x:1+i*3>10?10:1+i*3,y:7,ap:2,slimed:false})),
+    ghosts:job.ghosts.map(g=>({...g,max:g.stam,caught:false}))};
+ // fix overlapping starts
+ M.busters.forEach((b,i)=>{b.x=[1,4,6,9][i]||i;b.y=7;});
+ S.screen="mission";log(`🚨 ${job.title}. PKE meter is screaming.`);autosave();drawMission(`Tap a buster. Wrangle the ghost${M.ghosts.length>1?"s":""} to ≤50 stamina, drag over a trap, spring it. Watch the damage tally!`);
+}
+function occupied(x,y){return M.busters.some(b=>b.x===x&&b.y===y)||M.ghosts.some(g=>!g.caught&&g.x===x&&g.y===y);}
+function reachable(b,max){const seen=new Map([[key(b.x,b.y),0]]),q=[[b.x,b.y,0]],out=new Set();
+ while(q.length){const[x,y,d]=q.shift();if(d===max)continue;
+  for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;
+   if(nx<0||ny<0||nx>=W||ny>=H||M.obstacles.has(key(nx,ny))||occupied(nx,ny)||seen.has(key(nx,ny)))continue;
+   seen.set(key(nx,ny),d+1);out.add(key(nx,ny));q.push([nx,ny,d+1]);}}return out;}
+function los(a,b){let x=a.x,y=a.y;const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);let g=0;
+ while((x!==b.x||y!==b.y)&&g++<30){if(Math.abs(b.x-x)>=Math.abs(b.y-y))x+=dx;else y+=dy;
+  if((x!==b.x||y!==b.y)&&M.obstacles.has(key(x,y)))return false;}return true;}
+function trapRange(){return S.research.trap?2:1;}
+function springable(){return M.ghosts.filter(g=>!g.caught&&Core.canCapture(g.stam,Math.min(...M.traps.map(t=>dist(t,g)),99))&&M.traps.some(t=>dist(t,g)<=trapRange()));}
+function drawMission(msg){
+ const ghostsHtml=M.ghosts.map(g=>g.caught?`🪤 ${g.type}: contained`:`${g.icon} ${g.type}: stamina <b>${g.stam}</b>/${g.max}`).join(" · ");
+ $("screen").innerHTML=`<div class="card"><b>${M.job.title}</b> — ${M.job.place}<br>${ghostsHtml}</div>
+ <canvas id="cv" width="720" height="430"></canvas>
+ <div class="card" id="status">${msg}</div>
+ <div class="btns">
+ <button data-mode="move" class="${M.mode==="move"?"on":""}">🚶 Move</button>
+ <button data-mode="stream" class="${M.mode==="stream"?"on":""}">⚡ Stream</button>
+ <button data-mode="trap" class="${M.mode==="trap"?"on":""}">▣ Deploy Trap</button>
+ <button id="spring" ${springable().length&&M.busters.some(b=>b.ap>0)?"":"disabled"} class="${springable().length?"on":""}">🪤 Spring Trap!</button>
+ <button class="big" id="end">End Turn ▶ Ghosts Move</button>
+ ${S.aintAfraid?"":`<button id="msave2">💾 Manual save</button>`}
+ </div>`;
+ document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{M.mode=b.dataset.mode;drawMission({move:"🚶 Move — tap a green tile.",stream:"⚡ Stream — tap a ghost (range 5, line of sight).",trap:"▣ Trap — tap a gold tile next to the buster."}[M.mode]);});
+ $("spring").onclick=springTrap;$("end").onclick=endTurn;
+ const ms=$("msave2");if(ms)ms.onclick=()=>{save(true);log("💾 Saved manually.");};
+ const cv=$("cv");cv.onclick=e=>{const r=cv.getBoundingClientRect();
+  const px=(e.clientX-r.left)*720/r.width,py=(e.clientY-r.top)*430/r.height;
+  const t=pxToTile(px,py);if(t)tap(t.x,t.y);};
+ paint();renderHud();
+}
+/* slight isometric projection */
+const TW=62,TH=31,OX=360,OY=36;
+function tileToPx(x,y){return[OX+(x-y)*TW/2,OY+(x+y)*TH/2];}
+function pxToTile(px,py){let best=null,bd=1e9;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const[cx,cy]=tileToPx(x,y);const d=Math.abs(px-cx)/(TW/2)+Math.abs(py-cy)/(TH/2);
+  if(d<bd){bd=d;best={x,y};}}return bd<1.4?best:null;}
+function paint(){
+ const cv=$("cv");if(!cv)return;const c=cv.getContext("2d");c.clearRect(0,0,720,430);
+ const b=M.busters[M.sel];
+ const moves=(!M.over&&M.mode==="move"&&b.ap>0)?reachable(b,4):new Set();
+ const trapTiles=new Set();
+ if(!M.over&&M.mode==="trap"&&b.ap>0)for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=b.x+dx,ny=b.y+dy;
+  if(nx>=0&&ny>=0&&nx<W&&ny<H&&!M.obstacles.has(key(nx,ny))&&!occupied(nx,ny))trapTiles.add(key(nx,ny));}
+ for(let s=0;s<W+H-1;s++)for(let x=0;x<W;x++){const y=s-x;if(y<0||y>=H)continue;
+  const[cx,cy]=tileToPx(x,y);
+  c.beginPath();c.moveTo(cx,cy-TH/2);c.lineTo(cx+TW/2,cy);c.lineTo(cx,cy+TH/2);c.lineTo(cx-TW/2,cy);c.closePath();
+  c.fillStyle=M.obstacles.has(key(x,y))?"#4a3820":moves.has(key(x,y))?"#1e5c43":trapTiles.has(key(x,y))?"#6b4d16":((x+y)%2?"#232f4d":"#1c2742");
+  c.fill();c.strokeStyle="#0d1017";c.stroke();
+  c.font="20px system-ui";c.textAlign="center";c.textBaseline="middle";
+  if(M.obstacles.has(key(x,y)))c.fillText(S.job===1?"📚":"🪑",cx,cy-4);
+  if(M.traps.some(t=>t.x===x&&t.y===y))c.fillText("▣",cx,cy-4);
+  const g=M.ghosts.find(g=>!g.caught&&g.x===x&&g.y===y);
+  if(g){c.font="26px system-ui";c.fillText(g.icon,cx,cy-10);
+   c.fillStyle="#0d1017";c.fillRect(cx-18,cy+8,36,5);c.fillStyle="#7ee2a8";c.fillRect(cx-18,cy+8,36*Math.max(0,g.stam)/g.max,5);}
+  const bi=M.busters.findIndex(u=>u.x===x&&u.y===y);
+  if(bi>=0){const u=M.busters[bi];c.font="24px system-ui";c.fillText(u.icon,cx,cy-10);
+   c.font="bold 11px system-ui";c.fillStyle="#ffd9ae";c.fillText(u.name+" "+"●".repeat(u.ap)+(u.slimed?" 🟢":""),cx,cy+13);
+   if(bi===M.sel){c.strokeStyle="#ff8c2e";c.lineWidth=3;c.beginPath();c.moveTo(cx,cy-TH/2);c.lineTo(cx+TW/2,cy);c.lineTo(cx,cy+TH/2);c.lineTo(cx-TW/2,cy);c.closePath();c.stroke();c.lineWidth=1;}}
+ }
+}
+function spend(b){b.ap--;if(b.ap<=0){const n=M.busters.findIndex(u=>u.ap>0);if(n>=0)M.sel=n;}}
+function tap(x,y){
+ if(M.over)return;
+ const bi=M.busters.findIndex(u=>u.x===x&&u.y===y);
+ if(bi>=0){M.sel=bi;drawMission(`${M.busters[bi].icon} <b>${M.busters[bi].name}</b> selected — ${M.busters[bi].ap} AP.`);return;}
+ const b=M.busters[M.sel];
+ if(b.ap<=0){drawMission(`${b.name} is out of AP. Pick another buster or end the turn.`);return;}
+ if(M.mode==="move"){
+  if(!reachable(b,4).has(key(x,y))){drawMission("Can't reach that tile — green tiles only.");return;}
+  b.x=x;b.y=y;spend(b);autosave();drawMission(`${b.icon} ${b.name} repositions. ${b.ap} AP left.`);return;}
+ if(M.mode==="stream"){
+  const g=M.ghosts.find(g=>!g.caught&&g.x===x&&g.y===y);
+  if(!g){drawMission("Tap a ghost to fire a proton stream at it.");return;}
+  if(dist(b,g)>5){drawMission("Out of range — streams reach 5 tiles.");return;}
+  if(!los(b,g)){drawMission("No line of sight — furniture is eating your stream.");return;}
+  M.streams++;
+  if(Math.random()>0.85){M.damage+=150;spend(b);log(`💥 ${b.name}'s stream misses and wrecks furniture. +$150 damage.`);
+   autosave();drawMission(`💥 <b>Miss!</b> That chandelier was load-bearing. Damage tally $${M.damage.toLocaleString()}.`);return;}
+  const crossed=M.streams>=2;
+  const dmg=Core.streamDrain(crossed,S.research.amp,S.research.weakness);
+  g.stam=Math.max(0,g.stam-dmg);
+  const dx=Math.sign(b.x-g.x),dy=Math.sign(b.y-g.y);
+  const tries=Math.abs(b.x-g.x)>=Math.abs(b.y-g.y)?[[dx,0],[0,dy]]:[[0,dy],[dx,0]];
+  for(const[mx,my]of tries){const nx=g.x+mx,ny=g.y+my;
+   if(nx>=0&&ny>=0&&nx<W&&ny<H&&!M.obstacles.has(key(nx,ny))&&!M.busters.some(u=>u.x===nx&&u.y===ny)){g.x=nx;g.y=ny;break;}}
+  if(crossed&&Math.random()<0.3){M.damage+=100;log("⚡⚡ Crossed streams backlash — +$100 damage. Egon warned you.");}
+  spend(b);log(`⚡ ${b.name} wrangles ${g.type}. Stamina ${g.stam}.${crossed?" Streams crossed!":""}`);
+  autosave();
+  drawMission(g.stam<=50?`⚡ <b>${g.type} weakening (${g.stam})!</b> Drag it over a trap and spring it!`:`⚡ Stream hits! ${g.type} stamina <b>${g.stam}</b>, dragged a tile closer.`);
+  return;}
+ if(M.mode==="trap"){
+  if(dist(b,{x,y})!==1||M.obstacles.has(key(x,y))||occupied(x,y)||M.traps.some(t=>t.x===x&&t.y===y)){
+   drawMission("Traps go on a gold tile right next to the selected buster.");return;}
+  M.traps.push({x,y});spend(b);log(`▣ ${b.name} deploys a trap.`);autosave();
+  drawMission("▣ Trap deployed. Wrangle a ghost over it and hit <b>Spring Trap!</b>");return;}
+}
+function springTrap(){
+ const targets=springable();if(!targets.length)return;
+ const b=M.busters.find(u=>u.ap>0);if(!b)return;b.ap--;
+ const g=targets[0];g.caught=true;S.captured++;
+ log(`🪤 TRAP SPRUNG — ${g.type} contained!`);
+ autosave();
+ if(M.ghosts.every(g=>g.caught)){M.over=true;invoice();}
+ else drawMission(`🪤 <b>${g.type} contained!</b> ${M.ghosts.filter(g=>!g.caught).length} to go.`);
+}
+function endTurn(){
+ if(M.over)return;
+ let msgs=[];
+ for(const g of M.ghosts){if(g.caught)continue;
+  for(let step=0;step<g.speed;step++){
+   const near=M.busters.reduce((a,u)=>dist(u,g)<dist(a,g)?u:a);
+   if(dist(near,g)<=1)break;
+   let best=null,bd=dist(near,g);
+   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=g.x+dx,ny=g.y+dy;
+    if(nx<0||ny<0||nx>=W||ny>=H||M.obstacles.has(key(nx,ny))||M.busters.some(u=>u.x===nx&&u.y===ny))continue;
+    const d=dist(near,{x:nx,y:ny});if(d<bd){bd=d;best=[nx,ny];}}
+   if(!best)break;g.x=best[0];g.y=best[1];}
+  for(const b of M.busters)if(dist(b,g)<=1){b.slimed=true;msgs.push(`🟢 <b>${b.name} got slimed</b> by ${g.type}! −1 AP.`);log(`🟢 ${b.name} is covered in ectoplasm.`);}
+ }
+ if(M.streams===0)for(const g of M.ghosts)if(!g.caught&&g.stam<g.max){g.stam=Math.min(g.max,g.stam+10);log(`👻 Unwrangled, ${g.type} recovers +10 stamina.`);}
+ M.streams=0;M.round++;
+ for(const b of M.busters){b.ap=b.slimed?1:2;b.slimed=false;}
+ M.sel=0;M.mode="move";autosave();
+ drawMission(`${msgs.join(" ")} Round ${M.round}. Your move, fren.`);
+}
+function invoice(){
+ const fee=M.job.fee,bonus=M.damage===0?500:0,pay=Core.invoice(fee,M.damage,bonus);
+ const before=S.pke;S.pke=Core.pkeAfter(S.pke,M.ghosts.length);
+ S.money+=pay;S.job++;
+ log(`🧾 Invoice paid: $${pay.toLocaleString()}. City PKE ${before}% → ${S.pke}%.`);
+ autosave();
+ $("screen").innerHTML=`<div class="paper"><h2>🧾 GHOSTBUSTERS — INVOICE</h2>
+ <p>${M.job.title} · ${M.job.place}</p>
+ <table>
+ <tr><td>Paranormal elimination fee</td><td style="text-align:right">$${fee.toLocaleString()}</td></tr>
+ <tr><td>Property damage</td><td style="text-align:right">−$${M.damage.toLocaleString()}</td></tr>
+ ${bonus?`<tr><td>No-damage bonus (Peter is stunned)</td><td style="text-align:right">+$${bonus}</td></tr>`:""}
+ <tr><td><b>Payday</b></td><td style="text-align:right"><b>$${pay.toLocaleString()}</b></td></tr>
+ </table>
+ <p>City PKE Surge: ${before}% → <b>${S.pke}%</b>. Every bust makes New York weirder. ${S.job===1?"The original four retire to mentor duty. Time to hire.":""}</p>
+ </div><div class="btns"><button class="big" id="back">🚒 Back to the firehouse</button></div>`;
+ $("back").onclick=firehouse;M=null;renderHud();
+}
+S=fresh(false);title();
+}
+</script></body></html>
