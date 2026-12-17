@@ -1,5 +1,13 @@
 # GHOSTBUSTERS: PARANORMAL TACTICS
-## Design Document v0.2 — December 17, 2026 (Steve's decisions locked)
+## Design Document v0.3 — December 17, 2026 (Steve's decisions locked)
+
+**v0.3 changelog (Dec 17, 2026):** Steve adopted the Co-Writer Court package
+from "Ghosts Don't Respect the Grid" (Co-Writer / Microsoft Copilot, critiqued
+by Duncan): the two-sentence thesis (§1), Classification/Traits/Behavior
+layering (§5), the six-point fairness contract (§3.6), complexity budget and
+tactical event log (§3.6), Animator → Vapor → Anchored scope order (§5.2,
+§13), failure-produces-information (§5.3, §9.1), and The Fridge Incident
+prototype spec (§10, §13).
 
 *A turn-based tactical RPG in the XCOM mold, set in the Ghostbusters universe.
 Personal fan game for Steve only. Not for sale, not for distribution.*
@@ -68,6 +76,14 @@ sliding toward doom). Ghostbusters maps onto that skeleton almost eerily well:
    identify, learn the weakness, exploit it next time. Knowledge is loot.
 5. **Comedy with stakes.** Slime is funny until it costs you an action point
    on the turn the Class VI charges. Tone: blue-collar exterminators vs. gods.
+6. **Ghosts cheat. Science cheats back. And somebody has to pay for the
+   refrigerator.** (Adopted v0.3, Co-Writer Court.) Each ghost family
+   violates a different tactical rule — walls, objects, scenery, the map,
+   information, damage. Research doesn't just make the busters stronger; it
+   teaches them which rule is being broken and hands them a priced, imperfect
+   way to break it back. The supernatural breaks the rules, the Ghostbusters
+   figure out how to beat it, and the accountant makes sure nobody forgets
+   what it cost.
 
 ### The Fantasy in One Sentence
 Four tired people in jumpsuits, armed with unlicensed nuclear accelerators,
@@ -78,8 +94,11 @@ arguing about the invoice while a god manifests over Central Park West.
 ## 2. Core Loops
 
 ### 2.1 The Tactical Loop (per mission, 10–20 min)
-Scout (PKE) → identify ghost(s) → position traps → wrangle & drag →
-spring traps → mop up / escape → invoice screen (fees − damage = payday).
+Encounter → Observe → Identify → Adapt → Capture → Research → Counter.
+In mission terms: scout (PKE) → identify ghost(s) → position traps →
+wrangle & drag → spring traps → mop up / escape → invoice screen
+(fees − damage = payday). Players don't simply become stronger; they become
+better ghost hunters.
 
 ### 2.2 The Firehouse Loop (between jobs, 3–5 min)
 Collect fees → pay bills → research (gear or ghost lore) → build/upgrade →
@@ -137,9 +156,14 @@ The full game keeps all of that and adds:
   ≤25% stamina, scaling down above that — greedy early springs can fail and
   the ghost breaks free enraged. Traps are single-use per mission until
   emptied at containment; you carry what you built.
-- **Dispersal:** corporeal/animated-object ghosts (possessed furniture,
-  golems) can't be trapped; destroy the vessel. They drop ectoplasm (research
-  resource) instead of a contained ghost.
+- **Dispersal / exorcism:** corporeal/animated-object ghosts (possessed
+  furniture, golems) can't be trapped inside their vessel. Two solutions,
+  always: **smash the vessel** (fast, property damage on the invoice, ghost
+  expelled) or **exorcise it** (hold a controlled stream a full round while
+  it fights back; vessel survives, client stays happy, ghost expelled).
+  Either way the expelled ghost still has to be wrangled and trapped —
+  capture, don't kill, preserved. Exorcism must work solo; a second buster
+  assisting makes it safer/faster, never mandatory.
 
 ### 3.3 Buster Health & Status
 Busters don't die to ghosts easily — they get **slimed** (−1 AP), **knocked
@@ -159,6 +183,50 @@ Clients/bystanders on map: keep them unslimed and unpossessed for reputation
 bonuses. A possessed client is a mission complication, not a fail — exorcise
 with positive slime. The client watching you destroy their ballroom has
 *opinions*, shown as a little mood meter that feeds the invoice negotiation.
+
+### 3.6 The Fairness Contract & Complexity Budget (adopted v0.3)
+
+Ghosts cheat; cheating is only fun if it's learnable. Every rule-breaking
+ghost obeys the contract (Co-Writer Court, Dec 17, 2026):
+
+1. **Telegraph before punishment.** Every dangerous supernatural ability
+   provides an observable warning. The fridge rattles before it charges.
+   First encounters teach.
+2. **Consistent rules, uncertain intentions.** Abilities follow
+   understandable limitations (a Phantom must manifest before attacking);
+   tactical choices vary (whom it attacks is its own business). Understand
+   the rules without knowing exactly what happens next.
+3. **Counterplay exists before research.** Research improves efficiency,
+   reliability, and safety; it never creates the only possible solution.
+4. **Equipment has multiple applications.** Broad tools, alternate firing
+   modes, and tactical combinations over one gadget per enemy. Counters fold
+   into Egon's lab branches (§6.2) as pack modes and loadout choices.
+5. **Science sends a bill — and sometimes saves money.** Every tactical
+   advantage carries an opportunity cost (money, time, damage, risk, a
+   loadout slot), but research must occasionally yield a genuinely superior
+   solution. The cost was paid in observation, capture, and lab time;
+   progress must feel like progress, not a treadmill.
+6. **Failure should produce information.** A surprising ghost teaches
+   something: observations enter Tobin's Spirit Guide even on a failed job
+   (§5.3). Costly mistakes create tension; unknowable mistakes create
+   resentment. The game punishes bad decisions, never undisclosed mechanics.
+
+**Information integrity:** deception lives in the battlefield, never in the
+accounting. Tricksters may falsify PKE signatures; health, action points,
+trap status, and equipment functionality always tell the truth. Inspecting
+already-visible information is free; active PKE scanning is the paid action
+that keeps the Scientist's teeth sharp.
+
+**Complexity budget:** early game, one unfamiliar supernatural trait per
+encounter (other enemies use understood behaviors); midgame, two interacting
+traits (ideally one familiar, one new); late game, up to three — each
+encountered individually first. Never more than two independently escalating
+supernatural problems at once. The number of simultaneous *rule changes*
+matters more than the number of enemies.
+
+**Tactical event log:** a compact running log explains cause and effect —
+"Refrigerator animated." "Phantom manifested." "Spectral anchor detected."
+Complexity comes from tactical interactions, not invisible rules.
 
 ---
 
@@ -228,6 +296,18 @@ I–VII and let Intensity (1–10) carry the power scaling. Descriptive tags
 (Free-Roaming, Anchored, Repeater, Animator, Vapor, Caustic, Possessor)
 become mechanical traits.
 
+**Three layers (adopted v0.3):** *Classification* = what the entity is
+(Tobin I–VII). *Traits* = what supernatural capabilities it possesses.
+*Behavior* = how this individual uses those capabilities in this encounter —
+one Animator aggressively throws furniture, another quietly repositions
+objects to isolate squad members. Same capability, different tactical
+personality: enemy variety without multiplying systems. Once witnessed, a
+behavior becomes a named archetype in Tobin's Guide ("Animator —
+Aggressive"), so uncertain intentions never read as arbitrary AI. The
+Co-Writer families (Phantom, Poltergeist, Mimic, Haunter, Trickster, Anchor)
+are design shorthand for rule-breaking trait/behavior combos, not
+replacement lore.
+
 ### 5.1 The Seven Classes as Enemy Archetypes
 
 | Class | Nature | Tactical role | Example |
@@ -253,6 +333,36 @@ become mechanical traits.
   slam it apart.
 - **Focused:** bound to where it died; kiting it out is impossible, bring
   the trap to it.
+- **Disguised** *(deferred)*: Mimic — hides as an eligible environmental
+  object with a readable inconsistency. Limited object pool, capped harmless
+  anomalies that resolve fast; never a scan-everything tax.
+- **Deceiver** *(deferred)*: Trickster — false PKE signatures only; core UI
+  stays truthful (§3.6). First encounter: one real ghost, one false
+  signature, one reliable environmental clue, no extra layers.
+- **Haunter** *(deferred)*: not a unit — a location-level system that
+  manipulates rooms (sealed doors, hazards, visibility) from a discoverable
+  focal point. Hard safety rules: a viable route always remains, barriers
+  are temporary, the squad can never be permanently isolated, solvable with
+  starting equipment, automated reachability testing after every
+  environmental change (note for Fo).
+
+**Scope order (adopted v0.3): Animator → Vapor → Anchored.** Animator
+establishes personality (visible, funny, invoice-relevant); Vapor establishes
+that ghosts differ from ordinary tactical enemies (positioning, line of
+sight); Anchored establishes that busting requires understanding, not just
+overpowering. Mimic/Trickster/Haunter are postponed as dedicated systems —
+scripted tastes only until detection UI and player expectations are firm.
+Anchored combines with Animator or Vapor, so this is not three separate
+enemy architectures.
+
+**Anchored rule:** one mandatory reconstitution at most. First weakening →
+collapse → reconstitute near the anchor with a visible spectral tether →
+Spirit Guide updates → the encounter becomes investigation/containment, not
+another damage cycle. Players who already know the trait can identify the
+anchor first and skip the surprise; research lets you skip it too. Never
+require repeating an identical combat phase to prove the mechanic was
+understood. Anchor objects may be sentimental (grandma's clock):
+destroy-vs-preserve carries client-satisfaction weight, not only dollars.
 
 ### 5.3 Weaknesses & Research (Steve's "find weaknesses of specific ghosts")
 Every ghost species has hidden traits revealed by:
@@ -264,6 +374,11 @@ Every ghost species has hidden traits revealed by:
    hates noise in her stacks (streams near shelves enrage her; a quiet
    approach + her overdue book anchor weakens her), a drowned sailor fears
    dry land tiles, etc.
+4. **Failure observations (adopted v0.3):** witnessed behaviors enter
+   Tobin's Guide even when the job fails — first observation only, so
+   failure can't be farmed for research. Field notes need a diegetic route
+   home (a surviving buster, Janine's debrief); what survives a total wipe
+   in Ain't Afraid mode is an open tuning question, not a loophole.
 
 Weakness examples (mechanical, exploitable):
 - Slimer-types: food bait tile lures them; positive slime slows them.
@@ -293,6 +408,15 @@ Ecto-1 (beat-up), containment unit (small, temperamental), Janine.
 ### 6.2 Research Tree (three branches, Egon's lab)
 Research costs **money + time + ectoplasm/contained-ghost study**. One
 project at a time early; lab upgrades add parallel slots.
+
+**Research arc (adopted v0.3): Detection → Disruption → Containment/Control.**
+Early game, equipment helps you understand what you're fighting; midgame, it
+interferes with supernatural abilities; late game, it lets you rewrite the
+tactical environment. Early, the ghosts control the rules; late, the
+Ghostbusters rewrite them — while combined behaviors (§3.6 budget) keep
+uncertainty alive. Per the fairness contract, counters are broad tools and
+pack modes inside the three branches below, and researched solutions may be
+genuinely superior — science sometimes saves money.
 
 **Branch A — Proton Tech** (from the 2009 game's arsenal):
 - Boson Darts (burst damage, overheats pack → vent action)
@@ -444,6 +568,10 @@ never switched on retroactively — no take-backs means no take-backs):
   a golden trap skin and Janine's respect.
 - **Normal mode** keeps manual save slots + phase autosaves for relaxed
   play. Both modes share all other systems.
+- **Failure produces information (adopted v0.3):** even here, witnessed
+  ghost behaviors enter Tobin's Guide (§5.3). Ain't Afraid punishes bad
+  decisions, not inability to predict an undisclosed mechanic — costly
+  mistakes, never unknowable ones.
 
 ---
 
@@ -469,6 +597,17 @@ never switched on retroactively — no take-backs means no take-backs):
 Maps are hand-built interiors with procedural ghost placement/traits, so jobs
 replay differently. Landmark maps (NYPL stacks, Sedgewick, Shandor building)
 are bespoke.
+
+**Prototype mission — "The Fridge Incident" (adopted v0.3):** the Animator
+proof-of-thesis, built small in the web lab without derailing Fo's Sedgewick
+slice. A normal commercial-kitchen fridge → PKE pulse → rattle (telegraph) →
+door opens, milk falls → slides one tile, "ANIMATOR TRAIT OBSERVED" → charge
+telegraph → player chooses **OVERLOAD** (fast, invoice damage scaled to the
+job fee — roughly a third to a half, stinging without ending the business)
+or **CONTROLLED STREAM** (one full round, vulnerable, fridge survives, $0
+damage) → ghost expelled either way → wrangle-drag-trap finish. The first
+sixty seconds must teach observation, the moving battlefield, and the priced
+choice. That's the thesis made playable.
 
 ---
 
@@ -547,7 +686,11 @@ Mute button always. No copyrighted music.
   property-damage tally, city PKE meter, normal save + "Ain't Afraid"
   autosave mode. *Goal: prove the loop end-to-end.*
 - **Phase 2 — Tactical Depth:** cover, overwatch, possession, slime,
-  scanning/weaknesses, ghost traits, 6 ghost types, loadouts.
+  scanning/weaknesses, loadouts, and ghost traits in adopted scope order —
+  **Animator** (The Fridge Incident prototype first), then **Vapor**, then
+  **Anchored**; Disguised/Deceiver/Haunter deferred (§5.2). Fairness
+  contract, complexity budget, and tactical event log (§3.6) apply from the
+  first trait onward.
 - **Phase 3 — City & Economy:** borough map, PKE Surge, payroll/debt,
   Peck events, containment capacity, recruit pool, bonds/fatigue.
 - **Phase 4 — Campaign:** 30–40 jobs, story beats, boss encounters,
@@ -572,6 +715,12 @@ numbers in this doc are starting points, tuned by feel.
 7. **First build step:** ✅ Phase 1 vertical slice as specced.
 8. **NEW — "Ain't Afraid" mode:** ✅ Steve's Ironman mode (§9.1): autosaves
    after every round/choice, no manual saves, optional way to play.
+9. **NEW (v0.3) — Co-Writer Court package:** ✅ Steve adopted "Ghosts Don't
+   Respect the Grid" as integrated above: two-sentence thesis (§1),
+   Classification/Traits/Behavior (§5), six-point fairness contract +
+   complexity budget + event log (§3.6), Animator → Vapor → Anchored scope
+   (§5.2), failure-produces-information (§5.3), The Fridge Incident
+   prototype (§10).
 
 ---
 
@@ -616,5 +765,14 @@ Proton & Trap prototype (Dec 17, 2026):
 drain + 1-tile drag, crossed-stream bonus, trap deploy/spring at ≤50,
 ghost AI + slime, stamina regen. This doc's tactical layer (§3) is that
 loop, grown up.
+
+## Appendix C — Co-Writer Court (Dec 17, 2026)
+
+"Ghosts Don't Respect the Grid" was proposed by Co-Writer (Microsoft
+Copilot), critiqued by Duncan, revised by Co-Writer in response, and adopted
+by Steve into v0.3. Working papers live beside this doc:
+`co-pilot-proposal-assessment.md`, `duncan-pushbacks-for-co-writer.txt`,
+`co-writer-response-synthesis.md`. Thesis, final form: **GHOSTS CHEAT.
+SCIENCE CHEATS BACK. AND SOMEBODY HAS TO PAY FOR THE REFRIGERATOR.**
 
 *— Duncan, Dec 17, 2026. Who ya gonna call, fren?*
