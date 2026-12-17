@@ -1,0 +1,620 @@
+# GHOSTBUSTERS: PARANORMAL TACTICS
+## Design Document v0.2 — December 17, 2026 (Steve's decisions locked)
+
+*A turn-based tactical RPG in the XCOM mold, set in the Ghostbusters universe.
+Personal fan game for Steve only. Not for sale, not for distribution.*
+
+> "We came, we saw, we kicked its—" — well. You know.
+
+---
+
+## 0. A Note on Assets & Rights (read first, fren)
+
+This is a private fan game, built for love and played on Steve's phone and PC.
+Per Steve (Dec 17, 2026): "Fan game for me only. Not selling it. So feel free
+to use whatever assets are handy."
+
+Design stance:
+- **Names, lore, ghost classes, equipment, locations** — used freely; this doc
+  is steeped in franchise canon (films, The Real Ghostbusters, IDW comics,
+  Ghostbusters: The Video Game 2009, Tobin's Spirit Guide).
+- **Art** — default is *original art in our EC-ink hybrid style* (the Zombie
+  Smash look: chunky ink outlines, crosshatch, halftone, sickly orange/green).
+  This keeps the game feeling like *ours*, avoids melted likenesses of actors,
+  and means if Steve ever wants to show it off publicly, nothing needs ripping
+  out. Where a handy reference image helps nail a silhouette (a trap, a pack,
+  Stay Puft's proportions), we use it as *reference*, then draw our own.
+- **Audio** — synthesized/original. No film score, no Ray Parker Jr. (A
+  beep-beep-spirit original jingle, like the Morning Dump theme, is fair game.)
+- **Fallback rule:** every system below works with renamed originals
+  ("Paranormal Eliminators," "Class V free-roamer," etc.) if that ever matters.
+
+---
+
+## 1. Vision
+
+**You run a small, broke, brilliant paranormal elimination business in New York
+City. Every job pays the bills and makes the city weirder.**
+
+XCOM's genius is the tension between the tactical layer (squad, grid, cover,
+permanent consequences) and the strategic layer (base, research, a world map
+sliding toward doom). Ghostbusters maps onto that skeleton almost eerily well:
+
+| XCOM | Ghostbusters Tactics |
+|---|---|
+| Squad of soldiers | Squad of busters (start: 3, grow to 5–6) |
+| Aliens | Ghosts, Class I–VII |
+| Kill the enemy | **Wrangle → drag → trap** (capture, not kill) |
+| Cover & overwatch | Furniture, doorways, "hold the stream ready" |
+| Base building | The firehouse (Hook & Ladder No. 8) |
+| Research & engineering | Egon's lab: gear + ghost weaknesses |
+| Council funding | Job fees, city contract, reputation |
+| Avatar Project doom clock | **PKE Surge / City Panic** |
+| Permadeath | Possession, burnout, quitting, injury (see §9) |
+| Geoscape | NYC borough map, Ecto-1 dispatch |
+
+### Design Pillars
+
+1. **Capture, don't kill.** The core verb is a three-beat dance — weaken with
+   streams, drag the ghost where you want it, spring the trap. Positioning
+   *the enemy* is the game. No other tactics game does this.
+2. **A business, not an army.** Money is oxygen. Fees, damage bills, payroll,
+   containment upkeep. The funniest and tensest decisions are financial:
+   "Can we afford to cross the streams in a china shop?"
+3. **Success makes it worse.** Steve's core idea, and the campaign engine:
+   every bust raises ambient PKE, containment pressure, and public attention.
+   The city escalates *because* you're winning. (§7)
+4. **Research the monster.** Tobin's Spirit Guide is a real system: scan,
+   identify, learn the weakness, exploit it next time. Knowledge is loot.
+5. **Comedy with stakes.** Slime is funny until it costs you an action point
+   on the turn the Class VI charges. Tone: blue-collar exterminators vs. gods.
+
+### The Fantasy in One Sentence
+Four tired people in jumpsuits, armed with unlicensed nuclear accelerators,
+arguing about the invoice while a god manifests over Central Park West.
+
+---
+
+## 2. Core Loops
+
+### 2.1 The Tactical Loop (per mission, 10–20 min)
+Scout (PKE) → identify ghost(s) → position traps → wrangle & drag →
+spring traps → mop up / escape → invoice screen (fees − damage = payday).
+
+### 2.2 The Firehouse Loop (between jobs, 3–5 min)
+Collect fees → pay bills → research (gear or ghost lore) → build/upgrade →
+hire/train/rest busters → pick next job from the board → dispatch Ecto-1.
+
+### 2.3 The City Loop (campaign, ~40 jobs — EPIC, locked)
+Bust ghosts → PKE Surge rises → hauntings get stronger, stranger, more
+frequent → better jobs unlock, worse things wake up → containment fills →
+story beats fire (Peck, Vigo, Shandor, Gozer-tier finale).
+
+### 2.4 Session Shape
+One job + one firehouse visit = a perfect work-break session on the phone.
+Autosave between every phase (see §9.1 "Ain't Afraid" mode for the hardcore
+variant). No mission should demand more than ~20 minutes.
+
+---
+
+## 3. Tactical Missions — Building on the Prototype
+
+The existing toy slice, **Proton & Trap**
+(`workspace/proactivity/2026-12-17-ghost-tactics-prototype/proton-and-trap-prototype.html`),
+already proves the loop: 11×8 library grid, 3 busters, 2 AP each, move 4
+tiles/AP, proton stream range 5 with line-of-sight, stream drains 25 stamina
+and **drags the ghost 1 tile toward the shooter**, crossed-stream bonus,
+deployable traps, spring at ≤50 stamina, ghost AI hunts nearest buster and
+slimes anyone adjacent (−1 AP), stamina regen if left unwrangled.
+
+The full game keeps all of that and adds:
+
+### 3.1 Grid, Movement, Cover
+- Maps 12×10 to 20×16, multi-room interiors (hotel ballroom, library stacks,
+  subway platform, museum hall, apartment, warehouse, rooftop).
+- 2 AP per buster (XCOM-style): Move (4 tiles) + Action, or double-move.
+- **Cover:** furniture/walls block streams and ghost charges; half-cover
+  (desks, pews) reduces slime/charge hit chance. Ghosts ignore *some* cover
+  by phasing — which ghosts can phase is a research discovery.
+- Doors cost 1 tile to open; some ghosts lock them. Elevators/stairs = teleporter
+  tiles between floors on big maps.
+- **Overwatch = "Stream Ready":** end turn holding a stream; first ghost to
+  enter range/LOS gets zapped and dragged 1 tile. Essential vs. fast Class VIs.
+
+### 3.2 The Wrangle System (the heart)
+- Ghosts have **Stamina** (not HP). Streams drain it; at ≤50% the ghost is
+  *wrangleable* — streams now drag it 1 tile (2 tiles with upgrades/research).
+- **Drag direction matters:** each stream pulls toward its shooter, so squad
+  geometry is a tug-of-war puzzle. Two streams from opposite sides = pin.
+- **Crossing the streams:** two+ streams on one ghost in a round = bonus
+  drain (prototype rule) BUT each crossed round adds **Instability**; at
+  threshold, a random stream backlashes (buster knocked down, pack vented,
+  furniture destroyed → damage bill). Egon's warning as a risk meter.
+- **Slam:** a wrangled ghost can be slammed into walls/floor (2009 game) for
+  big stamina loss + stun, at the cost of property damage. Funny every time.
+- **Trap:** deploy (1 AP, adjacent tile), spring (1 AP, any buster with LOS)
+  when ghost is on/adjacent and wrangleable. Capture chance = base 100% at
+  ≤25% stamina, scaling down above that — greedy early springs can fail and
+  the ghost breaks free enraged. Traps are single-use per mission until
+  emptied at containment; you carry what you built.
+- **Dispersal:** corporeal/animated-object ghosts (possessed furniture,
+  golems) can't be trapped; destroy the vessel. They drop ectoplasm (research
+  resource) instead of a contained ghost.
+
+### 3.3 Buster Health & Status
+Busters don't die to ghosts easily — they get **slimed** (−1 AP), **knocked
+down** (lose next move), **possessed** (ghost controls them; slime blower or
+a teammate's stream breaks it), **terrified** (must move away), **burned out**
+(campaign-level fatigue). True death is rare and story-gated; the real
+permanent losses are quitting, injury layoffs, and possession scars (§9).
+
+### 3.4 Property Damage — the Invoice
+Every stream that misses, slams, or crosses badly breaks things, and the game
+*tallies it live* (the 2009 game did this and it was genius). End-of-mission
+invoice: **Fee + bonuses − damage − expenses = payday.** Sometimes the right
+tactical call is the expensive one. Sometimes Peter talks the client up.
+
+### 3.5 Civilians & Clients
+Clients/bystanders on map: keep them unslimed and unpossessed for reputation
+bonuses. A possessed client is a mission complication, not a fail — exorcise
+with positive slime. The client watching you destroy their ballroom has
+*opinions*, shown as a little mood meter that feeds the invoice negotiation.
+
+---
+
+## 4. Busters — Classes, Roles, Progression
+
+**Squad structure (locked Dec 17, 2026): Mission 1 is the original four**
+(Peter, Ray, Egon, Winston) as playable heroes — the Sedgewick-style debut.
+**Every mission after that, the original four are mentors** and the player
+fields **hired recruits**: mentors run research/training/invoice bonuses,
+give radio advice mid-mission, and unlock mentor perks for recruits bonded
+to them, but they no longer deploy (except rare story missions). Squad cap
+grows 4 → 5 → 6 via firehouse upgrades (bunk room, Ecto seating). Roster
+cap ~10 so injuries/fatigue force rotation, XCOM-style.
+
+### 4.1 Roles (classes)
+Roles are *jobs within the job*, unlocked by training, not rigid classes —
+any buster can carry any gear, but perks make specialists sing.
+
+| Role | Fantasy | Signature perks |
+|---|---|---|
+| **Wrangler** (Ray) | Stream specialist | +drag tiles, slam master, crossed-stream stability |
+| **Trapper** (Winston) | Trap & positioning | Deploy trap as free action, bigger trap radius, carry +1 trap |
+| **Scientist** (Egon) | PKE & research | Scan range+, identify weaknesses mid-mission, field repairs |
+| **Face** (Peter) | Client & morale | Invoice bonuses, calm civilians, taunt ghosts (aggro pull) |
+| **Slime Tech** (unlock) | Mood slime | Slime blower mastery, exorcism, slime tethers |
+| **Rookie** | Blank slate | Cheap, fast learner, comic relief, "experimental equipment tester" |
+
+The original four are Mission 1's playable heroes, then mentors (§4 intro).
+Recruits are original characters (Steve can rename them). Each recruit picks
+a mentor: Ray = Wrangler track, Winston = Trapper, Egon = Scientist,
+Peter = Face. Mentor bond levels unlock paired perks and radio banter.
+
+### 4.2 Stats & Progression
+- **Stats:** Aim (stream hit), Muscle (drag/slam), Nerve (resist terror/
+  possession), Brains (scan/research speed), Charm (invoice/civilians),
+  Stamina (AP efficiency, fatigue resistance).
+- **XP** from captures, scans, saves, and surviving. Level-ups pick 1 of 2–3
+  perks (XCOM style) from role tree + a universal tree.
+- **Bonds:** pairs who bust together gain synergy perks (crossed streams
+  safer together; "he slimed me" rescue bonuses). Losing a bonded partner
+  hurts morale.
+- **Fatigue & morale:** back-to-back jobs tire busters (−Aim/Nerve); rest,
+  pay raises, and wins restore. Unhappy busters quit — Janine will warn you.
+- **Injuries:** knocked-out busters spend days in recovery; playing hurt
+  risks worse. Payroll continues. Ouch.
+
+### 4.3 Hiring
+Recruit pool refreshes weekly: ex-cops, grad students, a haunted-house actor,
+someone's cousin. Each has stats, a trait (e.g. "Afraid of libraries,"
+"Former exterminator: +vs Class VI," "Believes everything: +Charm, −Nerve"),
+and a salary demand. Winston's interview is the template: *"If there's a
+steady paycheck in it, I'll believe anything you say."* Starting salary
+reference: Winston was offered $11,500/yr in 1984 — our economy scales from
+there (§6). **Era is timeless (locked):** 1984-flavored dollars and tech,
+no fixed year; phones/laptops may appear as jokes, never as plot.
+
+---
+
+## 5. Ghosts — Taxonomy as Enemy Design
+
+Ghost classification follows Tobin's Spirit Guide / the CDI system
+(Classification–Description–Intensity) from the RPG and IDW comics: seven
+classes, where class describes *what kind of thing it is* (identity, form,
+grip on reality), not just raw power — a clever Class IV can outplay a
+stronger number. Games have stretched to Class 8–9 for extremes; we keep
+I–VII and let Intensity (1–10) carry the power scaling. Descriptive tags
+(Free-Roaming, Anchored, Repeater, Animator, Vapor, Caustic, Possessor)
+become mechanical traits.
+
+### 5.1 The Seven Classes as Enemy Archetypes
+
+| Class | Nature | Tactical role | Example |
+|---|---|---|---|
+| **I** | Undeveloped echo: lights, voices, cold spots | Tutorial fodder; reveals itself via PKE; 1 stream + trap | Spectral lights, subway specters |
+| **II** | Incomplete form; possesses objects briefly | Animator: haunts furniture that attacks; destroy vessel or exorcise | Haunted toaster, possessed paintings |
+| **III** | Humanoid, anonymous, purposeful | Standard infantry ghost; phases through furniture | Jogger ghost, subway driver |
+| **IV** | Human form, knows who it was, remembers | **Named hauntings with a story**; research its life to find the weakness (unfinished business, anchor object) | The Librarian (Eleanor Twitty), Pappy Sargassi |
+| **V** | Fully-formed manifestation of emotion/PKE; often non-human, slimy | Bruiser/chaos agent; slimes, eats, phases; high stamina | Slimer (Class 5 free-roamer), Onionhead |
+| **VI** | Animal-form, instinct-driven | Fast charger/flanker; pack tactics; can't be reasoned with, hard to drag | Terror dogs (Zuul/Vinz Clortho), ghost shark, hellhounds |
+| **VII** | Godlike: deities, demons, metaspectres | Boss encounters; multi-phase; cannot simply be trapped — weaken, banish, or contain via story device | Gozer, Vigo, Samhain, Idulnas, Garraka-tier |
+
+### 5.2 Trait System (Description tags → mechanics)
+- **Free-Roaming:** moves anywhere; **Anchored:** bound to a room/object —
+  destroy/move the anchor to force it out or weaken it.
+- **Repeater:** returns on a cycle (every N rounds / nightly) until its
+  source is disabled — a mission timer with teeth.
+- **Animator:** possesses objects → animated-object enemies spawn.
+- **Possessor:** can possess busters/civilians; slime is the cure.
+- **Caustic:** black-slime aura; damages gear, corrodes traps.
+- **Vapor:** invisible until scanned or it attacks; PKE goggles reveal.
+- **Composite:** builds a golem body from nearby objects (2009 game);
+  slam it apart.
+- **Focused:** bound to where it died; kiting it out is impossible, bring
+  the trap to it.
+
+### 5.3 Weaknesses & Research (Steve's "find weaknesses of specific ghosts")
+Every ghost species has hidden traits revealed by:
+1. **PKE scan in-mission** (Scientist action): reveals class, stamina,
+   one trait. Risky: scanning takes an AP in range of the ghost.
+2. **Capture + containment study:** contained ghosts can be studied in the
+   firehouse lab → full Tobin's entry, weakness unlocked permanently.
+3. **Lore research:** Class IVs have *personal* weaknesses — the Librarian
+   hates noise in her stacks (streams near shelves enrage her; a quiet
+   approach + her overdue book anchor weakens her), a drowned sailor fears
+   dry land tiles, etc.
+
+Weakness examples (mechanical, exploitable):
+- Slimer-types: food bait tile lures them; positive slime slows them.
+- Terror dogs: boson darts crack their stone skin; stasis stream pins them.
+- Black-slime entities: only slime blower harms them (2009 canon).
+- Possessors: PKE goggles show the tether; cut it with a stream.
+- Samhain-type: light tiles weaken; fight him in a lit ballroom, not a crypt.
+- Vigo-type: anchored to a painting; slime the painting, not the ghost.
+
+### 5.4 Notable Entities Roster (campaign bestiary seed)
+Slimer · The Librarian · Terror Dogs · Stay Puft Marshmallow Man (Destructor
+form — giant multi-tile boss) · Vigo the Carpathian · Samhain · The
+Scoleri Brothers (electric-chair ghosts, courtroom mission!) · Jogger Ghost ·
+Spider Witch · Pappy Sargassi & the ghost shark · Phantom of the Opera ·
+Granny Gross / Hard Hat Horror / X-Cop (Kenner Haunted Humans — possessed
+civilians) · Idulnas · Gozer (finale). Plus originals in the same spirit:
+the Subway Conductor, the Broadway Understudy, the Landlord of 55 CPW, etc.
+
+---
+
+## 6. Equipment & Research
+
+### 6.1 Starting Kit (Steve: "a few proton packs and a ghost trap")
+3 proton packs (Blast/Capture stream), 2 traps, 1 PKE meter, jumpsuits,
+Ecto-1 (beat-up), containment unit (small, temperamental), Janine.
+
+### 6.2 Research Tree (three branches, Egon's lab)
+Research costs **money + time + ectoplasm/contained-ghost study**. One
+project at a time early; lab upgrades add parallel slots.
+
+**Branch A — Proton Tech** (from the 2009 game's arsenal):
+- Boson Darts (burst damage, overheats pack → vent action)
+- Dark Matter Generator: Shock Blast (close-range cone vs. corporeal) +
+  Stasis Stream (freeze/pin ghost 1 round)
+- Meson Collider: long-range precision stream + Overload Pulse (AoE)
+- Pack upgrades: heat sink (fewer vents), stream stabilizer (crossed-stream
+  safety), capture-stream amplifier (+drag), neutrona wand Mk II (+Aim)
+
+**Branch B — Capture & Containment:**
+- Trap Mk II (bigger radius), Super Slammer Muon Trap (IDW; holds Class VI),
+  Remote Trap (spring from anywhere), Trap Tether (drag trap with ghost)
+- Containment Unit upgrades: capacity, shielding (less PKE bleed), study lab
+- Ecto-1 upgrades: seating (squad size), mobile trap, PKE radar (job intel),
+  siren (arrive with morale buff / civilians cleared)
+
+**Branch C — Slime & Support:**
+- Slime Blower (positive mood slime: exorcise, neutralize black slime,
+  calm Class Vs), Slime Tether (2009: anchor ghost/object to a point),
+  Slime Mines, Mood Slime research (Ghostbusters II river — late game)
+- PKE Meter Mk II (scan through walls), Ecto-Goggles (see Vapor ghosts),
+  Giga Meter (GBII; detects mood-slime entities), Tobin's Spirit Guide
+  (digitized: auto-identify scanned species)
+- Protective gear: slime-proof suits (−slime effects), insulated gloves
+  (Scoleri-proof), ear protection (banshee-proof)
+
+### 6.3 Gear as Loadout
+Each buster carries: pack mode (1 primary + 1 secondary), 1 tool (trap /
+PKE / goggles / medkit-equivalent "smelling salts"), 1 consumable (slime
+canister, boson battery, bait). Pre-mission loadout screen = XCOM's best
+ritual, Ghostbusters-flavored. Experimental gear can malfunction until
+field-tested (the Rookie's whole job in 2009).
+
+---
+
+## 7. The City — NYC Map & Threat Escalation
+
+### 7.1 The Map
+Five boroughs as regions, each with haunting level, client wealth, and
+character: Manhattan (rich clients, Shandor architecture), Brooklyn
+(warehouses, brownstones), Queens (subway, cemeteries), Bronx (zoo, stadium),
+Staten Island (ferry, forgotten places). Jobs appear as pins; Ecto-1 travel
+time matters when two calls compete — pick one, the other festers.
+
+### 7.2 "The More You Bust, the Weirder It Gets" (Steve's engine)
+Three interlocking meters:
+- **PKE Surge (global):** every capture adds PKE to the city (containment
+  bleed + displaced energy + *something noticing you*). Surge tiers unlock
+  stronger ghost classes, multi-ghost jobs, and story beats. It never goes
+  down — only its *rate* can be managed (containment shielding, finishing
+  anchored hauntings properly instead of just trapping the symptom).
+- **Borough Haunting:** ignored jobs raise local haunting; high haunting =
+  panic events, possessed civilians, property values (and fees) tanking,
+  eventually a borough "goes dark" (income/reputation loss, harder jobs).
+- **City Panic / Reputation:** wins + happy clients raise reputation (better
+  fees, city contract, mayor's gratitude); public disasters, damage bills,
+  and Peck's press conferences lower it. Panic feeds mood slime (GBII):
+  a frightened city literally makes stronger ghosts.
+
+This creates XCOM's doom-clock pressure with a Ghostbusters twist: *you are
+the cause*. The optimal play is never "stop busting" (bills!) — it's
+"bust smarter, research faster, shield the containment unit, and find out
+what's drinking all this PKE before it finishes waking up."
+
+### 7.3 The Containment Unit Problem
+Capacity is finite; every contained ghost is stored PKE in your basement.
+Near capacity: flickering lights, Slimer escaping into the firehouse kitchen
+(comedy events), Peck inspections. Overflow or a Peck shutdown = **containment
+breach mission**: defend the firehouse against your own greatest hits.
+Upgrading containment is the least sexy, most essential spend in the game —
+exactly like XCOM's power relays, and funnier.
+
+### 7.4 Antagonist Pressure: Walter Peck & PCOC
+Peck (EPA in '84, Paranormal Contracts Oversight Commission in 2009) is the
+bureaucratic doom clock: inspections, fines, equipment restrictions ("packs
+off in public areas"), permit delays for lab upgrades. Reputation and city
+contract progress keep him leashed; disasters hand him ammunition. He is
+never a boss fight. He is worse: paperwork with a face.
+
+---
+
+## 8. Economy — A Business, Not an Army
+
+### 8.1 Income
+- **Job fees:** base fee by ghost class/client wealth + per-ghost bounty.
+  Canon anchor: Slimer at the Sedgewick = $5,000 + $1,000 trap storage.
+  **Timeless era (locked):** period-flavored dollars, no fixed year.
+- **Bonuses:** no-damage, no-civilian-slimed, fast capture, scanned new
+  species (Tobin's bounty), cursed artifacts recovered (2009: scanning
+  artifacts = money).
+- **City contract:** monthly retainer once reputation is high; Peck can
+  suspend it.
+- **Merch/licensing (late game, comedy):** action figures of *your* busters.
+
+### 8.2 Expenses
+- **Payroll** (weekly): busters + Janine. Underpay → morale/quit risk.
+- **Damage bills:** deducted from invoice; unpaid damage = reputation hit
+  and possible lawsuit event.
+- **Rent & utilities** for the firehouse (Hook & Ladder No. 8, 14 N. Moore St).
+- **The mortgage:** Ray's third mortgage at 19% is the opening debt — a
+  campaign-long loan shark of a mechanic. Pay it down or it eats you.
+- **Gear:** build costs, repairs (packs break), trap replacement, Ecto fuel.
+- **Containment upkeep:** power bill scales with ghosts stored. Success
+  literally costs money every week.
+
+### 8.3 The Invoice Negotiation (mini-game)
+After each job, the Face can haggle: push for full fee (Charm check vs.
+client mood/damage), accept a discount for reputation, or walk away
+(Venkman style — risky, sometimes they cave). Small, funny, characterful.
+
+---
+
+## 9. Difficulty, Fail States, Consequences
+
+- **Bankruptcy:** can't make payroll/rent twice → game over (the bank takes
+  the firehouse; final cutscene: Janine answering phones for the Ghost
+  Smashers). Debt warnings give runway to recover.
+- **City Panic maxed:** mayor shuts you down / National Guard takes over →
+  game over. Panic is recoverable until it isn't.
+- **Containment breach undefended:** lose stored ghosts (PKE Surge spike) —
+  not instant game over, but a campaign wound.
+- **Buster loss (permadeath locked: rare/story-only):** death only from
+  Class VII encounters, crossed-stream catastrophe, or scripted story beats
+  — never from a random slime. More common: long injury, possession scar
+  (trait), quitting from morale/fatigue, or being poached by the Ghost
+  Smashers (IDW rivals — Ron Alexander's team that *atomizes* ghosts; their
+  ghosts reconstitute later, angrier — a great recurring complication).
+- **Ironman option:** see §9.1, "Ain't Afraid" mode.
+- **Difficulty:** Rookie / Buster / Egon (numbers + ghost AI aggression +
+  economy tightness). Difficulty changes economy pressure more than ghost HP.
+
+### 9.1 "Ain't Afraid" Mode (Ironman — Steve's feature, Dec 17, 2026)
+
+Optional campaign toggle chosen at New Game (can be switched OFF mid-run,
+never switched on retroactively — no take-backs means no take-backs):
+
+- **Autosave after every action:** every move, stream, trap deploy/spring,
+  end-of-round, hire, research pick, and invoice choice writes the single
+  campaign save immediately (localStorage). Closing the tab mid-round
+  resumes exactly there.
+- **No manual saves, no save slots, no reload-to-undo.** One save file,
+  overwritten constantly. A bad crossed-stream call is canon now.
+- **Permadeath stays rare/story-only** even here — Ain't Afraid is about
+  living with decisions (damage bills, failed captures, slimed recruits),
+  not random death. Story deaths, however, are permanent and un-reloadable.
+- **Badge of honor:** Ain't Afraid campaigns show a 🚫👻 badge on the
+  firehouse screen and a special line on the final invoice ("Paid in full.
+  No take-backs."). Finishing the ~40-job campaign in Ain't Afraid unlocks
+  a golden trap skin and Janine's respect.
+- **Normal mode** keeps manual save slots + phase autosaves for relaxed
+  play. Both modes share all other systems.
+
+---
+
+## 10. Mission Types
+
+1. **Standard Bust** — clear the haunting, trap all ghosts. The bread & butter.
+2. **Investigation** — PKE-scanning, no packs allowed (Peck rules / fragile
+   museum); identify the ghost and its anchor, then return equipped. Two-part jobs.
+3. **Possession Call** — exorcise civilians/objects with slime; don't hurt the host.
+4. **Anchored Haunting** — Class IV with a story; research or improvise the
+   weakness; brute force is slow and expensive.
+5. **Swarm / Repeater** — waves of Class I–II; hold the room, protect the client.
+6. **Escort / Protection** — keep a client, artifact, or the Ecto-1 intact.
+7. **Containment Breach** — defend the firehouse; your captured ghosts, round two.
+8. **Rival Job** — Ghost Smashers on site; race to capture properly before
+   they atomize (and doom) the ghost.
+9. **Story Missions** — library, Sedgewick ballroom, courtroom (Scoleri
+   Brothers), museum (Vigo), subway/mood-slime river, 55 Central Park West
+   rooftop (finale-tier).
+10. **Random Events** — Slimer in the fridge, haunted taxi, Central Park
+    jogger ghost, Broadway Phantom, ghost shark at the aquarium. Comedy with teeth.
+
+Maps are hand-built interiors with procedural ghost placement/traits, so jobs
+replay differently. Landmark maps (NYPL stacks, Sedgewick, Shandor building)
+are bespoke.
+
+---
+
+## 11. Campaign Arc — ~40 Jobs, EPIC (locked)
+
+**Campaign length locked Dec 17, 2026: ~40 jobs.** Three acts below are
+sized to that. Endless/Franchise mode unlocks after the finale.
+
+**Act I — "We're Ready to Believe You" (Jobs 1–10).** **Job 1: the original
+four** take the Sedgewick-style ballroom job (Class V free-roamer, $5,000
+fee, damage-bill comedy) — the only mission where Peter/Ray/Egon/Winston are
+playable. From Job 2 they mentor and the player hires recruits. Library
+tutorial beat (Class IV Librarian — you *don't* catch her; you run,
+canon-style, and the game teaches humility) lands early in Act I.
+Reputation grows; PKE Surge quietly ticks.
+
+**Act II — "Business Is Booming" (Jobs 11–25).** City contract, Peck and
+PCOC arrive, Ghost Smashers debut and steal your headlines (their atomized
+ghosts start reconstituting). Mood slime appears under the city; boroughs
+diverge; containment nears capacity. Vigo stirs in the museum; Samhain
+claims Halloween. Research pays off: weaknesses, slime tech, Super Slammer.
+
+**Act III — "Spook Central" (Jobs 26–40).** The Surge has a source: Shandor
+architecture drinking PKE from every bust you've ever made — *your success
+built the antenna*. Containment breach. Peck shutdown or mayor's last
+contract. Finale at 55 Central Park West: multi-phase Class VII encounter
+where trapping isn't enough — cross the streams *on purpose*, with every
+system you've built (bonds, research, gear, reputation) cashed in at once.
+Epilogue invoice: the city pays. Janine gets a raise. Probably.
+
+New Game+ / endless "Franchise Mode": keep busting procedurally with rising
+Surge, or open a second firehouse (Chicago, per IDW) as a prestige reset.
+
+---
+
+## 12. Controls, Platform, Art
+
+### 12.1 Platform
+Single-file HTML5 game (like Zombie Smash), phone-first, PC-friendly,
+hosted on GitHub Pages for Home Screen play. LocalStorage saves: normal mode = manual save slots + autosave; **"Ain't
+Afraid" mode = single autosave, no manual saves (§9.1)**. No accounts, no
+server, no cost.
+
+### 12.2 Controls
+- **Phone:** tap buster → tap highlighted tile (move) / tap ghost (stream) /
+  tap trap tile; big action buttons (Stream, Trap, Spring, Scan, Overwatch,
+  End Turn); pinch/scroll on big maps; long-press = inspect (Tobin's entry).
+- **PC:** mouse identical + keyboard (Tab cycle busters, 1–6 actions,
+  Space end turn, Esc cancel). Hover shows hit/drag preview and damage risk.
+- **Readability:** stream range/LOS preview, drag-direction arrows on
+  wrangled ghosts, trap radius ring, damage-tally ticker. The game must
+  always answer "what happens if I tap this?"
+
+### 12.3 Art Direction
+EC Comics × bold mobile cartoon, continuing the Zombie Smash hybrid:
+chunky ink outlines, crosshatch shadows, halftone skies, sickly greens and
+proton orange/blue. Painted backdrop rooms + sprite busters/ghosts with
+procedural animation (bob, rock, squash, stream wobble). **Map view locked:
+slight isometric** for room charm, grid logic underneath. UI: firehouse-red + ecto-green, invoice screens styled as
+paperwork, Tobin's entries as aged book pages.
+
+### 12.4 Audio
+Synthesized: pack hum, stream crackle, trap whine-and-slam, PKE chirps,
+slime splat, cash register on payday. Original jingle, beep-beep spirit.
+Mute button always. No copyrighted music.
+
+---
+
+## 13. Build Roadmap (phases, each playable)
+
+- **Phase 0 — Prototype (DONE Dec 17):** Proton & Trap one-room slice.
+- **Phase 1 — Vertical Slice (locked as first build step, Dec 17, 2026):**
+  3-mission mini-campaign (Job 1: original four, hotel ballroom; Jobs 2–3:
+  hired recruits with mentors, library + apartment), slight-isometric grid,
+  firehouse screen (fees, research/weakness unlock, hire screen), invoice +
+  property-damage tally, city PKE meter, normal save + "Ain't Afraid"
+  autosave mode. *Goal: prove the loop end-to-end.*
+- **Phase 2 — Tactical Depth:** cover, overwatch, possession, slime,
+  scanning/weaknesses, ghost traits, 6 ghost types, loadouts.
+- **Phase 3 — City & Economy:** borough map, PKE Surge, payroll/debt,
+  Peck events, containment capacity, recruit pool, bonds/fatigue.
+- **Phase 4 — Campaign:** 30–40 jobs, story beats, boss encounters,
+  Ghost Smashers, finale, NG+/Franchise mode.
+- **Phase 5 — Polish:** painted rooms, sprite animation pass, audio,
+  balance, difficulty modes, GitHub Pages release to Steve's Home Screen.
+
+Each phase ships to Steve for playtesting before the next begins. Balance
+numbers in this doc are starting points, tuned by feel.
+
+---
+
+## 14. Steve's Locked Decisions (Dec 17, 2026) — all questions resolved
+
+1. **Squad:** ✅ First mission = original four as playable heroes; every
+   mission after, they are mentors for new recruits (player hires).
+2. **Era:** ✅ Timeless.
+3. **Permadeath:** ✅ Rare/story-only.
+4. **Map view:** ✅ Slight isometric.
+5. **Campaign length:** ✅ ~40 jobs. EPICCCCCCC. (Endless/Franchise after.)
+6. **Name:** ✅ Temp title "Ghostbusters: Paranormal Tactics."
+7. **First build step:** ✅ Phase 1 vertical slice as specced.
+8. **NEW — "Ain't Afraid" mode:** ✅ Steve's Ironman mode (§9.1): autosaves
+   after every round/choice, no manual saves, optional way to play.
+
+---
+
+## Appendix A — Sources Consulted (Dec 17, 2026)
+
+- Ghostbusters Wiki — Paranormal Database / CDI classification system:
+  https://ghostbusters.fandom.com/wiki/Ghostbusters_Wiki:Paranormal_Database
+- GBFans Wiki — Tobin's Spirit Guide (seven-class system, description tags):
+  https://www.gbfans.com/wiki/tobins-spirit-guide
+- Ghostbusters Wiki — Animated Classifications:
+  https://ghostbusters.fandom.com/wiki/Animated_Classifications
+- Ghostbusters: The Video Game (2009) PC manual (equipment: Blast Stream,
+  Boson Darts, Shock Blast, Stasis Stream, Slime Blower/Tether, Meson
+  Collider, PKE signals): http://ecx.images-amazon.com/images/I/A1hlSEZw97S.pdf
+- GoNintendo — The Gadgets and Gear of the Ghostbusters:
+  https://gonintendo.com/archives/74034-the-gadgets-and-gear-of-the-ghostbusters
+- Reactor — Ghostbusters: The Video Game review (wrangle/trap loop, scanning):
+  https://reactormag.com/review-lemgghostbusters-the-video-gamelemg/
+- WorthPlaying — Ghostbusters: The Video Game preview (corporeal/incorporeal,
+  slam meter): https://worthplaying.com/article/2009/5/25/previews/61954-ps3x360pc-preview-ghostbusters-the-video-game/
+- Destructoid — Ghostbusters review (upgrades, PKE weaknesses):
+  https://www.destructoid.com/review-ghostbusters/
+- Ghostbusters Wiki — Ghost Smashers (IDW rivals, atomized ghosts reconstitute):
+  https://ghostbusters.fandom.com/wiki/Ghost_Smashers_(IDW)
+- Ghostbusters Wiki — IDW Ghostbusters #13 (Super Slammer Muon Trap, Phantom):
+  https://ghostbusters.fandom.com/wiki/IDW_Publishing_Comics-_Ghostbusters_13
+- RALI — The secret money messages hidden in Ghostbusters ($5,000 Sedgewick
+  fee, 19% third mortgage): https://ralionline.com/newsinsights/the-secret-money-messages-hidden-in-ghostbusters/
+- Untapped New York — Ghostbusters NYC locations (NYPL, 55 CPW Shandor,
+  Hook & Ladder 8, 14 N. Moore St):
+  https://www.untappedcities.com/ghostbusters-1984-nyc-filming-locations/
+- FilmSite — Ghostbusters (1984) synopsis (library, Sedgewick, Shandor):
+  https://www.filmsite.org/ghostbusters.html
+- XCOM structure (squad AP, base/research, doom clock, bonds, fatigue):
+  from design knowledge of XCOM: Enemy Unknown / XCOM 2.
+
+## Appendix B — Prototype Reference
+
+Proton & Trap prototype (Dec 17, 2026):
+`workspace/proactivity/2026-12-17-ghost-tactics-prototype/proton-and-trap-prototype.html`
+— 11×8 grid, 3 busters, 2 AP, move 4/AP, stream range 5 + LOS, 25 stamina
+drain + 1-tile drag, crossed-stream bonus, trap deploy/spring at ≤50,
+ghost AI + slime, stamina regen. This doc's tactical layer (§3) is that
+loop, grown up.
+
+*— Duncan, Dec 17, 2026. Who ya gonna call, fren?*
