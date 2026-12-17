@@ -1,5 +1,13 @@
 # GHOSTBUSTERS: PARANORMAL TACTICS
-## Design Document v0.3 — December 17, 2026 (Steve's decisions locked)
+## Design Document v0.4 — December 17, 2026 (Steve's decisions locked)
+
+**v0.4 changelog (Dec 17, 2026):** Steve adopted Co-Writer Court Session III
+("The Phantom, the Debrief, and the Price of Knowing") after playtesting The
+Wallflower: Vapor phasing/manifestation rules and pack heat as a tactical
+currency (§3.1, §5.2), Janine's debrief knowledge levels and routine-wipe
+consequences (§5.3, §9, §9.1), research showcase tech — Possession
+Disruption, Phase-Lock Stream, Resonance Severance (§6.2) — six behavior
+archetypes (§5), and The Wallflower prototype record (§10, §13).
 
 **v0.3 changelog (Dec 17, 2026):** Steve adopted the Co-Writer Court package
 from "Ghosts Don't Respect the Grid" (Co-Writer / Microsoft Copilot, critiqued
@@ -137,14 +145,25 @@ The full game keeps all of that and adds:
   by phasing — which ghosts can phase is a research discovery.
 - Doors cost 1 tile to open; some ghosts lock them. Elevators/stairs = teleporter
   tiles between floors on big maps.
-- **Overwatch = "Stream Ready":** end turn holding a stream; first ghost to
-  enter range/LOS gets zapped and dragged 1 tile. Essential vs. fast Class VIs.
+- **Overwatch = "Stream Ready":** commit an action to hold a stream; a ghost
+  that manifests (or enters range/LOS) gets intercepted — drained, and its
+  attack interrupted. Essential vs. fast Class VIs and Vapors (§5.2). A
+  prepared stream still needs line of sight: **the ghost ignores cover, the
+  proton stream does not.** That asymmetry is a core lesson of the game.
+- **Pack heat (adopted v0.4):** streams and triggered Stream Ready build heat
+  on the firing pack; venting costs an action; an overheated pack cannot
+  stream until vented. Heat is the currency for controlling *time*
+  (interception, aggression), while actions/positioning control *space*
+  (repositioning, patience) — every Vapor encounter prices that choice.
+  Recharge shows up on the invoice: science sends a small electricity bill.
 
 ### 3.2 The Wrangle System (the heart)
 - Ghosts have **Stamina** (not HP). Streams drain it; at ≤50% the ghost is
   *wrangleable* — streams now drag it 1 tile (2 tiles with upgrades/research).
 - **Drag direction matters:** each stream pulls toward its shooter, so squad
   geometry is a tug-of-war puzzle. Two streams from opposite sides = pin.
+  Streams don't pull ghosts through matter: a drag into a wall or cabinet
+  stops at the obstacle (adopted v0.4).
 - **Crossing the streams:** two+ streams on one ghost in a round = bonus
   drain (prototype rule) BUT each crossed round adds **Instability**; at
   threshold, a random stream backlashes (buster knocked down, pack vented,
@@ -308,6 +327,33 @@ Co-Writer families (Phantom, Poltergeist, Mimic, Haunter, Trickster, Anchor)
 are design shorthand for rule-breaking trait/behavior combos, not
 replacement lore.
 
+**Behavior archetypes (adopted v0.4):** names describe observable behavior,
+not AI personality, and are *earned* through observation — the Guide shows
+UNKNOWN BEHAVIOR until the defining action is witnessed ("VAPOR — FLANKER
+OBSERVED"), then records the archetype. Each has one readable tell,
+recognizable without opening the Guide (the Guide confirms understanding; it
+isn't required to interpret a warning), and pairs share systems rather than
+multiplying combat engines:
+
+- **Animator — Charger:** possesses an object and charges it at a buster.
+  Tell: the object rattles and rotates toward its target; telegraphed path
+  (the fridge).
+- **Animator — Hurler:** weaponizes loose objects as projectiles. Tell: an
+  object rises and points at its target; visible trajectory; cover matters.
+- **Vapor — Flanker:** phases through barriers to approach exposed targets.
+  Tell: translucent silhouette through an obstacle, manifesting beside a
+  buster (The Wallflower).
+- **Vapor — Stalker:** shadows isolated busters and manifests when they're
+  vulnerable. Tell: a persistent disturbance tracking one squad member;
+  regrouping within support range is the counter. Same phase/manifest
+  systems as Flanker — different target selection, not a new system.
+- **Anchored — Guardian:** defends its anchor object. Tell: repeatedly
+  interposes itself between the squad and one specific object; protective
+  positioning reveals the anchor.
+- **Anchored — Rebound:** reconstitutes near its anchor after first collapse.
+  Tell: visible spectral tether to the anchor; one reconstitution maximum,
+  and the objective changes the moment the tether shows.
+
 ### 5.1 The Seven Classes as Enemy Archetypes
 
 | Class | Nature | Tactical role | Example |
@@ -328,7 +374,18 @@ replacement lore.
 - **Animator:** possesses objects → animated-object enemies spawn.
 - **Possessor:** can possess busters/civilians; slime is the cure.
 - **Caustic:** black-slime aura; damages gear, corrodes traps.
-- **Vapor:** invisible until scanned or it attacks; PKE goggles reveal.
+- **Vapor (rules adopted v0.4):** while *phased*, passes through walls and
+  furniture but cannot attack, be wrangled, or be trapped; leaves a visible
+  spectral disturbance (PKE scan pinpoints it, never required to survive).
+  Must *manifest* before attacking — manifestation is telegraphed (brightening
+  silhouette, distortion, threatened tiles) and grants a full player response
+  window: reposition (control space) or Stream Ready intercept (control time,
+  paid in pack heat, §3.1). While manifested it is vulnerable to ordinary
+  streams; it can never attack and vanish without a response window. Streams
+  do not phase — no line of sight, no shot, and the game says so honestly
+  instead of silently disabling the button. Invisibility is a *later* Vapor
+  escalation (PKE goggles reveal), never combined with a first phasing
+  encounter: one new supernatural rule per introduction.
 - **Composite:** builds a golem body from nearby objects (2009 game);
   slam it apart.
 - **Focused:** bound to where it died; kiting it out is impossible, bring
@@ -374,11 +431,19 @@ Every ghost species has hidden traits revealed by:
    hates noise in her stacks (streams near shelves enrage her; a quiet
    approach + her overdue book anchor weakens her), a drowned sailor fears
    dry land tiles, etc.
-4. **Failure observations (adopted v0.3):** witnessed behaviors enter
-   Tobin's Guide even when the job fails — first observation only, so
-   failure can't be farmed for research. Field notes need a diegetic route
-   home (a surviving buster, Janine's debrief); what survives a total wipe
-   in Ain't Afraid mode is an open tuning question, not a loophole.
+4. **Failure observations & Janine's debrief (adopted v0.3, ruled v0.4):**
+   knowledge has three levels. **Witnessed:** a buster directly observes a
+   behavior; if the squad survives it becomes a confirmed Guide observation.
+   **Reconstructed:** total squad incapacitation — Janine recovers partial
+   PKE telemetry from the equipment and records an *unconfirmed hypothesis*
+   ("Unexplained PKE displacement near structural barrier. Possible Vapor
+   behavior."). **Confirmed:** a later direct observation or capture upgrades
+   the entry to actionable intelligence. Reconstruction never unlocks
+   counters, completes entries, or grants capture rewards, and each behavior
+   yields one first-time reconstruction only — no failure farming.
+   *Failure provides clues. Success provides understanding.* Janine's debrief
+   is a short flavor event ("Next time, try to bring the equipment back with
+   you. Preferably while you're still wearing it.").
 
 Weakness examples (mechanical, exploitable):
 - Slimer-types: food bait tile lures them; positive slime slows them.
@@ -417,6 +482,25 @@ Ghostbusters rewrite them — while combined behaviors (§3.6 budget) keep
 uncertainty alive. Per the fairness contract, counters are broad tools and
 pack modes inside the three branches below, and researched solutions may be
 genuinely superior — science sometimes saves money.
+
+**Research showcase (adopted v0.4)** — one genuinely-superior counter per
+scope-order trait, each a broad tool rather than a one-enemy gadget, each
+occupying a secondary pack-mode/equipment slot, none mandatory (base
+counterplay stays viable), none charging money per use (the price was
+research, build time, and the slot):
+- **Possession Disruption Mode** (Animator; Slime & Support / Proton Tech):
+  expels a ghost from a possessed object without destroying the vessel —
+  faster and safer than manual exorcism, preserves valuable property.
+- **Phase-Lock Stream** (Vapor; Proton Tech): a manifested ghost struck by
+  it cannot phase on its next movement — temporarily convinced that walls
+  exist. Costs extra pack heat; also interferes with other phasing movement.
+  Duration and Class VI/VII resistance tiers are tuning questions; it must
+  reward good positioning, not replace it.
+- **Resonance Severance Mode** (Anchored; Capture & Containment + Slime &
+  Support): a modified slime tether disconnects ghost from anchor, anchor
+  intact — grandma's clock survives, client satisfaction included. Tether
+  breaks if the buster is displaced or incapacitated; also weakens
+  possession links and haunting focal points.
 
 **Branch A — Proton Tech** (from the 2009 game's arsenal):
 - Boson Darts (burst damage, overheats pack → vent action)
@@ -544,6 +628,11 @@ client mood/damage), accept a discount for reputation, or walk away
   (trait), quitting from morale/fatigue, or being poached by the Ghost
   Smashers (IDW rivals — Ron Alexander's team that *atomizes* ghosts; their
   ghosts reconstitute later, angrier — a great recurring complication).
+- **Routine squad wipe (adopted v0.4):** all deployed busters incapacitated
+  is *not* death — permadeath stays rare/story-only. Consequences: capture
+  fails, client refuses payment, equipment abandoned/damaged, injuries need
+  recovery, Janine organizes retrieval, campaign continues. Knowledge from
+  the wipe follows Janine's debrief rules (§5.3).
 - **Ironman option:** see §9.1, "Ain't Afraid" mode.
 - **Difficulty:** Rookie / Buster / Egon (numbers + ghost AI aggression +
   economy tightness). Difficulty changes economy pressure more than ghost HP.
@@ -568,10 +657,16 @@ never switched on retroactively — no take-backs means no take-backs):
   a golden trap skin and Janine's respect.
 - **Normal mode** keeps manual save slots + phase autosaves for relaxed
   play. Both modes share all other systems.
-- **Failure produces information (adopted v0.3):** even here, witnessed
-  ghost behaviors enter Tobin's Guide (§5.3). Ain't Afraid punishes bad
-  decisions, not inability to predict an undisclosed mechanic — costly
-  mistakes, never unknowable ones.
+- **Failure produces information (adopted v0.3, ruled v0.4):** even here,
+  witnessed behaviors enter Tobin's Guide, and a total wipe yields Janine's
+  reconstructed hypothesis (§5.3) — unconfirmed, unlocks nothing, once per
+  behavior. Ain't Afraid punishes bad decisions, not inability to predict an
+  undisclosed mechanic — costly mistakes, never unknowable ones.
+- **No intelligence carryover (adopted v0.4):** if the campaign ends
+  (bankruptcy, city panic, other game-over), no mechanical research or Guide
+  progress carries into a fresh Ain't Afraid campaign — deliberate failure
+  must never become a progression strategy. A postmortem report preserves the
+  failed campaign's story; the player remembers, the new save doesn't.
 
 ---
 
@@ -610,6 +705,19 @@ sixty seconds must teach observation, the moving battlefield, and the priced
 choice. That's the thesis made playable.
 
 ---
+
+**Prototype mission — "The Wallflower" (adopted v0.4):** the Vapor
+proof-of-thesis, web lab, June + Theo in a records office (partition wall with
+one doorway, two filing cabinets). Scripted first violation: the translucent
+Phantom drifts through cabinet and wall — "VAPOR TRAIT OBSERVED" — then
+manifestation telegraphs price the choice: reposition (actions/space) vs.
+Stream Ready intercept (pack heat/time). No invisibility; predetermined phase
+routes; a decaying swift-resolution bonus keeps pure patience from being
+free; pack recharge billed per heat. Playtested Dec 17, 2026: Steve loved it,
+no notes, "that took a little strategy" — first response was a grin, "Ruh
+roh," and hiding Theo behind a bookcase (Patient Hunt instinct; no wall-shot
+attempt). The Fridge proved the environment can become the enemy; The
+Wallflower proves it can stop being your friend.
 
 ## 11. Campaign Arc — ~40 Jobs, EPIC (locked)
 
@@ -687,8 +795,10 @@ Mute button always. No copyrighted music.
   autosave mode. *Goal: prove the loop end-to-end.*
 - **Phase 2 — Tactical Depth:** cover, overwatch, possession, slime,
   scanning/weaknesses, loadouts, and ghost traits in adopted scope order —
-  **Animator** (The Fridge Incident prototype first), then **Vapor**, then
-  **Anchored**; Disguised/Deceiver/Haunter deferred (§5.2). Fairness
+  **Animator** (The Fridge Incident — built, playtested, hosted), then
+  **Vapor** (The Wallflower — built, playtested, hosted), then **Anchored**
+  (prototype next; Guardian/Rebound archetypes specced §5);
+  Disguised/Deceiver/Haunter deferred (§5.2). Fairness
   contract, complexity budget, and tactical event log (§3.6) apply from the
   first trait onward.
 - **Phase 3 — City & Economy:** borough map, PKE Surge, payroll/debt,
@@ -723,6 +833,13 @@ numbers in this doc are starting points, tuned by feel.
    prototype (§10).
 
 ---
+
+10. **NEW (v0.4) — Co-Writer Court Session III:** ✅ Steve adopted "The
+    Phantom, the Debrief, and the Price of Knowing" as integrated above:
+    Vapor phasing/manifestation + pack heat (§3.1, §5.2), Janine's debrief
+    knowledge levels (§5.3), routine-wipe consequences and no cross-campaign
+    intelligence (§9, §9.1), research showcase tech (§6.2), six behavior
+    archetypes (§5), The Wallflower prototype (§10).
 
 ## Appendix A — Sources Consulted (Dec 17, 2026)
 
@@ -764,15 +881,21 @@ Proton & Trap prototype (Dec 17, 2026):
 — 11×8 grid, 3 busters, 2 AP, move 4/AP, stream range 5 + LOS, 25 stamina
 drain + 1-tile drag, crossed-stream bonus, trap deploy/spring at ≤50,
 ghost AI + slime, stamina regen. This doc's tactical layer (§3) is that
-loop, grown up.
+loop, grown up. Web-lab prototypes: The Fridge Incident (Animator) —
+https://bunksteve.github.io/paranormal-tactics/fridge-incident.html;
+The Wallflower (Vapor) —
+https://bunksteve.github.io/paranormal-tactics/wallflower.html.
 
 ## Appendix C — Co-Writer Court (Dec 17, 2026)
 
 "Ghosts Don't Respect the Grid" was proposed by Co-Writer (Microsoft
 Copilot), critiqued by Duncan, revised by Co-Writer in response, and adopted
-by Steve into v0.3. Working papers live beside this doc:
+by Steve into v0.3. Session III ("The Phantom, the Debrief, and the Price of
+Knowing") followed The Fridge Incident playtest and was adopted into v0.4
+after The Wallflower playtest. Working papers live beside this doc:
 `co-pilot-proposal-assessment.md`, `duncan-pushbacks-for-co-writer.txt`,
-`co-writer-response-synthesis.md`. Thesis, final form: **GHOSTS CHEAT.
+`co-writer-response-synthesis.md`, `duncan-reply-to-co-writer-round2.txt`,
+`co-writer-session-iii-synthesis.md`. Thesis, final form: **GHOSTS CHEAT.
 SCIENCE CHEATS BACK. AND SOMEBODY HAS TO PAY FOR THE REFRIGERATOR.**
 
 *— Duncan, Dec 17, 2026. Who ya gonna call, fren?*
