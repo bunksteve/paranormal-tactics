@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>The Fridge Incident</title>
+<style>
+button{min-height:2rem}
+body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+*{box-sizing:border-box}
+:root{--ink:#191209;--paper:#f3e4c0;--paper2:#e7d0a0;--red:#d9432f;--teal:#14665f;--mustard:#e8a91c;--cyan:#57d8e8}
+body{margin:0;background:#211710 radial-gradient(circle at 20% 0,#3a2817,transparent 55%);color:var(--paper);font-family:"Trebuchet MS",Verdana,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:10px 12px 22px}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-bottom:8px}
+.chip{background:var(--paper);color:var(--ink);border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:6px 12px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px}
+.chip b{font-family:"Arial Black",Impact,sans-serif;letter-spacing:.02em}
+#tally{background:var(--mustard)}
+#tally.hurt{background:var(--red);color:#fff}
+#tally.flash{animation:flash .5s 3}
+@keyframes flash{50%{transform:scale(1.12) rotate(-1.5deg)}}
+.spacer{flex:1}
+.iconbtn{cursor:pointer;font:inherit}
+#objective{background:var(--red);color:#fff;border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:9px 14px;font-weight:700;font-size:16px;margin-bottom:10px;transform:rotate(-.25deg)}
+#objective small{display:block;font-weight:400;font-size:13px;opacity:.92;margin-top:2px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:12px;align-items:start}
+.stage{position:relative;border:4px solid var(--ink);box-shadow:6px 6px 0 rgba(0,0,0,.55);background:#2a1c10;line-height:0}
+canvas{width:100%;height:auto;display:block;touch-action:manipulation;cursor:pointer}
+#banner{position:absolute;left:50%;top:16%;transform:translate(-50%,-50%) rotate(-2deg) scale(.8);background:var(--mustard);color:var(--ink);border:4px solid var(--ink);box-shadow:6px 6px 0 var(--ink);padding:8px 16px;text-align:center;opacity:0;pointer-events:none;transition:.18s;line-height:1.15;width:min(94%,540px);z-index:3}
+#banner.show{opacity:1;transform:translate(-50%,-50%) rotate(-2deg) scale(1)}
+#banner b{font-family:"Arial Black",Impact,sans-serif;font-size:clamp(15px,3.2vw,28px);letter-spacing:.02em;display:block}
+#banner span{font-size:13px;font-weight:700}
+.panel{background:var(--paper);color:var(--ink);border:3px solid var(--ink);box-shadow:4px 4px 0 rgba(0,0,0,.55);padding:10px;margin-bottom:10px}
+.panel h3{margin:0 0 8px;font-family:"Arial Black",Impact,sans-serif;font-size:13px;letter-spacing:.08em}
+.busters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.buster{text-align:left;cursor:pointer;background:#fff6dd;border:3px solid var(--ink);padding:8px;font:inherit;color:var(--ink)}
+.buster.sel{background:var(--cyan);box-shadow:3px 3px 0 var(--ink)}
+.buster.down{opacity:.5;filter:grayscale(1)}
+.buster .nm{font-family:"Arial Black",Impact,sans-serif;font-size:16px}
+.buster .role{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
+.hearts{color:var(--red);letter-spacing:2px;font-size:15px}
+.hearts .off{color:#b9a67e}
+.pips{font-size:12px;font-weight:700;margin-top:2px}
+.pip{display:inline-block;width:13px;height:13px;border:2px solid var(--ink);background:var(--mustard);margin-right:3px;vertical-align:-2px;transform:rotate(45deg)}
+.pip.off{background:transparent;opacity:.35}
+.status{font-size:12px;font-weight:700;color:#8c2b1b;min-height:15px}
+#actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.act{cursor:pointer;text-align:left;background:#fff6dd;border:3px solid var(--ink);padding:7px 9px;font:inherit;color:var(--ink)}
+.act:hover:not(:disabled){background:var(--mustard)}
+.act.armed{background:var(--cyan);box-shadow:3px 3px 0 var(--ink)}
+.act.danger{background:#f6c0b2}
+.act:disabled{opacity:.48;cursor:not-allowed}
+.act b{display:block;font-size:13.5px;line-height:1.15}
+.act small{display:block;font-size:11px;line-height:1.25;margin-top:2px}
+.act .cost{float:right;background:var(--ink);color:var(--mustard);font-size:10.5px;font-weight:800;padding:1px 5px;margin-left:4px}
+#endturn{width:100%;cursor:pointer;background:var(--teal);color:#fff;border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);font-family:"Arial Black",Impact,sans-serif;font-size:17px;padding:12px;margin-bottom:10px;letter-spacing:.04em}
+#endturn:hover:not(:disabled){background:#1a7d75}
+#endturn:disabled{opacity:.5;cursor:wait}
+#log{list-style:none;margin:0;padding:0;font-size:12.5px;line-height:1.35}
+#log li{padding:3px 0;border-bottom:1px dashed #b9a67e}
+#log li:first-child{font-weight:700}
+#tobin{font-family:Georgia,serif;font-size:13px;line-height:1.45;background:var(--paper2)}
+#tobin b{font-family:"Arial Black",Impact,sans-serif;font-size:12px}
+.overlay{position:fixed;inset:0;background:rgba(15,9,4,.72);display:flex;align-items:center;justify-content:center;padding:14px;z-index:10}
+.overlay[hidden]{display:none}
+.card{background:var(--paper);color:var(--ink);border:4px solid var(--ink);box-shadow:8px 8px 0 rgba(0,0,0,.6);max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:22px 24px;transform:rotate(-.4deg)}
+.card .kicker{font-weight:800;font-size:12px;letter-spacing:.14em;color:var(--teal)}
+.card h1{font-family:"Arial Black",Impact,sans-serif;font-size:clamp(26px,6vw,40px);line-height:1.02;margin:6px 0 10px}
+.thesis{font-family:"Arial Black",Impact,sans-serif;font-size:clamp(15px,3.4vw,19px);line-height:1.35;background:var(--ink);color:var(--mustard);padding:13px 15px;transform:rotate(-.6deg)}
+.thesis em{color:#ff7a5c;font-style:normal}
+.card p{line-height:1.5;font-size:15px}
+.big{cursor:pointer;width:100%;background:var(--red);color:#fff;border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);font-family:"Arial Black",Impact,sans-serif;font-size:17px;padding:13px;margin-top:8px}
+.big:hover{background:#e8503a}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0}
+td{padding:6px 2px;border-bottom:1px dashed #b9a67e}
+td:last-child{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+tr.total td{border-top:3px solid var(--ink);border-bottom:none;font-family:"Arial Black",Impact,sans-serif;font-size:18px}
+.neg{color:var(--red)}
+.sat{font-family:"Arial Black",Impact,sans-serif;font-size:15px;background:var(--mustard);border:3px solid var(--ink);padding:8px 12px;display:inline-block;transform:rotate(-1deg)}
+.note{font-family:Georgia,serif;font-style:italic;font-size:14px;line-height:1.5}
+@media(max-width:860px){.layout{grid-template-columns:1fr}.wrap{padding:8px 8px 18px}#objective{font-size:15px}}
+@media(prefers-reduced-motion:reduce){#tally.flash{animation:none}#banner{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="chip"><b id="round">ROUND 1</b></div>
+    <div class="chip">Job fee <b>$1,200</b></div>
+    <div class="chip" id="tally">PROPERTY DAMAGE <b id="damage">$0</b></div>
+    <div class="spacer"></div>
+    <button class="chip iconbtn" id="mute" aria-label="Toggle sound">SOUND ON</button>
+  </div>
+  <div id="objective"></div>
+  <div class="layout">
+    <div class="stage">
+      <canvas id="cv" width="1760" height="1060" aria-label="Kitchen tactical grid"></canvas>
+      <div id="banner"><b></b><span></span></div>
+    </div>
+    <aside>
+      <div class="panel"><h3>THE CREW — TAP TO SELECT</h3><div class="busters" id="busters"></div></div>
+      <div class="panel"><h3 id="acthead">ACTIONS</h3><div id="actions"></div></div>
+      <button id="endturn">END TURN ▸</button>
+      <div class="panel"><h3>TACTICAL LOG</h3><ul id="log"></ul></div>
+      <div class="panel" id="tobin"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="card">
+    <div class="kicker">PARANORMAL TACTICS · WEB-LAB PROTOTYPE</div>
+    <h1>THE FRIDGE<br>INCIDENT</h1>
+    <div class="thesis">GHOSTS CHEAT. SCIENCE CHEATS BACK. <em>AND SOMEBODY HAS TO PAY FOR THE REFRIGERATOR.</em></div>
+    <p>A commercial kitchen. A $1,200 call-out. June and Theo, two proton packs, one trap — and a refrigerator that is rattling in a way refrigerators should not rattle.</p>
+    <p><b>How it plays:</b> each buster has 2 AP a round. Tap a buster, pick an action, tap a highlighted tile. Observe first. The battlefield can lie; the accounting cannot.</p>
+    <button class="big" id="start">ENTER THE KITCHEN ▸</button>
+  </div>
+</div>
+<div class="overlay" id="endscreen" hidden><div class="card" id="endcard"></div></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id), cv=$("cv"), ctx=cv.getContext("2d"); ctx.scale(2,2);
+const W=8,H=6,TW=112,TH=56,OX=385,OY=138, INK="#191209";
+const OBS=new Map([["0,0","counter"],["1,0","sink"],["2,0","counter"],["3,0","counter"],["7,0","stove"],["3,2","island"],["4,2","island"],["0,3","crate"],["6,4","crate"]]);
+const key=(x,y)=>x+","+y, dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+const inB=(x,y)=>x>=0&&y>=0&&x<W&&y<H, DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let S, particles=[], floaters=[], streams=[], shake=0, muted=false, AC=null;
+
+function reset(){
+  S={round:1,phase:"rattle",sel:0,mode:null,busy:false,damage:0,scanned:false,observed:false,
+     channel:null,channelRound:0,exo:0,trap:null,streamed:false,method:null,injuries:0,log:[],
+     fridge:{x:6,y:0,rx:6,ry:0,door:false,destroyed:false,milk:false},
+     ghost:{x:6,y:1,rx:6,ry:1,active:false,stamina:100},
+     busters:[
+       {name:"JUNE",role:"Wrangler",x:1,y:5,rx:1,ry:5,ap:2,hearts:3,pen:0,penLabel:"",status:"",skin:"#8a5632",hair:"#241407",suit:"#c9b18a",accent:"#d9432f"},
+       {name:"THEO",role:"Scientist",x:2,y:4,rx:2,ry:4,ap:2,hearts:3,pen:0,penLabel:"",status:"",skin:"#e8b98d",hair:"#5a3a16",suit:"#b7a37e",accent:"#14665f"}]};
+  particles=[];floaters=[];streams=[];
+  log("PKE reading: unusual psychokinetic activity.");
+  log("The refrigerator is rattling. Refrigerators do not rattle like that.");
+  render();
+}
+const sel=()=>S.busters[S.sel];
+const alive=()=>S.busters.filter(b=>b.hearts>0);
+const enemy=()=>S.phase==="ghost"?S.ghost:S.fridge;
+function log(m){S.log.unshift(m);S.log=S.log.slice(0,7)}
+function banner(t,sub){const b=$("banner");b.querySelector("b").textContent=t;b.querySelector("span").textContent=sub||"";b.classList.add("show");clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove("show"),2100)}
+function tone(f,d,type,g){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
+  const o=AC.createOscillator(),v=AC.createGain();o.type=type||"square";o.frequency.value=f;v.gain.setValueAtTime(g||.05,AC.currentTime);
+  v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+(d||.12));o.connect(v).connect(AC.destination);o.start();o.stop(AC.currentTime+(d||.12));}catch(e){}}
+
+/* ---------- grid logic ---------- */
+function occupied(x,y,ignore){
+  if(OBS.has(key(x,y)))return true;
+  if(S.fridge.x===x&&S.fridge.y===y&&ignore!==S.fridge)return true;
+  if(S.ghost.active&&S.ghost.x===x&&S.ghost.y===y&&ignore!==S.ghost)return true;
+  if(S.trap&&S.trap.x===x&&S.trap.y===y)return true;
+  return S.busters.some(b=>b!==ignore&&b.x===x&&b.y===y);
+}
+function bfs(start,pass,goal){
+  const q=[start],seen=new Map([[key(start.x,start.y),null]]);
+  while(q.length){const c=q.shift();
+    if(goal(c)&&!(c.x===start.x&&c.y===start.y)||goal(c)&&c===start&&goal.startOk){
+      const path=[];let n=c;while(n&&!(n.x===start.x&&n.y===start.y)){path.unshift(n);n=seen.get(key(n.x,n.y))}return path;}
+    for(const[dx,dy]of DIRS){const x=c.x+dx,y=c.y+dy;
+      if(inB(x,y)&&!seen.has(key(x,y))&&pass(x,y)){seen.set(key(x,y),c);q.push({x,y});}}}
+  return null;
+}
+function reachable(b){
+  const out=new Map(),q=[{x:b.x,y:b.y,d:0}],seen=new Set([key(b.x,b.y)]);
+  while(q.length){const c=q.shift();if(c.d>=4)continue;
+    for(const[dx,dy]of DIRS){const x=c.x+dx,y=c.y+dy;
+      if(inB(x,y)&&!seen.has(key(x,y))&&!occupied(x,y,b)){seen.add(key(x,y));out.set(key(x,y),{x,y});q.push({x,y,d:c.d+1});}}}
+  return out;
+}
+function trapTiles(b){return DIRS.map(([dx,dy])=>({x:b.x+dx,y:b.y+dy})).filter(t=>inB(t.x,t.y)&&!occupied(t.x,t.y,b))}
+function fridgeTarget(){
+  if(S.channel!==null&&S.busters[S.channel].hearts>0)return S.busters[S.channel];
+  return alive().sort((a,b)=>dist(a,S.fridge)-dist(b,S.fridge))[0];
+}
+function fridgePath(){
+  const t=fridgeTarget();if(!t||dist(t,S.fridge)<=1)return[];
+  const p=bfs(S.fridge,(x,y)=>!occupied(x,y,S.fridge),c=>dist(c,t)===1);
+  return p?p.slice(0,2):[];
+}
+function ghostPath(){
+  const t=alive().sort((a,b)=>dist(a,S.ghost)-dist(b,S.ghost))[0];if(!t)return{t,steps:[]};
+  if(dist(t,S.ghost)<=1)return{t,steps:[]};
+  const p=bfs(S.ghost,(x,y)=>!S.busters.some(b=>b.x===x&&b.y===y)&&!(S.fridge.x===x&&S.fridge.y===y),c=>dist(c,t)===1);
+  return{t,steps:p?p.slice(0,S.ghost.stamina<=50?1:2):[]};
+}
+
+/* ---------- effects ---------- */
+const pt=(x,y)=>({x:OX+(x-y)*TW/2,y:OY+(x+y)*TH/2});
+function burst(e,colors,n,up){const p=pt(e.rx,e.ry);for(let i=0;i<(n||22);i++)particles.push({x:p.x,y:p.y-55,vx:(Math.random()-.5)*7,vy:-Math.random()*5-(up||1),g:.22,life:1,c:colors[i%colors.length],s:2+Math.random()*4})}
+function float(e,text,c){const p=pt(e.rx,e.ry);floaters.push({x:p.x,y:p.y-120,text,c:c||"#fff",life:1})}
+function stream(from,to,kind){streams.push({from,to,kind,t:Date.now()})}
+
+/* ---------- actions ---------- */
+function spend(b){b.ap--;S.mode=null;
+  if(b.ap<=0){const o=S.busters.findIndex(x=>x.hearts>0&&x.ap>0);if(o>=0)S.sel=o;}
+  render();}
+function doScan(b){S.scanned=true;tone(1320,.15,"sine",.07);setTimeout(()=>tone(1760,.18,"sine",.07),110);
+  burst(enemy(),["#57d8e8","#fff"],16,2);banner("CLASS II — ANIMATOR","PKE scan logged · research bonus secured");
+  log(b.name+" scans it: Class II Animator. It wears appliances.");spend(b);}
+function expel(method){
+  S.method=method;S.channel=null;S.exo=0;S.phase="ghost";S.fridge.door=method==="overload";
+  const spots=DIRS.map(([dx,dy])=>({x:S.fridge.x+dx,y:S.fridge.y+dy})).filter(t=>inB(t.x,t.y)&&!S.busters.some(b=>b.x===t.x&&b.y===t.y)&&!(S.trap&&S.trap.x===t.x&&S.trap.y===t.y));
+  const s=spots.sort((a,b)=>dist(a,{x:3.5,y:2.5})-dist(b,{x:3.5,y:2.5}))[0]||{x:4,y:3};
+  Object.assign(S.ghost,{x:s.x,y:s.y,rx:S.fridge.rx,ry:S.fridge.ry,active:true,stamina:100});
+  burst(S.ghost,["#7ee787","#57d8e8","#fff"],34,3);tone(220,.35,"sawtooth",.06);
+  banner("ENTITY EXPELLED","Now finish the job: weaken it, drag it, trap it");
+  log("The poltergeist is out. Destroying furniture was never the job — capture is.");
+}
+function doOverload(b){stream(b,S.fridge,"over");tone(90,.4,"sawtooth",.1);shake=14;
+  S.fridge.destroyed=true;S.damage+=450;burst(S.fridge,["#d9432f","#e8a91c","#f3e4c0","#57d8e8"],46,4);
+  float(S.fridge,"+$450","#ff7a5c");const t=$("tally");t.classList.remove("flash");void t.offsetWidth;t.classList.add("flash");
+  log("OVERLOAD. The fridge explodes into debris. Property damage: +$450.");S.busy=true;
+  setTimeout(()=>{expel("overload");S.busy=false;render()},450);spend(b);}
+function doControlled(b,assist){
+  stream(b,S.fridge,"ctrl");tone(660,.3,"sine",.06);S.exo++;
+  if(assist){log(b.name+" assists the exorcism. Two streams, one very annoyed appliance.");}
+  else{S.channel=S.busters.indexOf(b);S.channelRound=S.round;
+    log(b.name+" holds a controlled stream. The fridge shakes violently ("+S.exo+"/2).");}
+  burst(S.fridge,["#57d8e8","#7ee787"],18,2);
+  if(S.exo>=2){log("Exorcism complete. Refrigerator intact. Property damage: $0.");float(S.fridge,"$0 DAMAGE","#7ee787");S.busy=true;
+    setTimeout(()=>{expel("controlled");S.busy=false;render()},450);}
+  spend(b);}
+function doStream(b){const g=S.ghost;stream(b,g,"ctrl");tone(520,.25,"sawtooth",.05);S.streamed=true;
+  g.stamina=Math.max(0,g.stamina-34);burst(g,["#57d8e8","#e8a91c"],16,2);float(g,"-34","#57d8e8");
+  log(b.name+"'s stream bites. Entity stamina "+g.stamina+"/100.");
+  if(g.stamina<=50){const opts=DIRS.map(([dx,dy])=>({x:g.x+dx,y:g.y+dy}))
+      .filter(t=>inB(t.x,t.y)&&!S.busters.some(x=>x.x===t.x&&x.y===t.y)&&!(S.fridge.x===t.x&&S.fridge.y===t.y))
+      .sort((a,c)=>dist(a,b)-dist(c,b));
+    if(opts.length&&dist(opts[0],b)<dist(g,b)){g.x=opts[0].x;g.y=opts[0].y;log("Weakened — dragged one tile toward "+b.name+".");}}
+  spend(b);}
+function doSpring(b){S.phase="won";S.ghost.active=false;tone(880,.2,"square",.07);setTimeout(()=>tone(1320,.35,"square",.07),150);
+  burst(S.trap?{rx:S.trap.x,ry:S.trap.y}:b,["#e8a91c","#fff","#57d8e8"],50,5);
+  log("TRAP SPRUNG. One Class II Animator, contained.");render();setTimeout(winScreen,700);}
+
+function actionDefs(){
+  const b=sel(),noAP=b.ap<1?"No AP left":b.hearts<=0?"Down":null,defs=[];
+  const chan=S.channel!==null&&S.busters[S.channel]===b;
+  defs.push({id:"move",label:"MOVE",cost:"1 AP",desc:"Up to 4 tiles",why:noAP||(chan?"Channeling — hold position":null)});
+  if(!S.scanned)defs.push({id:"scan",label:"PKE SCAN",cost:"1 AP",desc:"Identify it · +$150 research bonus",why:noAP||(dist(b,enemy())>6?"Out of range (6)":null)});
+  defs.push({id:"trap",label:S.trap?"MOVE TRAP":"DEPLOY TRAP",cost:"1 AP",desc:"Place on an adjacent tile",why:noAP||(chan?"Channeling — hold position":trapTiles(b).length?null:"No free adjacent tile")});
+  if(S.phase==="fridge"){
+    defs.push({id:"overload",label:"OVERLOAD",cost:"1 AP",cls:"danger",desc:"Range 5 · instant · fridge destroyed, +$450",why:noAP||(dist(b,S.fridge)>5?"Out of range (5)":null)});
+    if(S.channel===null)
+      defs.push({id:"controlled",label:"CONTROLLED STREAM",cost:"1 AP",desc:"Range 4 · exorcise it clean (needs 2) · $0",why:noAP||(dist(b,S.fridge)>4?"Out of range (4)":null)});
+    else if(chan)
+      defs.push({id:"controlled",label:"HOLD THE STREAM",cost:"1 AP",desc:"Finish the exorcism ("+S.exo+"/2)",why:noAP||(S.channelRound===S.round?"Holding — partner can Assist, or end turn":dist(b,S.fridge)>4?"Out of range (4)":null)});
+    else
+      defs.push({id:"assist",label:"ASSIST EXORCISM",cost:"1 AP",desc:"Range 4 · second stream finishes it now",why:noAP||(dist(b,S.fridge)>4?"Out of range (4)":null)});
+  }
+  if(S.phase==="ghost"){
+    defs.push({id:"stream",label:"PROTON STREAM",cost:"1 AP",desc:"Range 5 · -34 stamina · drags it when weak",why:noAP||(dist(b,S.ghost)>5?"Out of range (5)":null)});
+    const why=noAP||(!S.trap?"No trap deployed":S.ghost.stamina>50?"Too strong — stamina must be ≤50":dist(S.ghost,S.trap)>1?"Ghost not on/adjacent to trap":null);
+    defs.push({id:"spring",label:"SPRING TRAP",cost:"1 AP",cls:"danger",desc:"Capture it. Finish the job.",why});
+  }
+  return defs;
+}
+function runAction(id){
+  if(S.busy)return;const b=sel();
+  if(id==="move"||id==="trap"){S.mode=S.mode===id?null:id;tone(740,.07);render();return}
+  S.mode=null;
+  ({scan:doScan,overload:doOverload,controlled:x=>doControlled(x,false),assist:x=>doControlled(x,true),stream:doStream,spring:doSpring})[id](b);
+}
+
+/* ---------- enemy turns ---------- */
+async function endTurn(){
+  if(S.busy||S.phase==="won"||S.phase==="lost")return;
+  S.busy=true;S.mode=null;render();
+  if(S.phase==="rattle"){
+    await delay(500);S.fridge.door=true;S.fridge.milk=true;tone(180,.2,"triangle",.08);
+    log("The door slowly opens. A carton of milk falls out. Nothing else happens.");render();
+    await delay(950);
+    const dest=[{x:6,y:1},{x:5,y:0},{x:5,y:1}].find(t=>inB(t.x,t.y)&&!occupied(t.x,t.y,S.fridge));
+    if(dest){S.fridge.x=dest.x;S.fridge.y=dest.y}
+    shake=8;tone(70,.35,"sawtooth",.1);S.phase="fridge";S.observed=true;
+    banner("ANIMATOR TRAIT OBSERVED","The refrigerator just slid across the floor");
+    log("IT MOVES. Red tiles show where it means to charge. The battlefield is unreliable.");
+    await delay(700);
+  }else if(S.phase==="fridge"){
+    const t=fridgeTarget();
+    for(const s of fridgePath()){S.fridge.x=s.x;S.fridge.y=s.y;shake=Math.max(shake,5);tone(65,.25,"sawtooth",.09);await delay(420)}
+    if(t&&dist(t,S.fridge)<=1){
+      shake=16;tone(55,.4,"sawtooth",.12);t.hearts=Math.max(0,t.hearts-1);S.injuries++;
+      t.pen=1;t.penLabel="Knocked down · -1 AP";burst(t,["#d9432f","#e8a91c","#fff"],26,3);float(t,"SLAM! -1 ♥","#ff7a5c");
+      log("The fridge SLAMS "+t.name+". Knocked down, -1 AP next round.");
+      if(S.channel!==null&&S.busters[S.channel]===t){S.channel=null;S.exo=0;banner("CHANNEL BROKEN","An unassisted stream is a fragile thing");log("The exorcism collapses. It knew exactly who to hit.");}
+      if(t.hearts<=0)log(t.name+" is down. The fridge shows no remorse.");
+      await delay(600);
+    }else if(t)log("The fridge advances on "+t.name+", humming menacingly.");
+  }else if(S.phase==="ghost"){
+    const g=S.ghost;
+    if(!S.streamed&&g.stamina<100){g.stamina=Math.min(100,g.stamina+10);log("Unstreamed, the entity re-knits itself (+10 stamina).")}
+    const{t,steps}=ghostPath();
+    for(const s of steps){g.x=s.x;g.y=s.y;tone(300+Math.random()*200,.15,"sine",.05);await delay(360)}
+    if(t&&dist(t,g)<=1){t.pen=1;t.penLabel="Slimed · -1 AP";burst(t,["#7ee787","#2f9e44"],30,3);float(t,"SLIMED!","#7ee787");tone(140,.3,"triangle",.09);
+      log(t.name+" gets slimed. -1 AP next round, and a dry-cleaning bill.");await delay(550)}
+    else if(t)log("The poltergeist drifts after "+t.name+", through the furniture. Of course.");
+  }
+  if(!alive().length){S.phase="lost";S.busy=false;render();return loseScreen()}
+  S.round++;S.streamed=false;
+  for(const b of S.busters){b.ap=b.hearts>0?Math.max(1,2-b.pen):0;b.status=b.pen?b.penLabel:"";b.pen=0;b.penLabel=""}
+  if(sel().hearts<=0||sel().ap<=0){const o=S.busters.findIndex(x=>x.hearts>0&&x.ap>0);if(o>=0)S.sel=o}
+  S.busy=false;tone(980,.09,"sine",.05);render();
+}
+
+/* ---------- end screens ---------- */
+const money=n=>"$"+n.toLocaleString();
+function winScreen(){
+  const scan=S.scanned?150:0,clean=S.damage===0?250:0,total=1200+scan+clean-S.damage;
+  const sat=Math.max(5,Math.min(100,(S.damage?58:94)+(S.scanned?5:0)-S.injuries*3));
+  $("endcard").innerHTML=`
+   <div class="kicker">JOB COMPLETE · INVOICE #0417-K</div><h1>SOMEBODY PAYS.</h1>
+   <span class="sat">CLIENT SATISFACTION: ${sat}%</span>
+   <table>
+    <tr><td>Paranormal elimination — commercial kitchen</td><td>${money(1200)}</td></tr>
+    ${scan?`<tr><td>Research bonus — entity scanned &amp; classified</td><td>+${money(scan)}</td></tr>`:""}
+    ${clean?`<tr><td>No-damage bonus — refrigerator survives</td><td>+${money(clean)}</td></tr>`:""}
+    ${S.damage?`<tr><td>Property damage — one (1) refrigerator, exploded</td><td class="neg">-${money(S.damage)}</td></tr>`:`<tr><td>Property damage</td><td>$0</td></tr>`}
+    <tr class="total"><td>TOTAL DUE</td><td>${money(total)}</td></tr>
+   </table>
+   <p class="note"><b>TOBIN'S SPIRIT GUIDE — Class II, Animator.</b> Wears appliances like armor and charges the nearest threat, or whoever is channeling. Telegraphs its charge; the milk is a warning, not a garnish. ${S.method==="overload"?"Overload expels it instantly and bills you for the privilege.":"A controlled stream, held or assisted, expels it with the host intact."} Either way, it still has to be trapped.</p>
+   <p>${S.method==="overload"?"Fast, effective, financially irresponsible. <b>Try the Controlled Stream</b> and see if the fridge can survive you.":"Slower, riskier, financially responsible. <b>Try Overload</b> sometime — science also enjoys explosions."}</p>
+   <button class="big" id="again">RUN IT AGAIN ▸</button>`;
+  $("endscreen").hidden=false;
+  $("again").onclick=()=>{$("endscreen").hidden=true;reset()};
+}
+function loseScreen(){
+  $("endcard").innerHTML=`
+   <div class="kicker">JOB FAILED · THE FRIDGE WINS THIS ONE</div><h1>FAILURE IS DATA.</h1>
+   <p>June and Theo are down, the milk is everywhere, and the refrigerator is humming a victory tune in B-flat. But nobody leaves empty-handed — failure should produce information.</p>
+   <p class="note"><b>TOBIN'S SPIRIT GUIDE — field observation logged.</b> Class II Animator. It rattles before it moves, slides one tile to announce itself, then charges the nearest buster — or whoever is channeling a stream at it. The red tiles are honest. An unassisted channel can be slammed apart; an assisted one finishes before it arrives. Overload always works. It just costs $450.</p>
+   <p>Costly mistake, not an unknowable one. Run it back.</p>
+   <button class="big" id="again">RUN IT AGAIN ▸</button>`;
+  $("endscreen").hidden=false;
+  $("again").onclick=()=>{$("endscreen").hidden=true;reset()};
+}
+
+/* ---------- DOM ---------- */
+function objective(){
+  if(S.phase==="rattle")return["INVESTIGATE THE RATTLE","Move in, PKE-scan the fridge, deploy the trap. It hasn't done anything. Yet."];
+  if(S.phase==="fridge"&&S.channel!==null)return["HOLD THE EXORCISM ("+S.exo+"/2)","Partner can Assist to finish it now — or end the turn and pray it doesn't slam the channeler. Red tiles = its charge."];
+  if(S.phase==="fridge")return["THE FRIDGE IS THE ENEMY","OVERLOAD it fast (+$450 damage) or hold a CONTROLLED STREAM and exorcise it clean ($0). Red tiles show its charge."];
+  if(S.phase==="ghost")return["CAPTURE, DON'T KILL","Stream it to ≤50 stamina, drag it onto or beside the trap, then spring it. Stamina: "+S.ghost.stamina+"/100."];
+  return["JOB OVER","The accounting, as always, is trustworthy."];
+}
+function render(){
+  $("round").textContent="ROUND "+S.round;
+  $("damage").textContent=money(S.damage);
+  $("tally").classList.toggle("hurt",S.damage>0);
+  const[o,sub]=objective();$("objective").innerHTML=o+"<small>"+sub+"</small>";
+  $("busters").innerHTML=S.busters.map((b,i)=>{
+    const st=b.hearts<=0?"DOWN":S.channel===i?"Channeling the stream…":b.status;
+    return `<button class="buster ${i===S.sel?"sel":""} ${b.hearts<=0?"down":""}" data-b="${i}">
+      <span class="nm">${b.name}</span> <span class="role">${b.role}</span><br>
+      <span class="hearts">${"♥".repeat(b.hearts)}<span class="off">${"♥".repeat(3-b.hearts)}</span></span>
+      <div class="pips">${[0,1].map(n=>`<span class="pip ${n<b.ap?"":"off"}"></span>`).join("")} ${b.ap} AP</div>
+      <div class="status">${st}</div></button>`}).join("");
+  $("acthead").textContent=sel().name+" — ACTIONS"+(S.mode?" · TAP A TILE":"");
+  $("actions").innerHTML=actionDefs().map(d=>`<button class="act ${d.cls||""} ${S.mode===d.id?"armed":""}" data-a="${d.id}" ${d.why||S.busy?"disabled":""}>
+    <span class="cost">${d.cost}</span><b>${d.label}</b><small>${d.why||d.desc}</small></button>`).join("");
+  $("endturn").disabled=S.busy||S.phase==="won"||S.phase==="lost";
+  $("endturn").textContent=S.busy?"THE KITCHEN MOVES…":"END TURN ▸";
+  $("log").innerHTML=S.log.map(l=>"<li>"+l+"</li>").join("");
+  $("tobin").innerHTML=S.scanned
+    ?"<b>TOBIN'S SPIRIT GUIDE</b><br>Class II — <i>Animator</i>. Possesses appliances; charges the nearest threat or the channeler. Expel it by overload or exorcism, then trap it like anything else."
+    :S.observed?"<b>TOBIN'S SPIRIT GUIDE</b><br>Unknown entity. Animator trait observed. Classification unconfirmed — a PKE scan would fix that, and pay a research bonus."
+    :"<b>TOBIN'S SPIRIT GUIDE</b><br>Unknown entity. Classification: unconfirmed. Traits: unknown. Threat level: it is a refrigerator.";
+}
+$("busters").addEventListener("click",e=>{const el=e.target.closest("[data-b]");if(!el||S.busy)return;S.sel=+el.dataset.b;S.mode=null;tone(700,.06);render()});
+$("actions").addEventListener("click",e=>{const el=e.target.closest("[data-a]");if(el&&!el.disabled)runAction(el.dataset.a)});
+$("endturn").onclick=endTurn;
+$("mute").onclick=()=>{muted=!muted;$("mute").textContent=muted?"SOUND OFF":"SOUND ON";if(!muted)tone(880,.08)};
+$("start").onclick=()=>{$("intro").hidden=true;tone(660,.1);setTimeout(()=>tone(990,.12),90);banner("UNUSUAL PSYCHOKINETIC ACTIVITY","Detected. Obviously.")};
+
+cv.addEventListener("click",e=>{
+  if(S.busy)return;
+  const r=cv.getBoundingClientRect(),mx=(e.clientX-r.left)*880/r.width,my=(e.clientY-r.top)*530/r.height;
+  let tile=null,best=1e9;
+  for(let x=0;x<W;x++)for(let y=0;y<H;y++){const p=pt(x,y),d=Math.abs(mx-p.x)/(TW/2)+Math.abs(my-(p.y-14))/(TH/2+16);
+    if(d<best){best=d;tile={x,y}}}
+  if(!tile||best>1.5)return;
+  const bi=S.busters.findIndex(b=>b.x===tile.x&&b.y===tile.y);
+  if(bi>=0&&!S.mode){S.sel=bi;tone(700,.06);render();return}
+  const b=sel();if(b.ap<1||b.hearts<=0)return;
+  if(S.mode==="move"&&reachable(b).has(key(tile.x,tile.y))){b.x=tile.x;b.y=tile.y;tone(440,.08,"triangle",.06);spend(b)}
+  else if(S.mode==="trap"&&trapTiles(b).some(t=>t.x===tile.x&&t.y===tile.y)){S.trap={x:tile.x,y:tile.y};tone(1180,.1);log(b.name+" deploys the trap. Do not look directly at it.");spend(b)}
+  else if(bi>=0){S.sel=bi;S.mode=null;render()}
+});
+
+/* ---------- drawing ---------- */
+function poly(pts,fill,stroke,lw){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke!==null){ctx.strokeStyle=stroke||INK;ctx.lineWidth=lw||2.5;ctx.stroke()}}
+const gp=(x,y)=>({x:OX+(x-y)*TW/2,y:OY-TH/2+(x+y)*TH/2});
+function diamond(x,y,fill,stroke,lw,inset){const p=pt(x,y),w=TW/2-(inset||0),h=TH/2-(inset||0)/2;
+  poly([{x:p.x,y:p.y-h},{x:p.x+w,y:p.y},{x:p.x,y:p.y+h},{x:p.x-w,y:p.y}],fill,stroke,lw)}
+function box(x,y,h,top,l,r,inset){inset=inset||4;const p=pt(x,y),w=TW/2-inset,hh=TH/2-inset/2;
+  const T={x:p.x,y:p.y-hh},R={x:p.x+w,y:p.y},B={x:p.x,y:p.y+hh},L={x:p.x-w,y:p.y},u=q=>({x:q.x,y:q.y-h});
+  poly([L,B,u(B),u(L)],l);poly([B,R,u(R),u(B)],r);poly([u(T),u(R),u(B),u(L)],top);return{p,T:u(T),R:u(R),B:u(B),L:u(L)}}
+function line(x1,y1,x2,y2,c,w){ctx.strokeStyle=c||INK;ctx.lineWidth=w||2.5;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function circ(x,y,r,fill,stroke){ctx.beginPath();ctx.arc(x,y,r,0,7);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke!==null){ctx.strokeStyle=stroke||INK;ctx.lineWidth=2.5;ctx.stroke()}}
+
+function drawRoom(t){
+  ctx.fillStyle="#2a1c10";ctx.fillRect(0,0,880,530);
+  ctx.fillStyle="rgba(232,169,28,.13)";
+  for(let x=8;x<880;x+=22)for(let y=8;y<530;y+=22){ctx.beginPath();ctx.arc(x+(y%44?0:11),y,2.2,0,7);ctx.fill()}
+  const WH=118,a=gp(0,0),b=gp(8,0),c=gp(0,6),u=(p,h)=>({x:p.x,y:p.y-(h||WH)});
+  poly([a,c,u(c),u(a)],"#8f5a24");poly([a,b,u(b),u(a)],"#b5762e");
+  ctx.save();ctx.beginPath();[a,b,u(b),u(a)].forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.clip();
+  ctx.strokeStyle="rgba(25,18,9,.35)";ctx.lineWidth=2;
+  for(let i=0;i<=16;i++){const p=gp(i/2,0);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x,p.y-WH);ctx.stroke()}
+  for(let h=24;h<WH;h+=24){ctx.beginPath();ctx.moveTo(a.x,a.y-h);ctx.lineTo(b.x,b.y-h);ctx.stroke()}
+  ctx.restore();
+  ctx.save();ctx.beginPath();[a,c,u(c),u(a)].forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.clip();
+  ctx.strokeStyle="rgba(25,18,9,.35)";
+  for(let i=0;i<=12;i++){const p=gp(0,i/2);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x,p.y-WH);ctx.stroke()}
+  for(let h=24;h<WH;h+=24){ctx.beginPath();ctx.moveTo(a.x,a.y-h);ctx.lineTo(c.x,c.y-h);ctx.stroke()}
+  ctx.restore();
+  /* service window + clock + hanging pans, skewed onto the back wall */
+  ctx.save();ctx.transform(1,.5,0,1,0,0);
+  ctx.fillStyle="#173f3c";ctx.fillRect(452,-128,128,66);ctx.strokeStyle=INK;ctx.lineWidth=4;ctx.strokeRect(452,-128,128,66);
+  ctx.fillStyle="#57d8e8";ctx.globalAlpha=.5;ctx.fillRect(460,-120,52,50);ctx.fillRect(520,-120,52,50);ctx.globalAlpha=1;
+  line(452,-62,580,-62,INK,7);
+  circ(636,-96,20,"#f3e4c0");line(636,-96,636,-110,INK,3);line(636,-96,648,-90,"#d9432f",3);
+  ctx.restore();
+  for(const[px,py]of[[150,64],[196,86],[118,96]]){line(px,py-34,px,py-12,INK,3);circ(px,py,15,"#3c3f45");circ(px,py,9,"#6b7078",null)}
+  for(let x=0;x<W;x++)for(let y=0;y<H;y++)
+    diamond(x,y,(x+y)%2?"#dcc79c":"#2c6e66","rgba(25,18,9,.55)",1.6);
+  /* ectoplasm scorch where the fridge has been */
+  if(S.observed){const p=pt(6,0);ctx.fillStyle="rgba(126,231,135,.35)";ctx.beginPath();ctx.ellipse(p.x,p.y+4,34,12,0,0,7);ctx.fill()}
+}
+function drawObstacle(x,y,kind){
+  if(kind==="crate"){const o=box(x,y,34,"#a9743a","#7c5226","#8f6230",10);
+    line(o.L.x+4,o.L.y+16,o.B.x-4,o.B.y+16,INK,2);line(o.B.x+4,o.B.y+16,o.R.x-4,o.R.y+16,INK,2);return}
+  const o=box(x,y,38,kind==="stove"?"#454a52":"#e9dcc0","#12514b","#17665e",3);
+  if(kind==="stove"){for(const[dx,dy]of[[-20,-4],[16,-12],[-4,8],[26,2]]){ctx.beginPath();ctx.ellipse(o.p.x+dx,o.p.y-38+dy,13,6,0,0,7);ctx.fillStyle="#22262c";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke()}
+    const p=o.p;circ(p.x-8,p.y-58,13,"#7d838d");ctx.fillStyle="#7ee787";ctx.beginPath();ctx.ellipse(p.x-8,p.y-64,11,4,0,0,7);ctx.fill();}
+  else if(kind==="sink"){ctx.beginPath();ctx.ellipse(o.p.x,o.p.y-38,26,10,0,0,7);ctx.fillStyle="#8fa3a8";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
+    line(o.p.x+18,o.p.y-44,o.p.x+18,o.p.y-66,"#3c3f45",5);line(o.p.x+18,o.p.y-66,o.p.x+2,o.p.y-66,"#3c3f45",5);}
+  else if(kind==="island"){const p=o.p;circ(p.x-16,p.y-46,9,"#d9432f");circ(p.x+12,p.y-42,7,"#e8a91c");
+    ctx.fillStyle="#f3e4c0";ctx.fillRect(p.x+18,p.y-56,7,16);ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.strokeRect(p.x+18,p.y-56,7,16);}
+  else{const p=o.p;ctx.fillStyle="#d9432f";ctx.fillRect(p.x-22,p.y-58,9,18);ctx.fillStyle="#e8a91c";ctx.fillRect(p.x-9,p.y-54,9,14);
+    ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.strokeRect(p.x-22,p.y-58,9,18);ctx.strokeRect(p.x-9,p.y-54,9,14);}
+}
+function drawTrap(t){
+  const p=pt(S.trap.x,S.trap.y);
+  const ready=S.phase==="ghost"&&S.ghost.stamina<=50&&dist(S.ghost,S.trap)<=1;
+  if(ready){const g=ctx.createLinearGradient(0,p.y-130,0,p.y);g.addColorStop(0,"rgba(232,169,28,0)");g.addColorStop(1,"rgba(232,169,28,.55)");
+    poly([{x:p.x-8,y:p.y-8},{x:p.x+8,y:p.y-8},{x:p.x+44,y:p.y-132},{x:p.x-44,y:p.y-132}],g,null)}
+  box(S.trap.x,S.trap.y,13,"#3c3f45","#26292f","#31353d",26);
+  ctx.fillStyle="#e8a91c";for(let i=-2;i<3;i++)ctx.fillRect(p.x+i*9-3,p.y-6,5,8);
+  circ(p.x,p.y-18,5,Math.sin(t/160)>0?"#d9432f":"#7a2015");
+  ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p.x+22,p.y);ctx.quadraticCurveTo(p.x+42,p.y+8,p.x+50,p.y-2);ctx.stroke();
+}
+function drawFridge(t){
+  const f=S.fridge;let p=pt(f.rx,f.ry);
+  const rattling=S.phase==="rattle"&&(t%1600)<700, channelled=S.channel!==null;
+  const ox=(rattling?Math.sin(t/22)*2.4:0)+(channelled?Math.sin(t/18)*3.4:0);
+  p={x:p.x+ox,y:p.y};
+  ctx.fillStyle="rgba(0,0,0,.35)";ctx.beginPath();ctx.ellipse(p.x,p.y+10,46,13,0,0,7);ctx.fill();
+  if(f.milk){const m=pt(6,1);ctx.save();ctx.translate(m.x-38,m.y+16);ctx.rotate(1.2);
+    ctx.fillStyle="#fff6dd";ctx.fillRect(-7,-13,14,22);ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(-7,-13,14,22);
+    poly([{x:-7,y:-13},{x:0,y:-20},{x:7,y:-13}],"#57d8e8");ctx.restore();
+    ctx.fillStyle="rgba(255,246,221,.85)";ctx.beginPath();ctx.ellipse(m.x-16,m.y+20,26,7,0,0,7);ctx.fill()}
+  const w=40,h=f.destroyed?86:128,top=p.y-h,lean=f.destroyed?.06:(channelled?Math.sin(t/90)*.03:0);
+  ctx.save();ctx.translate(p.x,p.y);ctx.rotate(lean);ctx.translate(-p.x,-p.y);
+  poly([{x:p.x+w,y:top+8},{x:p.x+w+16,y:top-2},{x:p.x+w+16,y:p.y-4},{x:p.x+w,y:p.y+6}],f.destroyed?"#4c4238":"#7fa8a0");
+  poly([{x:p.x-w,y:top+8},{x:p.x-w+16,y:top-2},{x:p.x+w+16,y:top-2},{x:p.x+w,y:top+8}],f.destroyed?"#5d5142":"#cfe5dc");
+  ctx.fillStyle=f.destroyed?"#6b5d4a":"#a8cdc2";ctx.fillRect(p.x-w,top+8,w*2,h-2);
+  ctx.strokeStyle=INK;ctx.lineWidth=3.5;ctx.strokeRect(p.x-w,top+8,w*2,h-2);
+  if(f.destroyed){
+    ctx.fillStyle="#241a10";ctx.beginPath();ctx.moveTo(p.x-w+6,p.y);ctx.lineTo(p.x-18,top+34);ctx.lineTo(p.x-2,top+52);ctx.lineTo(p.x+10,top+26);ctx.lineTo(p.x+w-4,p.y);ctx.closePath();ctx.fill();
+    ctx.strokeStyle="#d9432f";ctx.lineWidth=3;
+    for(const[dx,dy]of[[-26,-14],[0,-30],[24,-10]]){ctx.beginPath();ctx.moveTo(p.x+dx,top+40);ctx.quadraticCurveTo(p.x+dx+8,top+16,p.x+dx-4,top+40+dy);ctx.stroke()}
+    ctx.fillStyle="#8a7a63";ctx.save();ctx.translate(p.x+52,p.y+12);ctx.rotate(.5);ctx.fillRect(-26,-6,52,12);ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(-26,-6,52,12);ctx.restore();
+  }else{
+    line(p.x-w,top+46,p.x+w,top+46,INK,3);
+    if(f.door){ctx.fillStyle="#123b37";ctx.fillRect(p.x-w+5,top+50,w*2-10,h-58);
+      ctx.fillStyle="rgba(126,231,135,.8)";ctx.fillRect(p.x-w+12,top+72,16,10);ctx.fillRect(p.x+4,top+96,20,10);
+      ctx.strokeStyle="rgba(243,228,192,.7)";ctx.lineWidth=2.5;
+      line(p.x-w+5,top+84,p.x+w-5,top+84,"rgba(243,228,192,.7)",2.5);line(p.x-w+5,top+108,p.x+w-5,top+108,"rgba(243,228,192,.7)",2.5);
+      poly([{x:p.x-w,y:top+48},{x:p.x-w-34,y:top+60},{x:p.x-w-34,y:p.y+10},{x:p.x-w,y:p.y+4}],"#8fb8ad");
+    }else{
+      ctx.strokeStyle=INK;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(p.x+w-9,top+56);ctx.lineTo(p.x+w-9,top+86);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(p.x+w-9,top+16);ctx.lineTo(p.x+w-9,top+38);ctx.stroke();
+      ctx.fillStyle="#d9432f";ctx.fillRect(p.x-28,top+60,20,26);ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.strokeRect(p.x-28,top+60,20,26);
+      ctx.fillStyle="#fff6dd";ctx.font="800 9px 'Trebuchet MS'";ctx.textAlign="center";ctx.fillText("EAT",p.x-18,top+77);
+      circ(p.x+16,top+66,5,"#e8a91c");circ(p.x+26,top+80,4,"#57d8e8");
+    }
+    if(S.phase==="fridge"||channelled){
+      const glow=ctx.createRadialGradient(p.x,top+28,2,p.x,top+28,46);
+      glow.addColorStop(0,"rgba(126,231,135,.75)");glow.addColorStop(1,"rgba(126,231,135,0)");
+      ctx.fillStyle=glow;ctx.fillRect(p.x-50,top-16,100,90);
+      for(const dx of[-15,15]){circ(p.x+dx,top+28,8,"#0d2b12");circ(p.x+dx,top+28,4.5,"#7ee787",null)}
+      line(p.x-26,top+14,p.x-5,top+20,INK,4);line(p.x+26,top+14,p.x+5,top+20,INK,4);
+      ctx.strokeStyle="#0d2b12";ctx.lineWidth=3.5;ctx.beginPath();
+      for(let i=0;i<=6;i++){const x=p.x-21+i*7,y=top+42+(i%2?5:0);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();
+    }
+  }
+  ctx.restore();
+  if(S.exo>0){for(let i=0;i<2;i++){circ(p.x-11+i*22,top-16,8,i<S.exo?"#57d8e8":"rgba(25,18,9,.55)")}
+    ctx.fillStyle="#fff";ctx.font="800 10px 'Trebuchet MS'";ctx.textAlign="center";ctx.fillText("EXORCISM",p.x,top-30)}
+}
+function drawGhost(t){
+  const g=S.ghost,p=pt(g.rx,g.ry),bob=Math.sin(t/280)*7,y=p.y-58+bob;
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(p.x,p.y+8,30,9,0,0,7);ctx.fill();
+  const glow=ctx.createRadialGradient(p.x,y,4,p.x,y,74);
+  glow.addColorStop(0,"rgba(126,231,135,.65)");glow.addColorStop(1,"rgba(126,231,135,0)");
+  ctx.fillStyle=glow;ctx.fillRect(p.x-78,y-78,156,156);
+  ctx.globalAlpha=.92;
+  ctx.beginPath();
+  ctx.moveTo(p.x-30,y+42);
+  ctx.bezierCurveTo(p.x-44,y+6,p.x-34,y-38,p.x-8,y-50);
+  ctx.bezierCurveTo(p.x+14,y-62,p.x+38,y-40,p.x+34,y-6);
+  ctx.bezierCurveTo(p.x+42,y+18,p.x+30,y+34,p.x+26,y+48);
+  for(let i=0;i<4;i++)ctx.quadraticCurveTo(p.x+18-i*14,y+34+Math.sin(t/160+i)*6,p.x+10-i*14,y+48);
+  ctx.closePath();ctx.fillStyle="#9fe8c9";ctx.fill();ctx.strokeStyle="#0d3b2e";ctx.lineWidth=3.5;ctx.stroke();
+  ctx.globalAlpha=1;
+  const wob=Math.sin(t/200)*5;
+  for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(p.x+s*26,y+2);
+    ctx.quadraticCurveTo(p.x+s*56,y-8+wob*s,p.x+s*58,y+14+wob);
+    ctx.quadraticCurveTo(p.x+s*40,y+20,p.x+s*28,y+18);ctx.closePath();
+    ctx.fillStyle="#8adbb6";ctx.fill();ctx.strokeStyle="#0d3b2e";ctx.lineWidth=3;ctx.stroke();
+    for(let i=0;i<3;i++)line(p.x+s*56,y+6+i*6+wob,p.x+s*(66+i*2),y+2+i*8+wob,"#0d3b2e",3);}
+  for(const dx of[-13,13]){circ(p.x+dx,y-26,8,"#fff","#0d3b2e");circ(p.x+dx+2,y-24,3.6,"#0d2b12",null)}
+  line(p.x-24,y-42,p.x-4,y-36,"#0d3b2e",4);line(p.x+24,y-42,p.x+4,y-36,"#0d3b2e",4);
+  ctx.beginPath();ctx.ellipse(p.x,y-2,12,15+Math.sin(t/180)*3,0,0,7);ctx.fillStyle="#0d3b2e";ctx.fill();
+  ctx.fillStyle="#fff";
+  for(let i=0;i<4;i++)poly([{x:p.x-10+i*6.5,y:y-14},{x:p.x-6.5+i*6.5,y:y-6},{x:p.x-3.5+i*6.5,y:y-14}],"#fff",null);
+  circ(p.x+20,y+30,7,"rgba(47,158,68,.8)",null);circ(p.x-24,y+18,5,"rgba(47,158,68,.8)",null);
+  const bw=76;ctx.fillStyle=INK;ctx.fillRect(p.x-bw/2-2,y-86,bw+4,13);
+  ctx.fillStyle=g.stamina<=50?"#e8a91c":"#7ee787";ctx.fillRect(p.x-bw/2,y-84,bw*g.stamina/100,9);
+  ctx.fillStyle="#fff";ctx.font="800 10px 'Trebuchet MS'";ctx.textAlign="center";
+  ctx.fillText("STAMINA "+g.stamina,p.x,y-92);
+}
+function drawBuster(b,i,t){
+  const p=pt(b.rx,b.ry),down=b.hearts<=0,idle=down?0:Math.sin(t/400+i*2)*1.6;
+  ctx.fillStyle="rgba(0,0,0,.35)";ctx.beginPath();ctx.ellipse(p.x,p.y+9,28,9,0,0,7);ctx.fill();
+  if(i===S.sel&&!down){ctx.strokeStyle="#57d8e8";ctx.lineWidth=4;ctx.beginPath();
+    ctx.ellipse(p.x,p.y+8,36+Math.sin(t/200)*3,12,0,0,7);ctx.stroke();}
+  ctx.save();ctx.translate(p.x,p.y);if(down)ctx.rotate(-1.25);ctx.translate(0,idle);
+  /* proton pack */
+  ctx.fillStyle="#26292f";ctx.fillRect(-26,-72,17,42);ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.strokeRect(-26,-72,17,42);
+  circ(-17,-62,6,"#454a52");circ(-17,-62,3,Math.sin(t/150+i)>0?"#d9432f":"#6e1d12",null);
+  ctx.fillStyle="#57d8e8";for(let n=0;n<4;n++)ctx.fillRect(-23,-48+n*5,10,3);
+  /* legs + boots */
+  for(const s of[-1,1]){ctx.fillStyle=b.suit;ctx.fillRect(s*11-7,-34,14,30);ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(s*11-7,-34,14,30);
+    ctx.fillStyle=INK;ctx.fillRect(s*11-8,-7,19,8);}
+  /* torso */
+  ctx.beginPath();ctx.moveTo(-17,-32);ctx.lineTo(-14,-74);ctx.quadraticCurveTo(0,-82,15,-74);ctx.lineTo(18,-32);ctx.closePath();
+  ctx.fillStyle=b.suit;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle=INK;ctx.fillRect(-17,-38,35,7);
+  line(0,-74,0,-38,"rgba(25,18,9,.6)",2.5);
+  ctx.fillStyle=b.accent;ctx.fillRect(4,-70,12,7);ctx.strokeStyle=INK;ctx.lineWidth=1.8;ctx.strokeRect(4,-70,12,7);
+  circ(-9,-64,6,"#d9432f");line(-14,-69,-4,-59,"#fff",3);
+  /* arms + thrower */
+  const aim=S.channel===i||streams.some(s=>s.from===b);
+  ctx.strokeStyle=b.suit;ctx.lineWidth=11;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(-13,-70);ctx.lineTo(-24,-46);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(14,-70);ctx.lineTo(aim?34:26,aim?-62:-48);ctx.stroke();
+  ctx.strokeStyle=INK;ctx.lineWidth=2;
+  const gx=aim?36:28,gy=aim?-63:-49;
+  ctx.save();ctx.translate(gx,gy);ctx.rotate(aim?-.15:.5);
+  ctx.fillStyle="#26292f";ctx.fillRect(-4,-5,30,9);ctx.strokeRect(-4,-5,30,9);
+  ctx.fillStyle="#e8a91c";ctx.fillRect(18,-6,6,11);circ(30,-1,4,"#57d8e8");
+  ctx.restore();
+  ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-12,-66);ctx.quadraticCurveTo(6,-40,gx-4,gy+6);ctx.stroke();
+  /* head */
+  circ(1,-90,15,b.skin);
+  ctx.beginPath();
+  if(i===0){ctx.arc(0,-94,16.5,Math.PI*.95,Math.PI*2.05);ctx.quadraticCurveTo(20,-66,13,-62);ctx.quadraticCurveTo(16,-82,10,-88);
+    ctx.quadraticCurveTo(-2,-98,-13,-86);ctx.quadraticCurveTo(-18,-70,-15,-64);ctx.quadraticCurveTo(-20,-80,-16,-94);}
+  else{ctx.arc(0,-93,16,Math.PI,Math.PI*2);ctx.quadraticCurveTo(8,-102,2,-96);ctx.quadraticCurveTo(-8,-104,-16,-93);}
+  ctx.closePath();ctx.fillStyle=b.hair;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
+  if(i===1){ctx.strokeStyle=INK;ctx.lineWidth=2.5;circ(-5,-89,6.5,null);circ(9,-89,6.5,null);line(1.5,-89,2.5,-89,INK,2.5)}
+  circ(-4,-89,2,INK,null);circ(9,-89,2,INK,null);
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.beginPath();
+  if(down){ctx.arc(3,-76,5,Math.PI*1.15,Math.PI*1.85)}else{ctx.arc(3,-82,6,Math.PI*.15,Math.PI*.8)}ctx.stroke();
+  ctx.restore();
+  ctx.font="800 11px 'Trebuchet MS'";ctx.textAlign="center";
+  const w=ctx.measureText(b.name).width+14;
+  ctx.fillStyle=i===S.sel?"#57d8e8":"#f3e4c0";ctx.fillRect(p.x-w/2,p.y+16,w,16);
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(p.x-w/2,p.y+16,w,16);
+  ctx.fillStyle=INK;ctx.fillText(b.name,p.x,p.y+28);
+}
+function drawStream(s,t){
+  const a=pt(s.from.rx,s.from.ry),b=pt(s.to.rx,s.to.ry);
+  const x1=a.x+38,y1=a.y-64,x2=b.x,y2=b.y-(s.to===S.ghost?62:76);
+  const layers=s.kind==="over"?[["#d9432f",9],["#e8a91c",5],["#fff6dd",2.5]]:[["#d9432f",7],["#57d8e8",4],["#fff",2]];
+  for(const[c,w]of layers){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap="round";ctx.beginPath();
+    for(let i=0;i<=22;i++){const f=i/22,amp=Math.sin(f*Math.PI)*(s.kind==="over"?26:16);
+      const x=x1+(x2-x1)*f+Math.sin(f*22+t/28)*amp*.4, y=y1+(y2-y1)*f+Math.cos(f*19+t/24)*amp*.55;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke()}
+  circ(x2,y2,10+Math.sin(t/40)*4,"rgba(87,216,232,.75)",null);
+  circ(x2,y2,5,"#fff",null);
+}
+function draw(t){
+  ctx.clearRect(0,0,880,530);ctx.save();
+  if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake*.7);shake*=.86;if(shake<.4)shake=0}
+  drawRoom(t);
+  /* telegraphs + highlights */
+  if(S.phase==="rattle"){const p=pt(S.fridge.rx,S.fridge.ry);
+    for(let i=0;i<3;i++){const f=((t/900)+i/3)%1;ctx.strokeStyle="rgba(87,216,232,"+(1-f)*.9+")";ctx.lineWidth=3.5;
+      ctx.beginPath();ctx.ellipse(p.x,p.y+6,20+f*95,7+f*34,0,0,7);ctx.stroke()}
+    ctx.fillStyle="#57d8e8";ctx.font="800 12px 'Trebuchet MS'";ctx.textAlign="center";
+    ctx.fillText("PKE "+(Math.sin(t/180)>0?"▮▮▮▮":"▮▮▮"),p.x,p.y-150);}
+  if(S.phase==="fridge"&&!S.busy){
+    const path=fridgePath(),tg=fridgeTarget();
+    path.forEach((s,i)=>{diamond(s.x,s.y,"rgba(217,67,47,"+(.42+i*.2)+")","#d9432f",3.5,4);
+      const p=pt(s.x,s.y);ctx.fillStyle="#fff";ctx.font="900 18px 'Arial Black'";ctx.textAlign="center";ctx.fillText("!",p.x,p.y+6)});
+    const end=path.length?path[path.length-1]:S.fridge;
+    if(tg&&dist(tg,end)<=1){const p=pt(tg.x,tg.y);ctx.strokeStyle="#d9432f";ctx.lineWidth=4;
+      ctx.setLineDash([7,6]);ctx.beginPath();ctx.ellipse(p.x,p.y+8,42,15,0,0,7);ctx.stroke();ctx.setLineDash([]);}
+  }
+  if(S.mode==="move")for(const s of reachable(sel()).values())diamond(s.x,s.y,"rgba(87,216,232,.45)","#57d8e8",3,5);
+  if(S.mode==="trap")for(const s of trapTiles(sel()))diamond(s.x,s.y,"rgba(232,169,28,.6)","#e8a91c",3.5,5);
+  /* entities, painter-sorted */
+  const items=[];
+  for(const[kind2,kind]of OBS){const[x,y]=kind2.split(",").map(Number);items.push({s:x+y,f:()=>drawObstacle(x,y,kind)})}
+  if(S.trap)items.push({s:S.trap.x+S.trap.y-.2,f:()=>drawTrap(t)});
+  items.push({s:S.fridge.rx+S.fridge.ry,f:()=>drawFridge(t)});
+  S.busters.forEach((b,i)=>items.push({s:b.rx+b.ry+.1,f:()=>drawBuster(b,i,t)}));
+  if(S.ghost.active)items.push({s:S.ghost.rx+S.ghost.ry+.2,f:()=>drawGhost(t)});
+  items.sort((a,b)=>a.s-b.s).forEach(i=>i.f());
+  /* sustained channel beam */
+  if(S.channel!==null)drawStream({from:S.busters[S.channel],to:S.fridge,kind:"ctrl"},t);
+  streams=streams.filter(s=>Date.now()-s.t<720);
+  streams.forEach(s=>drawStream(s,t));
+  particles=particles.filter(p=>p.life>0);
+  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.life-=.022;
+    ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)}
+  ctx.globalAlpha=1;
+  floaters=floaters.filter(f=>f.life>0);
+  for(const f of floaters){f.y-=1.1;f.life-=.014;ctx.globalAlpha=Math.max(0,Math.min(1,f.life*1.6));
+    ctx.font="900 24px 'Arial Black',Impact,sans-serif";ctx.textAlign="center";
+    ctx.lineWidth=5;ctx.strokeStyle=INK;ctx.strokeText(f.text,f.x,f.y);ctx.fillStyle=f.c;ctx.fillText(f.text,f.x,f.y)}
+  ctx.globalAlpha=1;ctx.restore();
+  /* smooth movement */
+  for(const e of[...S.busters,S.fridge,S.ghost]){e.rx+=(e.x-e.rx)*.14;e.ry+=(e.y-e.ry)*.14}
+  requestAnimationFrame(draw);
+}
+reset();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
