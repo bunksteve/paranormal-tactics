@@ -186,19 +186,26 @@ composer=new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),0.5,0.65,0.8));
 gradePass=new ShaderPass({
- uniforms:{tDiffuse:{value:null},uTime:{value:0},uVig:{value:0.42}},
+ uniforms:{tDiffuse:{value:null},uTime:{value:0},uVig:{value:0.42},uGrain:{value:0.02}},
  vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
  fragmentShader:[
   "uniform sampler2D tDiffuse; uniform float uTime; uniform float uVig; varying vec2 vUv;",
   "float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }",
   "void main(){ vec4 c=texture2D(tDiffuse,vUv);",
   " vec2 d=vUv-0.5; float vig=smoothstep(0.95,0.35,length(d)*1.4); c.rgb*=mix(1.0,vig,uVig);",
-  " c.rgb+=hash(vUv*vec2(1280.0,720.0)+uTime)*0.05-0.025;",
+  " c.rgb+=hash(vUv*vec2(1280.0,720.0)+uTime)*uGrain*2.0-uGrain;",
   " c.rgb=pow(c.rgb,vec3(1.03)); gl_FragColor=c; }"
  ].join("\n")
 });
 composer.addPass(gradePass);
 composer.addPass(new OutputPass());
+addEventListener("keydown",e=>{
+ if(e.key==="g"||e.key==="G"){
+  const on=gradePass.uniforms.uGrain.value>0;
+  gradePass.uniforms.uGrain.value=on?0:0.02;
+  log(on?"🎞 Film grain off.":"🎞 Film grain back on, subtle.");
+ }
+});
 
 function updateCamera(){
  const R=30;
