@@ -72,6 +72,7 @@ import {UnrealBloomPass} from "three/addons/postprocessing/UnrealBloomPass.js";
 import {ShaderPass} from "three/addons/postprocessing/ShaderPass.js";
 import {OutputPass} from "three/addons/postprocessing/OutputPass.js";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 
 /* ===== tiny helpers ===== */
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -173,6 +174,9 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x0e0b08);
+scene.fog=new THREE.FogExp2(0x140d08,0.018);
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(renderer),0.04).texture;
 const camera=new THREE.OrthographicCamera(-1,1,1,-1,0.1,200);
 let camYaw=-0.34, camEl=0.76, camZoom=1, shake=0;
 function fitCamera(){
@@ -237,7 +241,7 @@ const floorTex=canvasTex(1024,880,g=>{
  g.fillStyle=gr; g.fillRect(0,0,1024,880);
 });
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(W*TILE+2.4,H*TILE+2.4),
- new THREE.MeshStandardMaterial({map:floorTex,roughness:.58,metalness:.12}));
+ new THREE.MeshStandardMaterial({map:floorTex,roughness:.58,metalness:.12,envMapIntensity:.5}));
 floor.rotation.x=-Math.PI/2; scene.add(floor); floor.receiveShadow=true;
 
 /* walls: wainscot + damask upper + double doors */
@@ -254,7 +258,7 @@ const wallTex=canvasTex(1024,300,g=>{
   g.beginPath(); g.arc(x+20,y+18,6,0,7); g.stroke(); }
  g.fillStyle="rgba(15,9,5,.4)"; g.fillRect(0,0,1024,60);
 });
-const wallMat=new THREE.MeshStandardMaterial({map:wallTex,roughness:.9});
+const wallMat=new THREE.MeshStandardMaterial({map:wallTex,roughness:.9,envMapIntensity:.45});
 function wall(w,h,x,y,z,ry){ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wallMat);
  m.position.set(x,y,z); m.rotation.y=ry; scene.add(m); return m; }
 wall(27,5.4,0,2.7,-(H*TILE/2+1),0);
@@ -291,6 +295,9 @@ function makeChandelier(x,z,phase){
  const chain=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,2.4),mat); chain.position.y=1.3; g.add(chain);
  const light=new THREE.PointLight(0xffd78c,60,26,2); light.position.y=-.3; g.add(light);
  if(chands.length===0){ light.castShadow=true; light.shadow.mapSize.set(512,512); light.shadow.bias=-0.004; }
+ const glow=new THREE.Mesh(new THREE.ConeGeometry(2.7,4.8,24,1,true),
+  new THREE.MeshBasicMaterial({color:0xffd9a0,transparent:true,opacity:.05,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,depthWrite:false}));
+ glow.position.y=-2.6; g.add(glow);
  g.position.set(x,4.6,z); scene.add(g); chands.push({g,light,bulbs,phase});
 }
 makeChandelier(wx(3.2),wz(2.2),0);
@@ -319,7 +326,7 @@ function nameSprite(text,col){
  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false}));
  s.scale.set(2.1,0.6,1); return s;
 }
-function std(color,rough){ return new THREE.MeshStandardMaterial({color,roughness:rough===undefined?0.85:rough}); }
+function std(color,rough){ return new THREE.MeshStandardMaterial({color,roughness:rough===undefined?0.85:rough,envMapIntensity:.45}); }
 function buildBuster(b){
  const g=new THREE.Group();
  const jumps=std(0xc9b48f), legM=std(0xb8a888,.9), dark=std(0x181818,.9), belt=std(new THREE.Color(b.chip),.6);
@@ -477,6 +484,7 @@ function wireGLB(group,url,targetH){
   const meshes=[]; root.traverse(o=>{ if(o.isMesh){ o.userData.origEmi=o.material.emissive?o.material.emissive.getHex():0; meshes.push(o); } });
   group.userData.glbMeshes=meshes;
   log("🎭 "+url.split("/").pop()+" fitted.");
+  if(glb.animations&&glb.animations.length){ const mx=new THREE.AnimationMixer(root); mx.clipAction(glb.animations[0]).play(); group.userData.mixer=mx; }
  },undefined,err=>{ log("⚠️ "+url.split("/").pop()+" failed to load"+(err&&err.message?" — "+err.message:".")); });
 }
 
@@ -906,6 +914,7 @@ function update(dt){
   const hop=walking?Math.abs(Math.sin(performance.now()/85+i))*0.14:0;
   g.position.set(wx(b.fx),hop,wz(b.fy));
   g.userData.shell.material.opacity=b.slimedFx*0.5;
+  const mx=g.userData.mixer; if(mx)mx.update(dt);
   // face travel direction
   if(walking){ const d=b.path[0]; const tx=wx(d.x)-g.position.x, tz=wz(d.y)-g.position.z;
    if(Math.abs(tx)+Math.abs(tz)>0.05)g.rotation.y=Math.atan2(tx,tz); }
@@ -919,7 +928,7 @@ function update(dt){
   if(M.lastTrap){ gx=lerp(gx,wx(M.lastTrap.x),dt2); gz=lerp(gz,wz(M.lastTrap.y),dt2); gy=lerp(gy,.35,dt2); }
   if(dt2>=1)gg.visible=false; }
  gg.position.set(gx,gy,gz); gg.scale.setScalar(gs*(M&&!g0.caught?1+Math.sin(performance.now()/300)*0.03:1));
- gg.rotation.y+=dt*0.4;
+ gg.rotation.y+=dt*0.4; if(gg.userData.mixer)gg.userData.mixer.update(dt);
  if(!g0.caught&&Math.random()<0.25)fWisp(g0.fx,g0.fy);
  {const fm=(gg.userData.glbMeshes&&gg.userData.glbMeshes.length)?gg.userData.glbMeshes:[gg.userData.body];
   for(const mm of fm){ if(g0.flash>0.02)mm.material.emissive.setRGB(g0.flash,g0.flash,g0.flash);
