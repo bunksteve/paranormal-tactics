@@ -1,0 +1,1510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>The Last Delivery</title>
+<style>
+button{min-height:2rem}
+body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+*{box-sizing:border-box}
+:root{--ink:#1c130a;--paper:#f6e7c8;--paper2:#ecd6a8;--red:#c93b2a;--teal:#13665c;--mustard:#e8a91c;--cyan:#57d8e8;--violet:#6b4fa1}
+body{margin:0;background:#241610 radial-gradient(circle at 20% 0,#453019,transparent 55%);color:var(--paper);font-family:"Trebuchet MS",Verdana,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:10px 12px 22px}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-bottom:8px}
+.chip{background:var(--paper);color:var(--ink);border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);padding:6px 12px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px}
+.chip b{font-family:"Arial Black",Impact,sans-serif;letter-spacing:.02em}
+#bonus{background:var(--mustard)}
+#bonus.gone{background:var(--paper2);opacity:.7;text-decoration:line-through}
+#damage.hurt{background:#f6c0b2}
+.spacer{flex:1}
+.iconbtn{cursor:pointer;font:inherit}
+#objective{background:var(--teal);color:#fff;border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:9px 14px;font-weight:700;font-size:16px;margin-bottom:10px;transform:rotate(-.25deg)}
+#objective.danger{background:var(--red)}
+#objective small{display:block;font-weight:400;font-size:13px;opacity:.94;margin-top:2px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:12px;align-items:start}
+.stage{position:relative;border:4px solid var(--ink);box-shadow:6px 6px 0 rgba(0,0,0,.55);background:#2e1d10;line-height:0}
+canvas{width:100%;height:auto;display:block;touch-action:manipulation;cursor:pointer}
+#banner{position:absolute;left:50%;top:15%;transform:translate(-50%,-50%) rotate(-2deg) scale(.8);background:var(--mustard);color:var(--ink);border:4px solid var(--ink);box-shadow:6px 6px 0 var(--ink);padding:8px 16px;text-align:center;opacity:0;pointer-events:none;transition:.18s;line-height:1.15;width:min(94%,540px);z-index:3}
+#banner.show{opacity:1;transform:translate(-50%,-50%) rotate(-2deg) scale(1)}
+#banner b{font-family:"Arial Black",Impact,sans-serif;font-size:clamp(15px,3.2vw,28px);letter-spacing:.02em;display:block}
+#banner span{font-size:13px;font-weight:700}
+.panel{background:var(--paper);color:var(--ink);border:3px solid var(--ink);box-shadow:4px 4px 0 rgba(0,0,0,.55);padding:10px;margin-bottom:10px}
+.panel h3{margin:0 0 8px;font-family:"Arial Black",Impact,sans-serif;font-size:13px;letter-spacing:.08em}
+.busters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.buster{text-align:left;cursor:pointer;background:#fff6dd;border:3px solid var(--ink);padding:8px;font:inherit;color:var(--ink)}
+.buster.sel{background:var(--cyan);box-shadow:3px 3px 0 var(--ink)}
+.buster.down{opacity:.5;filter:grayscale(1)}
+.buster .nm{font-family:"Arial Black",Impact,sans-serif;font-size:16px}
+.buster .role{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
+.hearts{color:var(--red);letter-spacing:2px;font-size:15px}
+.hearts .off{color:#b9a67e}
+.pips{font-size:12px;font-weight:700;margin-top:2px}
+.pip{display:inline-block;width:13px;height:13px;border:2px solid var(--ink);background:var(--mustard);margin-right:3px;vertical-align:-2px;transform:rotate(45deg)}
+.pip.off{background:transparent;opacity:.35}
+.heat{font-size:11.5px;font-weight:800;margin-top:5px;letter-spacing:.04em}
+.hcell{display:inline-block;width:16px;height:11px;border:2px solid var(--ink);background:transparent;margin-right:3px;vertical-align:-1px}
+.hcell.on1{background:#e8a91c}.hcell.on2{background:#e06c1f}.hcell.on3{background:#c93b2a}
+.heat.hot{color:#a51f10}
+.status{font-size:12px;font-weight:700;color:#8c2b1b;min-height:15px;margin-top:2px}
+.status.ready{color:#0d5c55}
+#actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.act{cursor:pointer;text-align:left;background:#fff6dd;border:3px solid var(--ink);padding:7px 9px;font:inherit;color:var(--ink);min-height:52px}
+.act:hover:not(:disabled){background:var(--mustard)}
+.act.armed{background:var(--cyan);box-shadow:3px 3px 0 var(--ink)}
+.act.danger{background:#f6c0b2}
+.act:disabled{opacity:.48;cursor:not-allowed}
+.act b{display:block;font-size:11.5px;line-height:1.15}
+.act small{display:block;font-size:11px;line-height:1.25;margin-top:2px}
+.act .cost{float:right;background:var(--ink);color:var(--mustard);font-size:10.5px;font-weight:800;padding:1px 5px;margin-left:4px}
+#endturn{width:100%;cursor:pointer;background:var(--teal);color:#fff;border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);font-family:"Arial Black",Impact,sans-serif;font-size:17px;padding:12px;margin-bottom:10px;letter-spacing:.04em}
+#endturn:hover:not(:disabled){background:#1a7d75}
+#endturn:disabled{opacity:.5;cursor:wait}
+#log{list-style:none;margin:0;padding:0;font-size:12.5px;line-height:1.35}
+#log li{padding:3px 0;border-bottom:1px dashed #b9a67e}
+#log li:first-child{font-weight:700}
+#tobin{font-family:Georgia,serif;font-size:13px;line-height:1.45;background:var(--paper2)}
+#tobin b{font-family:"Arial Black",Impact,sans-serif;font-size:12px}
+.overlay{position:fixed;inset:0;background:rgba(18,10,4,.74);display:flex;align-items:center;justify-content:center;padding:14px;z-index:10}
+.overlay[hidden]{display:none}
+.card{background:var(--paper);color:var(--ink);border:4px solid var(--ink);box-shadow:8px 8px 0 rgba(0,0,0,.6);max-width:580px;width:100%;max-height:92vh;overflow:auto;padding:22px 24px;transform:rotate(-.4deg)}
+.card .kicker{font-weight:800;font-size:12px;letter-spacing:.14em;color:var(--teal)}
+.card h1{font-family:"Arial Black",Impact,sans-serif;font-size:clamp(25px,5.6vw,38px);line-height:1.02;margin:6px 0 10px}
+.thesis{font-family:"Arial Black",Impact,sans-serif;font-size:clamp(15px,3.4vw,19px);line-height:1.35;background:var(--ink);color:var(--mustard);padding:13px 15px;transform:rotate(-.6deg)}
+.thesis em{color:#ff7a5c;font-style:normal}
+.card p{line-height:1.5;font-size:15px}
+.big{cursor:pointer;width:100%;background:var(--red);color:#fff;border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);font-family:"Arial Black",Impact,sans-serif;font-size:17px;padding:13px;margin-top:8px}
+.big:hover{background:#e8503a}
+.alt{cursor:pointer;width:100%;background:#fff6dd;color:var(--ink);border:3px solid var(--ink);font-weight:800;font-size:14px;padding:11px;margin-top:8px;font-family:inherit}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0}
+td{padding:6px 2px;border-bottom:1px dashed #b9a67e}
+td:last-child{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.total td{border-top:3px solid var(--ink);border-bottom:none;font-family:"Arial Black",Impact,sans-serif;font-size:18px}
+.neg{color:var(--red)}
+.sat{font-family:"Arial Black",Impact,sans-serif;font-size:15px;background:var(--mustard);border:3px solid var(--ink);padding:8px 12px;display:inline-block;transform:rotate(-1deg)}
+.note{font-family:Georgia,serif;font-style:italic;font-size:14px;line-height:1.5}
+.debrief{border:3px dashed var(--ink);padding:12px 14px;margin-top:14px;background:#fff6dd}
+.debrief h2{font-family:"Arial Black",Impact,sans-serif;font-size:16px;margin:0 0 8px;line-height:1.3}
+.answers{display:grid;gap:7px;margin:10px 0}
+.answers button{cursor:pointer;text-align:left;background:var(--paper);border:3px solid var(--ink);padding:10px 12px;font:inherit;font-weight:700;color:var(--ink);min-height:44px}
+.answers button.sel{background:var(--cyan);box-shadow:3px 3px 0 var(--ink)}
+.debrief textarea{width:100%;border:3px solid var(--ink);background:#fff;padding:9px;font:inherit;font-size:14px;min-height:58px;resize:vertical;color:var(--ink)}
+#summary{white-space:pre-wrap;font-family:Georgia,serif;font-size:13.5px;line-height:1.5;background:var(--paper2);border:2px solid var(--ink);padding:10px 12px;margin-top:10px}
+@media(max-width:860px){.layout{grid-template-columns:1fr}.wrap{padding:8px 8px 18px}#objective{font-size:15px}.chip{font-size:12.5px;padding:5px 9px}}
+@media(prefers-reduced-motion:reduce){#banner{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="chip"><b id="round">ROUND 1</b></div>
+    <div class="chip">Job fee <b>$1,100</b></div>
+    <div class="chip" id="bonus">CART INTACT <b>+$250</b></div>
+    <div class="chip" id="damage">DAMAGE <b id="damageamt">$0</b></div>
+    <div class="chip">Client <b id="sat">94%</b></div>
+    <div class="spacer"></div>
+    <button class="chip iconbtn" id="mute" aria-label="Toggle sound">SOUND ON</button>
+  </div>
+  <div id="objective"></div>
+  <div class="layout">
+    <div class="stage">
+      <canvas id="cv" width="1760" height="1120" aria-label="Bakery tactical grid"></canvas>
+      <div id="banner"><b></b><span></span></div>
+    </div>
+    <aside>
+      <div class="panel"><h3>THE CREW — TAP TO SELECT</h3><div class="busters" id="busters"></div></div>
+      <div class="panel"><h3 id="acthead">ACTIONS</h3><div id="actions"></div></div>
+      <button id="endturn">END TURN ▸</button>
+      <div class="panel"><h3>TACTICAL LOG</h3><ul id="log"></ul></div>
+      <div class="panel" id="tobin"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="card">
+    <div class="kicker">PARANORMAL TACTICS · WEB-LAB PROTOTYPE</div>
+    <h1>THE LAST<br>DELIVERY</h1>
+    <div class="thesis">GHOSTS CHEAT. <em>SCIENCE CHEATS BACK.</em></div>
+    <p>Delgado's Bakery, an hour before the ovens light. Rosa Delgado is paying $1,100, and she did not ask for fast. She asked for <b>careful</b>.</p>
+    <p>Her great-grandfather built the delivery cart by the back door. Four generations of Delgados pushed it through this neighborhood — weddings, funerals, one very famous christening cake. For three nights now it has been found somewhere other than where it was left. This morning there were wheel tracks in the flour dust, and the bell was still ringing.</p>
+    <p>June and Theo, two proton packs, one trap — and the lab's <b>Possession Disruption</b> fitted to both packs, earned and paid for. Rosa will add $250 if the cart comes through the night intact.</p>
+    <p><b>How it plays:</b> each buster has 2 AP a round. Tap a buster, pick an action, tap a highlighted tile. Red tiles are honest. Capture whatever is in here.</p>
+    <button class="big" id="start">INTO THE BAKERY ▸</button>
+  </div>
+</div>
+<div class="overlay" id="endscreen" hidden><div class="card" id="endcard"></div></div>
+
+<script>
+"use strict";
+/* ================= CORE LOGIC (no DOM — testable in node) =================
+   First combination mission: Animator + Anchored, one entity, one cart.
+   The cart charges (Animator) but cannot leave a Manhattan radius of 4
+   tiles around its home spot by the old delivery door (Anchored). Nothing
+   in the intro or the opening objective says so. The player learns it when
+   the cart stops short and strains, when a push snaps taut, when a trap
+   refuses — or by scanning and investigating up close.
+
+   Tuning: fee $1,100, preservation +$250, scan +$100, NO swift bonus
+   (Rosa pays for careful, like Mrs. Halloran), cart damage $400,
+   recharge $10/heat. Charge 3 tiles/round, slam -1 heart + knockback
+   + -1 AP. Possession Disruption: 2 AP (whole turn), range 3, line of
+   sight, +2 heat (so the pack must be at 0-1 heat), instant clean
+   severance — but it completes only after the cart's charge, if the
+   buster is still standing. It solves possession; surviving the round
+   within 3 tiles of a charging cart is still your problem. */
+const W=10,H=8,DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const key=(x,y)=>x+","+y, dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+const inB=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const money=n=>"$"+n.toLocaleString();
+const HOME={x:8,y:1}, RADIUS=4;                 /* the cart's spot by the delivery door */
+const TALL=new Set(["2,0","3,0","5,0","0,1","5,3","6,3","6,4","9,4"]); /* shelves, oven, display counter, proofing rack */
+const LOW=new Set(["2,3","3,6","1,5","8,7","0,4","9,6"]);             /* café tables, flour sacks, crates */
+const OBS=new Set([...TALL,...LOW]);
+const HOOK={banner:function(){},fx:function(){},sound:function(){}};
+let S=null;
+
+function resetState(){
+  S={round:1,phase:"rattle",sel:0,mode:null,busy:false,scanned:false,
+     animatorObserved:false,anchoredObserved:false,anchorConfirmed:false,
+     method:null,reboundSeen:false,channel:null,channelRound:0,sev:0,
+     disruption:null,trap:null,heatTotal:0,damage:0,injuries:0,pinned:false,streamed:false,
+     pushes:0,strains:0,log:[],
+     cart:{x:HOME.x,y:HOME.y,rx:HOME.x,ry:HOME.y,destroyed:false,face:-1},
+     ghost:{x:HOME.x,y:HOME.y,rx:HOME.x,ry:HOME.y,active:false,stamina:100},
+     busters:[
+       {name:"JUNE",role:"Wrangler",x:2,y:7,rx:2,ry:7,ap:2,hearts:3,heat:0,pen:0,penLabel:"",status:"",skin:"#8a5632",hair:"#241407",suit:"#c9b18a",accent:"#c93b2a"},
+       {name:"THEO",role:"Scientist",x:0,y:6,rx:0,ry:6,ap:2,hearts:3,heat:0,pen:0,penLabel:"",status:"",skin:"#e8b98d",hair:"#5a3a16",suit:"#b7a37e",accent:"#13665c"}]};
+  log("Flour dust, warm brick, yesterday's bread. Wheel tracks, everywhere they shouldn't be.");
+  log("The delivery cart is rattling by the back door. Carts do not rattle by themselves.");
+  return S;
+}
+const sel=()=>S.busters[S.sel];
+const alive=()=>S.busters.filter(b=>b.hearts>0);
+const possessed=()=>S.phase==="cart"||S.phase==="rattle";
+const enemy=()=>S.ghost.active?S.ghost:S.cart;
+function log(m){S.log.unshift(m);S.log=S.log.slice(0,8)}
+function satisfaction(){
+  if(S.method==="overload")return Math.max(5,24-S.injuries*2);
+  return Math.max(5,Math.min(100,94+(S.scanned?3:0)+(S.method?3:0)-S.injuries*5));
+}
+function invoice(){
+  const preservation=S.method==="overload"?0:250,scan=S.scanned?100:0,
+        recharge=S.heatTotal*10;
+  return{fee:1100,preservation,scan,damage:S.damage,recharge,
+    total:1100+preservation+scan-S.damage-recharge,
+    satisfaction:satisfaction(),round:S.round,heat:S.heatTotal,
+    reputation:S.method==="overload"?"Reputation: the whole neighborhood heard about it"
+                                   :"Reputation: trusted with the family silver, and the family cart"};
+}
+function tobinEntry(){
+  let t="TOBIN'S SPIRIT GUIDE — CLASS II ANIMATOR + ANCHORED (combination note). ";
+  t+="The possessed object was also the focal point: the entity could charge, but never beyond a fixed distance from the cart's home spot by the delivery door. Its weapon was its prison. ";
+  if(S.reboundSeen)t+="Weakened before severance, it drew restorative energy through the cart and reconstituted, once. ";
+  t+=S.method==="overload"
+    ?"Overloading the object severs the connection immediately. The Guide records the method, and the four generations, without endorsing it."
+    :S.method==="disruption"
+    ?"Possession Disruption separated ghost from cart in one tuned burst. Note: the research solved the possession. Positioning the buster was still the job."
+    :"A controlled severance, held or assisted, separated the haunting from the thing being haunted. The cart survives.";
+  return t;
+}
+function failureReport(){
+  return{title:"FAILURE IS DATA.",
+    tobin:(S.animatorObserved||S.anchoredObserved)
+      ?tobinEntry()+" Field observation logged, even from the flour."
+      :"TOBIN'S SPIRIT GUIDE — reconstructed from partial PKE telemetry. Something in the bakery moved with intent, and never very far. Confidence: unconfirmed.",
+    janine:"Rosa sent over a bag of conchas for the crew. She says the cart has been very smug since."};
+}
+
+/* ---------- grid ---------- */
+function occupied(x,y,ignore){
+  if(OBS.has(key(x,y)))return true;
+  if(S.cart.x===x&&S.cart.y===y&&ignore!==S.cart)return true;
+  if(S.ghost.active&&S.ghost.x===x&&S.ghost.y===y&&ignore!==S.ghost)return true;
+  if(S.trap&&S.trap.x===x&&S.trap.y===y)return true;
+  return S.busters.some(b=>b!==ignore&&b.x===x&&b.y===y);
+}
+function segHitsBox(x1,y1,x2,y2,cx,cy,h){
+  let t0=0,t1=1;const dx=x2-x1,dy=y2-y1;
+  const slabs=[[x1,dx,cx-h,cx+h],[y1,dy,cy-h,cy+h]];
+  for(const[p,d,lo,hi]of slabs){
+    if(Math.abs(d)<1e-9){if(p<lo||p>hi)return false}
+    else{let a=(lo-p)/d,b=(hi-p)/d;if(a>b){const t=a;a=b;b=t}
+      t0=Math.max(t0,a);t1=Math.min(t1,b);if(t0>t1)return false}
+  }
+  return t1>t0;
+}
+function lineOfSight(a,b){
+  /* Café tables don't stop a proton stream. Shelves, the oven, the glass
+     display counter and the proofing rack do. */
+  for(const k of TALL){const[x,y]=k.split(",").map(Number);
+    if((a.x===x&&a.y===y)||(b.x===x&&b.y===y))continue;
+    if(segHitsBox(a.x,a.y,b.x,b.y,x,y,.48))return false;}
+  return true;
+}
+function bfs(start,pass){
+  const q=[{x:start.x,y:start.y}],seen=new Map([[key(start.x,start.y),null]]);
+  while(q.length){const c=q.shift();
+    for(const[dx,dy]of DIRS){const x=c.x+dx,y=c.y+dy;
+      if(inB(x,y)&&!seen.has(key(x,y))&&pass(x,y)){seen.set(key(x,y),c);q.push({x,y});}}}
+  return seen;
+}
+function pathTo(seen,start,end){
+  if(!seen.has(key(end.x,end.y)))return null;
+  const p=[];let n={x:end.x,y:end.y};
+  while(n&&!(n.x===start.x&&n.y===start.y)){p.unshift(n);n=seen.get(key(n.x,n.y))}
+  return p;
+}
+function reachable(b){
+  const out=new Map(),q=[{x:b.x,y:b.y,d:0}],seen=new Set([key(b.x,b.y)]);
+  while(q.length){const c=q.shift();if(c.d>=4)continue;
+    for(const[dx,dy]of DIRS){const x=c.x+dx,y=c.y+dy;
+      if(inB(x,y)&&!seen.has(key(x,y))&&!occupied(x,y,b)){seen.add(key(x,y));out.set(key(x,y),{x,y});q.push({x,y,d:c.d+1});}}}
+  return out;
+}
+function trapTiles(b){return DIRS.map(([dx,dy])=>({x:b.x+dx,y:b.y+dy}))
+  .filter(t=>inB(t.x,t.y)&&!occupied(t.x,t.y,b))}
+const inRadius=t=>dist(t,HOME)<=RADIUS;
+
+/* ---------- the charge ----------
+   Deterministic and telegraphed: the red tiles are exactly the tiles it
+   will roll through. The clamp is in the pathfinding, not in a cutscene —
+   when the best tile it can reach is worse than the best tile it wants,
+   and it ends on the edge, it strains, and the player sees why. */
+function cartTarget(){
+  if(S.channel!==null&&S.busters[S.channel].hearts>0)return S.busters[S.channel];
+  if(S.disruption!==null&&S.busters[S.disruption].hearts>0)return S.busters[S.disruption];
+  return alive().slice().sort((a,b)=>dist(a,S.cart)-dist(b,S.cart))[0]||null;
+}
+function bestApproach(start,target,clamped,passExtra){
+  const pass=(x,y)=>!occupied(x,y,S.cart)&&(!clamped||inRadius({x,y}))&&(!passExtra||passExtra(x,y));
+  const seen=bfs(start,pass);let best=null;
+  for(const k of seen.keys()){const[x,y]=k.split(",").map(Number),t={x,y};
+    const p=pathTo(seen,start,t);
+    const score=dist(t,target)*100+p.length;
+    if(!best||score<best.score)best={tile:t,path:p,score};}
+  return best;
+}
+function chargePlan(steps){
+  steps=steps===undefined?3:steps;
+  const t=cartTarget();if(!t)return{target:null,path:[],strain:false,slam:false};
+  if(dist(t,S.cart)<=1)return{target:t,path:[],strain:false,slam:true};
+  const clamped=bestApproach(S.cart,t,true),free=bestApproach(S.cart,t,false);
+  const path=clamped?clamped.path.slice(0,steps):[];
+  const end=path.length?path[path.length-1]:S.cart;
+  const wantsMore=free&&clamped&&dist(free.tile,t)<dist(clamped.tile,t);
+  const strain=!!(wantsMore&&dist(end,HOME)>=RADIUS&&dist(end,t)>1);
+  return{target:t,path,strain,slam:dist(end,t)<=1,end};
+}
+function revealAnchored(how){
+  if(S.anchoredObserved)return false;
+  S.anchoredObserved=true;HOOK.sound("pulse");
+  const lines={
+    strain:["It stops short. Wheels spinning, bell ringing, going nowhere — like a dog at the end of a chain.",
+            "A spectral tether flares, cart to delivery door. It cannot follow you everywhere."],
+    push:["The shove snaps taut in mid-air. Something invisible just said no.",
+          "A spectral tether flares, cart to delivery door. It has a leash."],
+    trap:["The trap flares — and the tether flares back, cart to delivery door.",
+          "Whatever is in there is tied to this corner of the bakery."],
+    rebound:["Energy runs down a visible tether, door to cart, and the thing inside re-knits itself.",
+             "It was never only in the cart. It is tied here."],
+    scan:["The PKE trail doubles back on itself, cart to delivery door, over and over.",
+          "A closed loop. It can charge, but it cannot leave."],
+    investigate:["Decades of wheel grooves in the floorboards — and they all stop at the same distance.",
+                 "It has been pacing the end of a leash."]};
+  (lines[how]||lines.strain).forEach(log);
+  HOOK.banner("ANCHORED TRAIT OBSERVED","The cart is its weapon. It is also its prison.");
+  HOOK.fx({type:"burst",at:S.cart,colors:["#b79ced","#57d8e8","#fff"],n:26,up:3});
+  return true;
+}
+
+/* ---------- actions ---------- */
+function spend(b,n){b.ap-=(n||1);S.mode=null;
+  if(b.ap<=0){const o=S.busters.findIndex(x=>x.hearts>0&&x.ap>0);if(o>=0)S.sel=o}}
+function addHeat(b,n){b.heat=Math.min(3,b.heat+n);S.heatTotal+=n}
+function moveBuster(b,tile){
+  if(b.ap<1||S.channel===S.busters.indexOf(b)||!reachable(b).has(key(tile.x,tile.y)))return false;
+  b.x=tile.x;b.y=tile.y;HOOK.sound("move");spend(b);return true;
+}
+function deployTrap(b,tile){
+  if(b.ap<1||!trapTiles(b).some(t=>t.x===tile.x&&t.y===tile.y))return false;
+  S.trap={x:tile.x,y:tile.y};HOOK.sound("trap");
+  log(b.name+" sets the trap on the bakery tiles, gently. Rosa is watching the tiles too.");
+  spend(b);return true;
+}
+function doScan(b){
+  const e=enemy();
+  if(b.ap<1||dist(b,e)>6)return false;
+  const first=!S.scanned;S.scanned=true;HOOK.sound("scan");
+  HOOK.fx({type:"burst",at:e,colors:["#57d8e8","#fff"],n:18,up:2});
+  if(first)log(b.name+" scans it: Class II Animator. It wears furniture. +$100 research.");
+  if(possessed()&&dist(b,S.cart)<=4&&!S.anchorConfirmed){
+    S.anchorConfirmed=true;revealAnchored("scan");
+    log("ANCHOR CONFIRMED: the cart's home spot by the delivery door. Radius: "+RADIUS+" tiles.");
+    HOOK.banner("ANCHOR CONFIRMED","Home spot by the delivery door · radius "+RADIUS+" tiles");
+  }else if(first){
+    HOOK.banner("CLASS II — ANIMATOR",possessed()?"The readings keep bending toward the back of the shop":"PKE scan logged · research bonus secured");
+    if(possessed())log("Odd thing: the PKE trail bends away from the cart, toward the back door.");
+  }
+  spend(b);return true;
+}
+function doInvestigate(b){
+  if(b.ap<1)return false;
+  if(possessed()&&(dist(b,S.cart)<=1||dist(b,HOME)<=1)&&!S.anchorConfirmed){
+    S.anchorConfirmed=true;
+    log(b.name+" gets close enough to read the painted lettering. DELGADO & FAMILY, EST. 1911. Re-painted many times, always by hand.");
+    revealAnchored("investigate");
+    log("ANCHOR CONFIRMED: the cart's home spot by the delivery door. Radius: "+RADIUS+" tiles.");
+    spend(b);return true;
+  }
+  if(DIRS.some(([dx,dy])=>OBS.has(key(b.x+dx,b.y+dy)))){
+    HOOK.sound("deny");
+    log("Conchas, pan dulce, a photograph of a christening cake the size of a baptized Buick. Nothing psychokinetic here.");
+    return true; /* an honest look costs nothing */
+  }
+  return false;
+}
+function doVent(b){
+  if(b.ap<1||b.heat<=0)return false;
+  b.heat=Math.max(0,b.heat-2);HOOK.sound("vent");
+  HOOK.fx({type:"burst",at:b,colors:["#f6e7c8","#b9a67e","#fff"],n:20,up:4});
+  HOOK.fx({type:"float",at:b,text:"VENTED",c:"#57d8e8"});
+  log(b.name+" vents the pack, away from the flour sacks. Everyone here has seen a documentary about flour.");
+  spend(b);return true;
+}
+function expel(method){
+  S.method=method;S.channel=null;S.disruption=null;S.sev=0;S.phase="ghost";S.pinned=false;
+  const spots=DIRS.map(([dx,dy])=>({x:S.cart.x+dx,y:S.cart.y+dy}))
+    .filter(t=>inB(t.x,t.y)&&!S.busters.some(b=>b.x===t.x&&b.y===t.y)&&!(S.trap&&S.trap.x===t.x&&S.trap.y===t.y));
+  const s=spots.sort((a,b)=>dist(a,{x:4,y:4})-dist(b,{x:4,y:4}))[0]||{x:4,y:4};
+  Object.assign(S.ghost,{x:s.x,y:s.y,rx:S.cart.rx,ry:S.cart.ry,active:true});
+  HOOK.fx({type:"burst",at:S.ghost,colors:["#7ee787","#57d8e8","#fff"],n:36,up:3});
+  HOOK.sound("expel");
+  HOOK.banner("ENTITY EXPELLED","A deliveryman, a century late. Now trap him.");
+  log("He comes out of the cart in a cap and an apron, still holding a route that ended in 1923.");
+  log("Destroying furniture was never the job — capture is. And nothing is holding him here now.");
+}
+function doOverload(b){
+  if(b.ap<1||b.heat>=3||S.phase!=="cart"||dist(b,S.cart)>5||!lineOfSight(b,S.cart))return false;
+  addHeat(b,1);S.damage+=400;S.cart.destroyed=true;
+  HOOK.fx({type:"stream",from:b,to:S.cart});HOOK.sound("shatter");
+  HOOK.fx({type:"shake",n:16});
+  HOOK.fx({type:"burst",at:S.cart,colors:["#7c4a22","#e8a91c","#f6e7c8","#c93b2a"],n:58,up:4});
+  HOOK.fx({type:"float",at:S.cart,text:"+$400 DAMAGE",c:"#ff7a5c"});
+  log("OVERLOAD. The cart comes apart at the joints. Spokes, crates, a century of Sundays.");
+  log("The bell rings once, on the floor, and stops.");
+  expel("overload");spend(b);return true;
+}
+function finishSeverance(){
+  HOOK.sound("sever");
+  HOOK.fx({type:"burst",at:S.cart,colors:["#57d8e8","#fff","#e8a91c"],n:30,up:3});
+  log("The connection lets go, quietly. The cart settles on its springs like it is tired.");
+  expel("severance");
+}
+function doSeverance(b){
+  const i=S.busters.indexOf(b);
+  if(b.heat>=3||S.phase!=="cart"||dist(b,S.cart)>2||!lineOfSight(b,S.cart))return false;
+  if(S.channel!==null&&S.channel!==i)return false;
+  if(S.channel===i){
+    if(b.ap<1||S.channelRound===S.round)return false; /* resonance settles, or a partner helps */
+    addHeat(b,1);S.sev++;HOOK.sound("stream");
+    HOOK.fx({type:"stream",from:b,to:S.cart,kind:"ctrl"});
+    log(b.name+" holds the severance through the second round, boots planted in the flour.");
+    if(S.sev>=2)finishSeverance();
+    spend(b);return true;
+  }
+  if(b.ap<2)return false;   /* starting it takes your whole turn — you have to be set */
+  addHeat(b,1);S.channel=i;S.channelRound=S.round;S.sev=1;HOOK.sound("stream");
+  HOOK.fx({type:"stream",from:b,to:S.cart,kind:"ctrl"});
+  log(b.name+" begins a controlled severance (1/2). The cart's wheels turn, slowly, toward "+b.name+".");
+  spend(b,2);return true;
+}
+function doAssist(b){
+  const i=S.busters.indexOf(b);
+  if(b.ap<1||b.heat>=3||S.channel===null||S.channel===i||dist(b,S.cart)>4||!lineOfSight(b,S.cart))return false;
+  addHeat(b,1);S.sev++;HOOK.sound("stream");
+  HOOK.fx({type:"stream",from:b,to:S.cart,kind:"ctrl"});
+  log(b.name+" adds a second stream and keeps its attention. Teamwork, billed hourly.");
+  if(S.sev>=2)finishSeverance();
+  spend(b);return true;
+}
+function doDisruption(b){
+  /* Earned research, kept strong: one buster, one whole turn, range 3,
+     +2 heat, clean severance that completes after the cart's charge if
+     the buster is still standing. It does not move you there, it does not
+     cool your pack, and it does not stop the charge you stood in. */
+  if(b.ap<2||b.heat>1||S.phase!=="cart"||dist(b,S.cart)>3||!lineOfSight(b,S.cart))return false;
+  addHeat(b,2);HOOK.sound("disrupt");
+  HOOK.fx({type:"stream",from:b,to:S.cart,kind:"ctrl"});
+  HOOK.fx({type:"burst",at:S.cart,colors:["#57d8e8","#fff","#7ee787"],n:38,up:3});
+  HOOK.fx({type:"float",at:S.cart,text:"SEAM FOUND",c:"#57d8e8"});
+  S.disruption=S.busters.indexOf(b);
+  log(b.name+"'s disruption stream finds the seam between ghost and cart and pulls. It needs the whole round to tear — and the cart knows exactly who is pulling.");
+  spend(b,2);return true;
+}
+function pushPlan(b){
+  const c=S.cart,dx=c.x-b.x,dy=c.y-b.y;
+  let sx=0,sy=0;
+  if(Math.abs(dx)>=Math.abs(dy)&&dx)sx=Math.sign(dx);else if(dy)sy=Math.sign(dy);else sx=1;
+  const tiles=[];let clamped=false,blocked=false;
+  for(let n=1;n<=2;n++){const t={x:c.x+sx*n,y:c.y+sy*n};
+    if(!inB(t.x,t.y)||occupied(t.x,t.y,c)){blocked=true;break}
+    if(!inRadius(t)){clamped=true;break}
+    tiles.push(t);}
+  return{tiles,clamped,blocked,sx,sy};
+}
+function doPush(b){
+  if(b.ap<1||b.heat>=3||S.phase!=="cart"||dist(b,S.cart)>4||!lineOfSight(b,S.cart))return false;
+  const p=pushPlan(b);
+  if(!p.tiles.length&&!p.clamped)return false;
+  addHeat(b,1);S.pushes++;HOOK.sound("push");
+  HOOK.fx({type:"stream",from:b,to:S.cart,kind:"push"});
+  if(p.tiles.length){
+    const end=p.tiles[p.tiles.length-1];
+    S.cart.x=end.x;S.cart.y=end.y;S.cart.face=p.sx||S.cart.face;
+    HOOK.fx({type:"shake",n:7});
+    HOOK.fx({type:"burst",at:S.cart,colors:["#f6e7c8","#e8a91c"],n:18,up:1});
+    HOOK.fx({type:"float",at:S.cart,text:"SHOVED "+p.tiles.length,c:"#e8a91c"});
+    log(b.name+" leans a proton shoulder into it. The cart skids "+p.tiles.length+" tile"+(p.tiles.length>1?"s":"")+", bell protesting.");
+    if(p.clamped){S.strains++;revealAnchored("push")}
+    else if(p.blocked)log("It fetches up against the furniture. Bad ground, for a cart.");
+  }else{
+    S.strains++;HOOK.fx({type:"shake",n:9});
+    HOOK.fx({type:"float",at:S.cart,text:"IT WON'T GO",c:"#b79ced"});
+    revealAnchored("push");
+  }
+  spend(b);return true;
+}
+function rebound(){
+  S.reboundSeen=true;S.ghost.stamina=75;HOOK.sound("chime");
+  HOOK.fx({type:"burst",at:S.cart,colors:["#e8a91c","#b79ced","#fff"],n:36,up:3});
+  HOOK.fx({type:"float",at:S.cart,text:"DING.",c:"#e8a91c"});
+  log("The thing in the cart collapses — and the delivery bell rings, by itself, once.");
+  revealAnchored("rebound");
+  log("It reconstitutes, weakened but rolling. Stamina 75/100. Weakening it was never going to be enough.");
+  HOOK.banner("ANCHORED — REBOUND OBSERVED","Sever it first, or fight it twice");
+}
+function attemptStream(b){
+  if(b.ap<1||b.hearts<=0)return{ok:false,reason:"noap"};
+  if(b.heat>=3)return{ok:false,reason:"overheated"};
+  if(S.phase==="cart"){
+    const c=S.cart;
+    if(dist(b,c)>5)return{ok:false,reason:"range"};
+    if(!lineOfSight(b,c)){HOOK.sound("deny");
+      log("No line of sight — the display counter is in the way, and Rosa loves that counter.");
+      HOOK.fx({type:"float",at:c,text:"NO LINE OF SIGHT",c:"#e8a91c"});
+      return{ok:false,reason:"los",cost:0};}
+    HOOK.fx({type:"stream",from:b,to:c});HOOK.sound("stream");
+    S.ghost.stamina=Math.max(0,S.ghost.stamina-20);addHeat(b,1);
+    S.pinned=true;S.streamed=true;
+    HOOK.fx({type:"burst",at:c,colors:["#57d8e8","#e8a91c","#b79ced"],n:18,up:2});
+    HOOK.fx({type:"float",at:c,text:"PINNED · -20",c:"#57d8e8"});
+    log(b.name+"'s stream pins the cart where it stands. It will not charge this round. Stamina "+S.ghost.stamina+"/100, heat "+b.heat+"/3.");
+    if(S.ghost.stamina<=50)log("The stream pulls. Something pulls back, harder. It will not be dragged out of there.");
+    if(!S.reboundSeen&&S.ghost.stamina<=40)rebound();
+    spend(b);return{ok:true};
+  }
+  if(S.phase!=="ghost")return{ok:false,reason:"phase"};
+  const g=S.ghost;
+  if(dist(b,g)>5)return{ok:false,reason:"range"};
+  if(!lineOfSight(b,g)){HOOK.sound("deny");
+    log("No line of sight — shelves, oven, glass. He knows this shop better than you do.");
+    HOOK.fx({type:"float",at:g,text:"NO LINE OF SIGHT",c:"#e8a91c"});
+    return{ok:false,reason:"los",cost:0};}
+  HOOK.fx({type:"stream",from:b,to:g});HOOK.sound("stream");
+  g.stamina=Math.max(0,g.stamina-30);addHeat(b,1);S.streamed=true;
+  HOOK.fx({type:"burst",at:g,colors:["#57d8e8","#e8a91c","#7ee787"],n:18,up:2});
+  HOOK.fx({type:"float",at:g,text:"-30",c:"#57d8e8"});
+  log(b.name+"'s stream bites. Stamina "+g.stamina+"/100, pack heat "+b.heat+"/3.");
+  if(b.heat>=3)log(b.name+"'s pack is overheated. It is making a noise like a kettle.");
+  if(g.stamina<=50){
+    const opts=DIRS.map(([dx,dy])=>({x:g.x+dx,y:g.y+dy}))
+      .filter(t=>inB(t.x,t.y)&&!S.busters.some(x=>x.x===t.x&&x.y===t.y))
+      .sort((a,c)=>dist(a,b)-dist(c,b));
+    if(opts.length&&dist(opts[0],b)<dist(g,b)){g.x=opts[0].x;g.y=opts[0].y;
+      log(S.trap&&dist(g,S.trap)<=1?"Dragged to the trap. He looks at the cart, once."
+                                   :"Weakened — dragged one tile toward "+b.name+".");}
+  }
+  spend(b);return{ok:true};
+}
+function springTrap(b){
+  if(b.ap<1||!S.trap)return false;
+  if(possessed()){
+    if(dist(S.cart,S.trap)>1)return false;
+    HOOK.sound("deny");
+    HOOK.fx({type:"float",at:S.cart,text:"IT WON'T HOLD",c:"#b79ced"});
+    log("The trap flares. The cart does not even rock. It won't hold — whatever is in there is holding on to something.");
+    if(S.phase==="cart")revealAnchored("trap");
+    return false; /* the lesson costs no AP */
+  }
+  const g=S.ghost;
+  if(g.stamina>50||dist(g,S.trap)>1)return false;
+  b.ap--;S.phase="won";g.active=false;HOOK.sound("win");
+  HOOK.fx({type:"burst",at:{rx:S.trap.x,ry:S.trap.y},colors:["#e8a91c","#fff","#57d8e8"],n:52,up:5});
+  log(S.method==="overload"?"TRAP SPRUNG. One deliveryman, contained. The shop is very quiet now."
+                            :"TRAP SPRUNG. One deliveryman, contained. Behind you, the cart ticks as it cools.");
+  return true;
+}
+function actionDefs(){
+  const b=sel(),defs=[],i=S.busters.indexOf(b),c=S.cart,g=S.ghost;
+  const noAP=b.hearts<=0?"Down":b.ap<1?"No AP left":null;
+  const hot=b.heat>=3?"Pack overheated — vent it":null;
+  const chan=S.channel===i;
+  const losC=lineOfSight(b,c)?null:"No line of sight";
+  defs.push({id:"move",label:"MOVE",cost:"1 AP",desc:"Up to 4 tiles",
+    why:noAP||(chan?"Channeling — hold position":null)});
+  if(!S.scanned||(possessed()&&!S.anchorConfirmed))
+    defs.push({id:"scan",label:"PKE SCAN",cost:"1 AP",
+      desc:S.scanned?"Sweep it up close (4)":"Identify it · +$100 research bonus",
+      why:noAP||(S.scanned?(dist(b,c)<=4?null:"Get within 4 of the cart")
+                          :(dist(b,enemy())>6?"Out of range (6)":null))});
+  if(S.phase==="cart"){
+    defs.push({id:"stream",label:"PROTON STREAM",cost:"1 AP",
+      desc:"Range 5 · pins the charge · −20 stamina · +1 heat",
+      why:noAP||hot||(dist(b,c)>5?"Out of range (5)":losC)});
+    const p=pushPlan(b);
+    defs.push({id:"push",label:"PROTON PUSH",cost:"1 AP",
+      desc:"Range 4 · shove the cart up to 2 tiles away · +1 heat",
+      why:noAP||hot||(dist(b,c)>4?"Out of range (4)":losC||(!p.tiles.length&&!p.clamped?"Nowhere to shove it from here":null))});
+    if(S.channel===null||chan)
+      defs.push({id:"sever",label:chan?"HOLD SEVERANCE":"CONTROLLED SEVERANCE",
+        cost:chan?"1 AP":"2 AP",
+        desc:chan?"Finish it ("+S.sev+"/2) · cart survives"
+                 :"Whole turn · range 2 · needs 2 · cart survives · +1 heat",
+        why:b.hearts<=0?"Down":hot||(dist(b,c)>2?"Must be within 2 of the cart":losC
+          ||(chan?(S.channelRound===S.round?"Holding — partner can Assist, or end turn":b.ap<1?"No AP left":null)
+                 :(b.ap<2?"Needs a whole turn (2 AP) — be set before you start":null)))});
+    else
+      defs.push({id:"assist",label:"ASSIST / DISTRACT",cost:"1 AP",
+        desc:"Range 4 · second stream finishes the severance now",
+        why:noAP||hot||(dist(b,c)>4?"Out of range (4)":losC)});
+    if(S.channel===null&&S.disruption===null)
+      defs.push({id:"disrupt",label:"POSSESSION DISRUPTION",cost:"2 AP",
+        desc:"Whole turn · range 3 · tears it out after its charge, if you are standing · +2 heat",
+        why:b.hearts<=0?"Down":b.ap<2?"Needs a whole turn (2 AP)"
+          :b.heat>1?"Pack too hot — needs heat 0–1"
+          :dist(b,c)>3?"Out of range (3)":losC});
+    defs.push({id:"overload",label:"OVERLOAD THE CART",cost:"1 AP",cls:"danger",
+      desc:"Range 5 · instant · +$400 damage · four generations",
+      why:noAP||hot||(dist(b,c)>5?"Out of range (5)":losC)});
+    if(!S.anchorConfirmed)
+      defs.push({id:"investigate",label:"INVESTIGATE",cost:"1 AP",desc:"Examine what is beside you",
+        why:noAP||(dist(b,c)<=1||dist(b,HOME)<=1||DIRS.some(([dx,dy])=>OBS.has(key(b.x+dx,b.y+dy)))?null:"Nothing beside you to examine")});
+  }
+  if(S.phase==="ghost")
+    defs.push({id:"stream",label:"PROTON STREAM",cost:"1 AP",
+      desc:"Range 5 · −30 stamina · drags him when weak · +1 heat",
+      why:noAP||hot||(dist(b,g)>5?"Out of range (5)":lineOfSight(b,g)?null:"No line of sight")});
+  defs.push({id:"trap",label:S.trap?"MOVE TRAP":"DEPLOY TRAP",cost:"1 AP",desc:"Place on an adjacent tile",
+    why:noAP||(chan?"Channeling — hold position":trapTiles(b).length?null:"No free adjacent tile")});
+  defs.push({id:"vent",label:"VENT PACK",cost:"1 AP",desc:"−2 pack heat",
+    why:noAP||(b.heat<=0?"Pack is cool":null)});
+  if(S.trap)defs.push({id:"spring",label:"SPRING TRAP",cost:"1 AP",cls:"danger",desc:"Capture it. Finish the job.",
+    why:noAP||(possessed()?(dist(c,S.trap)<=1?null:"Cart not on/adjacent to trap")
+      :g.stamina>50?"Too strong — stamina must be ≤50"
+      :dist(g,S.trap)>1?"Ghost not on/adjacent to trap":null)});
+  return defs;
+}
+
+/* ---------- enemy phase ----------
+   It only ever does what the red tiles promised. A pinned cart does not
+   charge. A cart that ends its charge beside its target slams, with
+   knockback. A cart that ends on the edge of its world strains, out loud. */
+function slam(t){
+  t.hearts=Math.max(0,t.hearts-1);S.injuries++;
+  t.pen=1;t.penLabel="Knocked down · -1 AP";
+  HOOK.sound("hit");HOOK.fx({type:"shake",n:15});
+  HOOK.fx({type:"burst",at:t,colors:["#c93b2a","#e8a91c","#f6e7c8"],n:30,up:3});
+  HOOK.fx({type:"float",at:t,text:"SLAM! -1 ♥",c:"#ff7a5c"});
+  const dx=t.x-S.cart.x,dy=t.y-S.cart.y;
+  const kb=Math.abs(dx)>=Math.abs(dy)&&dx?{x:t.x+Math.sign(dx),y:t.y}:{x:t.x,y:t.y+(Math.sign(dy)||1)};
+  let thrown=false;
+  if(inB(kb.x,kb.y)&&!occupied(kb.x,kb.y,t)){t.x=kb.x;t.y=kb.y;thrown=true}
+  log("The cart SLAMS "+t.name+(thrown?", clean off their feet and a tile back.":". Knocked down where they stood.")+" -1 AP next round.");
+  if(S.channel!==null&&S.busters[S.channel]===t){
+    S.channel=null;S.sev=0;
+    HOOK.banner("CHANNEL BROKEN","It knew exactly who to hit");
+    log("The severance collapses. An unassisted stream is a fragile thing, and this cart has momentum.");
+  }
+  if(S.disruption!==null&&S.busters[S.disruption]===t){
+    S.disruption=null;
+    HOOK.banner("DISRUPTION BROKEN","The research was fine. The positioning was not.");
+    log("The disruption stream tears apart mid-seam. Science cheats back, but momentum cheats first.");
+  }
+  if(t.hearts<=0)log(t.name+" is down in the flour. The bell rings, politely.");
+}
+function cartTurn(){
+    if(S.pinned){
+      log("Pinned under the stream, the cart shudders and goes nowhere. This round.");
+      HOOK.fx({type:"float",at:S.cart,text:"PINNED",c:"#57d8e8"});
+    }else{
+      const plan=chargePlan(3);
+      if(plan.path.length){const e=plan.path[plan.path.length-1];
+        if(e.x!==S.cart.x)S.cart.face=Math.sign(e.x-S.cart.x)||S.cart.face;
+        S.cart.x=e.x;S.cart.y=e.y;HOOK.sound("roll");HOOK.fx({type:"shake",n:6});}
+      if(plan.target&&dist(plan.target,S.cart)<=1)slam(plan.target);
+      else if(plan.strain){
+        S.strains++;HOOK.sound("strain");HOOK.fx({type:"shake",n:9});
+        HOOK.fx({type:"float",at:S.cart,text:"STRAINING…",c:"#b79ced"});
+        if(!revealAnchored("strain"))
+          log("It hits the end of its world again, wheels spinning. It cannot follow you everywhere.");
+      }else if(plan.target)
+        log("The cart advances on "+plan.target.name+", bell ticking with every tile.");
+    }
+  if(S.disruption!==null&&S.phase==="cart"){
+    const b=S.busters[S.disruption];
+    if(b.hearts>0){
+      log("The seam tears all the way through. "+b.name+" is still standing, which was the hard part.");
+      expel("disruption");
+    }else S.disruption=null;
+  }
+}
+function enemyPhase(){
+  if(S.phase==="won"||S.phase==="lost")return S;
+  if(S.phase==="rattle"){
+    S.phase="cart";S.animatorObserved=true;
+    HOOK.banner("ANIMATOR TRAIT OBSERVED","The delivery cart just rolled itself into the shop");
+    log("IT MOVES. No hands on the handles, bell ringing, crates riding like passengers.");
+    log("Red tiles show where it means to charge. The battlefield is unreliable, and it has wheels.");
+    cartTurn();
+  }else if(S.phase==="cart"){
+    cartTurn();
+  }else if(S.phase==="ghost"){
+    const g=S.ghost;
+    if(!S.streamed&&g.stamina<100){g.stamina=Math.min(100,g.stamina+10);
+      log("Unstreamed, he re-knits himself (+10 stamina). He has a route to finish.")}
+    const t=alive().slice().sort((a,b)=>dist(a,g)-dist(b,g))[0];
+    if(t&&dist(t,g)>1){
+      const seen=bfs(g,(x,y)=>!S.busters.some(b=>b.x===x&&b.y===y));
+      let best=null;
+      for(const k of seen.keys()){const[x,y]=k.split(",").map(Number),tile={x,y};
+        const p=pathTo(seen,g,tile),score=dist(tile,t)*100+p.length;
+        if(!best||score<best.score)best={tile,path:p,score}}
+      const steps=best?best.path.slice(0,g.stamina<=50?1:2):[];
+      if(steps.length){const e=steps[steps.length-1];g.x=e.x;g.y=e.y;HOOK.sound("drift")}
+    }
+    if(t&&dist(t,g)<=1){
+      t.pen=1;t.penLabel="Slimed · -1 AP";HOOK.sound("slime");
+      HOOK.fx({type:"burst",at:t,colors:["#7ee787","#2f9e44"],n:30,up:3});
+      HOOK.fx({type:"float",at:t,text:"SLIMED!",c:"#7ee787"});
+      log(t.name+" gets slimed, head to boots, by a man who delivered bread in all weather. -1 AP.");
+    }else if(t)log("He drifts after "+t.name+", through the shelves. Of course. He stocked them.");
+  }
+  if(!alive().length){S.phase="lost";return S}
+  S.round++;S.mode=null;S.pinned=false;S.streamed=false;
+  for(const b of S.busters){
+    b.ap=b.hearts>0?Math.max(1,2-b.pen):0;
+    b.status=b.pen?b.penLabel:"";b.pen=0;b.penLabel="";
+  }
+  if(sel().hearts<=0||sel().ap<=0){
+    const o=S.busters.findIndex(x=>x.hearts>0&&x.ap>0);if(o>=0)S.sel=o;
+  }
+  return S;
+}
+function objective(){
+  if(S.phase==="won"||S.phase==="lost")return["JOB OVER","The accounting, as always, is trustworthy.",false];
+  if(S.phase==="rattle")return["SOMETHING IS IN THE BAKERY",
+    "Tap a buster, pick an action, tap a highlighted tile. The cart is rattling by the back door, and the red tiles are where it means to go.",false];
+  if(S.phase==="ghost")return["CAPTURE, DON'T KILL",
+    "Stamina "+S.ghost.stamina+"/100. Stream him to 50 or under, drag him on or beside the trap, spring it. Nothing is holding him now.",false];
+  if(S.disruption!==null){
+    const c=S.busters[S.disruption],plan=chargePlan(3);
+    const safe=S.pinned||!(plan.target===c&&plan.slam);
+    return["DISRUPTION TEARING — KEEP "+c.name+" STANDING",
+      S.pinned?"The cart is pinned. The seam will finish tearing this round."
+      :safe?"It cannot reach "+c.name+" this round. The research does the rest."
+           :"Red tiles end at "+c.name+". Pin the cart with a partner's stream, or momentum wins.",!safe];
+  }
+  if(S.channel!==null){
+    const c=S.busters[S.channel],plan=chargePlan(3);
+    const safe=S.pinned||!(plan.target===c&&plan.slam);
+    return["HOLD THE SEVERANCE ("+S.sev+"/2)",
+      S.pinned?"The cart is pinned this round. Partner can Assist to finish it now."
+      :safe?"It cannot reach "+c.name+" this round. Partner can Assist now, or hold it solo next round."
+           :"Red tiles end at "+c.name+". Assist to finish it now, pin it with a stream, or it breaks the channel.",!safe];
+  }
+  const plan=chargePlan(3);
+  if(S.pinned)return["THE CART IS PINNED",
+    "It will not charge this round. Spend the round like you mean it — position is the whole job.",false];
+  if(plan.target&&plan.slam)return["IT MEANS TO HIT "+plan.target.name,
+    "Red tiles are the charge, exactly. Move, pin it with a stream, or shove it somewhere worse.",true];
+  if(S.anchoredObserved)return["WEAPON AND PRISON",
+    "Violet tiles are as far as it can go — "+RADIUS+" from its home spot. Bait it to the edge, shove it into bad ground, sever it clean, or overload four generations for $400.",false];
+  return["THE CART IS THE ENEMY",
+    "Red tiles show its charge. Overload it fast (+$400), sever it clean, pin it, or shove it. Rosa asked for careful.",false];
+}
+resetState();
+if(typeof module!=="undefined"&&module.exports){
+  module.exports={W,H,HOME,RADIUS,TALL,LOW,OBS,resetState,lineOfSight,reachable,trapTiles,
+    inRadius,cartTarget,chargePlan,revealAnchored,moveBuster,deployTrap,doScan,doInvestigate,
+    doVent,doOverload,doSeverance,doAssist,doDisruption,pushPlan,doPush,attemptStream,
+    springTrap,enemyPhase,actionDefs,satisfaction,invoice,tobinEntry,failureReport,
+    objective,dist,possessed,get S(){return S}};
+}
+
+/* ================= UI ================= */
+if(typeof document!=="undefined"){
+const $=id=>document.getElementById(id),cv=$("cv"),ctx=cv.getContext("2d");ctx.scale(2,2);
+const TW=92,TH=46,OX=380,OY=128,INK="#1c130a";
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let particles=[],floaters=[],streams=[],shake=0,muted=false,AC=null,started=false;
+const pt=(x,y)=>({x:OX+(x-y)*TW/2,y:OY+(x+y)*TH/2});
+
+function tone(f,d,type,g){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
+  const o=AC.createOscillator(),v=AC.createGain();o.type=type||"square";o.frequency.value=f;
+  v.gain.setValueAtTime(g||.05,AC.currentTime);v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+(d||.12));
+  o.connect(v);v.connect(AC.destination);o.start();o.stop(AC.currentTime+(d||.12));}catch(e){}}
+const bell=(n,g)=>{for(let i=0;i<n;i++)setTimeout(()=>{tone(2093,.5,"sine",g||.07);tone(3136,.3,"sine",(g||.07)*.5)},i*130)};
+HOOK.sound=n=>{
+  ({move:()=>tone(440,.08,"triangle",.06),trap:()=>tone(1180,.1),
+    scan:()=>{tone(1320,.15,"sine",.07);setTimeout(()=>tone(1760,.18,"sine",.07),110)},
+    vent:()=>tone(240,.3,"triangle",.06),deny:()=>tone(170,.14,"square",.05),
+    stream:()=>tone(520,.25,"sawtooth",.05),drift:()=>tone(330,.35,"sine",.05),
+    pulse:()=>{tone(660,.3,"sine",.06);setTimeout(()=>tone(990,.4,"sine",.05),140)},
+    roll:()=>{tone(64,.4,"sawtooth",.1);bell(3,.05)},
+    strain:()=>{tone(98,.5,"sawtooth",.08);bell(5,.06);setTimeout(()=>tone(147,.4,"triangle",.07),200)},
+    push:()=>{tone(380,.22,"sawtooth",.06);bell(2,.05)},
+    chime:()=>bell(1,.12),
+    disrupt:()=>{tone(523,.2,"sine",.07);setTimeout(()=>tone(784,.2,"sine",.07),110);setTimeout(()=>tone(1046,.35,"sine",.07),220)},
+    sever:()=>{tone(523,.25,"sine",.07);setTimeout(()=>tone(784,.4,"sine",.07),130)},
+    expel:()=>{tone(220,.35,"sawtooth",.06);bell(2,.06)},
+    shatter:()=>{tone(90,.5,"sawtooth",.12);[1400,900,1800,700].forEach((f,i)=>setTimeout(()=>tone(f,.16,"square",.05),i*50));setTimeout(()=>bell(1,.09),320)},
+    hit:()=>{tone(58,.4,"sawtooth",.13);bell(2,.07)},
+    slime:()=>tone(140,.3,"triangle",.09),
+    win:()=>{tone(880,.2,"square",.07);setTimeout(()=>tone(1320,.35,"square",.07),150)}
+  }[n]||function(){})();
+};
+HOOK.banner=(t,sub,wait)=>setTimeout(()=>{
+  const b=$("banner");b.querySelector("b").textContent=t;b.querySelector("span").textContent=sub||"";
+  b.classList.add("show");clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove("show"),2300);
+},wait||0);
+HOOK.fx=e=>{
+  if(e.type==="shake"){shake=Math.max(shake,e.n);return}
+  if(e.type==="stream"){streams.push({from:e.from,to:e.to,kind:e.kind,t:Date.now()});return}
+  const p=pt(e.at.rx,e.at.ry);
+  if(e.type==="burst")for(let i=0;i<(e.n||20);i++)particles.push({x:p.x,y:p.y-50,
+    vx:(Math.random()-.5)*7,vy:-Math.random()*5-(e.up||1),g:.22,life:1,c:e.colors[i%e.colors.length],s:2+Math.random()*4});
+  if(e.type==="float")floaters.push({x:p.x,y:p.y-122,text:e.text,c:e.c||"#fff",life:1});
+};
+
+const ANSWERS=[
+  "Yes — I saw it stop short, and I used it.",
+  "Yes — but only after the game showed me the tether.",
+  "Sort of. I felt it before I understood it.",
+  "No. I just fought the cart."];
+let debriefAnswer=null;
+function methodLabel(){
+  return{overload:"Overload — cart destroyed",severance:"Controlled severance — cart intact",
+         disruption:"Possession Disruption — cart intact"}[S.method]||"No severance";
+}
+function summaryText(){
+  const v=invoice(),note=($("debrieftext")?$("debrieftext").value.trim():"");
+  return "THE LAST DELIVERY — debrief\n"
+    +(S.phase==="won"?"Captured":"Job failed")+" in "+v.round+" rounds · "+methodLabel()
+    +" · damage "+money(v.damage)+" · total "+money(v.total)+" · satisfaction "+v.satisfaction+"%\n"
+    +"Injuries "+S.injuries+" · pushes "+S.pushes+" · times it strained at the edge "+S.strains
+    +" · Rebound "+(S.reboundSeen?"seen":"avoided")+" · anchor "+(S.anchorConfirmed?"confirmed":S.anchoredObserved?"observed":"never spotted")+"\n"
+    +"Did you realize the cart couldn't follow you everywhere? "
+    +(debriefAnswer||"(not answered yet)")+(note?"\n\""+note+"\"":"");
+}
+function debriefHTML(){
+  return `<div class="debrief"><h2>Did you realize the cart couldn't follow you everywhere?</h2>
+   <div class="answers" id="answers">${ANSWERS.map((a,i)=>`<button data-ans="${i}">${a}</button>`).join("")}</div>
+   <textarea id="debrieftext" placeholder="Anything else for the court record? (optional)"></textarea>
+   <div id="summary"></div>
+   <button class="alt" id="copydebrief">COPY THE DEBRIEF</button></div>`;
+}
+function wireDebrief(){
+  debriefAnswer=null;
+  const upd=()=>{$("summary").textContent=summaryText()};
+  $("answers").addEventListener("click",e=>{
+    const el=e.target.closest("[data-ans]");if(!el)return;
+    debriefAnswer=ANSWERS[+el.dataset.ans];
+    [...$("answers").children].forEach(c=>c.classList.toggle("sel",c===el));
+    tone(880,.08);upd();});
+  $("debrieftext").addEventListener("input",upd);
+  $("copydebrief").onclick=async()=>{
+    try{await navigator.clipboard.writeText(summaryText());
+      $("copydebrief").textContent="COPIED — PASTE IT TO DUNCAN";}
+    catch(e){const r=document.createRange();r.selectNodeContents($("summary"));
+      const s=getSelection();s.removeAllRanges();s.addRange(r);
+      $("copydebrief").textContent="SELECTED — COPY IT BY HAND";}};
+  upd();
+}
+function againButton(label){
+  return `<button class="big" id="again">${label}</button>`;
+}
+function wireAgain(){
+  $("again").onclick=()=>{$("endscreen").hidden=true;resetState();particles=[];floaters=[];streams=[];render()};
+}
+function winScreen(){
+  const v=invoice(),broke=S.method==="overload";
+  $("endcard").innerHTML=`
+   <div class="kicker">JOB COMPLETE · INVOICE #1911-D · ROUND ${v.round}</div><h1>${broke?"SOMEBODY PAYS.":"THE ROUTE ENDS."}</h1>
+   <span class="sat">CLIENT SATISFACTION: ${v.satisfaction}%</span>
+   <table>
+    <tr><td>Paranormal elimination — one neighborhood bakery, before dawn</td><td>${money(v.fee)}</td></tr>
+    ${v.preservation?`<tr><td>Preservation bonus — the cart comes through intact</td><td>+${money(v.preservation)}</td></tr>`:""}
+    ${v.scan?`<tr><td>Research bonus — entity scanned &amp; classified</td><td>+${money(v.scan)}</td></tr>`:""}
+    <tr><td>Property damage${broke?" — one delivery cart, est. 1911":" — flour, mostly, and it was already like that"}</td><td class="${v.damage?"neg":""}">${v.damage?"-"+money(v.damage):"$0"}</td></tr>
+    <tr><td>Proton-pack recharge — ${v.heat} heat at $10</td><td class="neg">-${money(v.recharge)}</td></tr>
+    <tr class="total"><td>TOTAL DUE</td><td>${money(v.total)}</td></tr>
+   </table>
+   <p><b>${v.reputation}.</b></p>
+   <p class="note"><b>${tobinEntry()}</b></p>
+   ${broke
+     ?`<p>Rosa picks up the bell and holds it a while. “My great-grandfather built this cart with his brother. Every wedding on this street for a hundred years rode in it.” She pays the invoice in full. The whole neighborhood will hear about it by the time the ovens light, and the invoice is not the punishment. She is.</p>
+       <p>Janine, reviewing the bill: “Four hundred dollars of damage and a hundred years of goodwill. Only one of those fits on the form.”</p>`
+     :`<p>Rosa runs her palm along the painted lettering, then rings the bell once, on purpose, to hear it sound like itself. “He can rest now,” she says. “He delivered enough.” Then she starts loading a box for the crew, and will not be argued with.</p>
+       <p>Janine, reviewing the bill: “Preservation bonus, no damage, and free conchas for life. This is the best business model we have ever had.”</p>`}
+   ${debriefHTML()}
+   ${againButton(broke?"RUN IT AGAIN — TRY SAVING THE CART ▸":"RUN IT AGAIN — TRY THE FAST WAY ▸")}`;
+  $("endscreen").hidden=false;wireDebrief();wireAgain();
+}
+function loseScreen(){
+  const r=failureReport();
+  $("endcard").innerHTML=`
+   <div class="kicker">JOB FAILED · THE CART KEEPS ITS ROUTE</div><h1>${r.title}</h1>
+   <p>June and Theo are down in the flour, and the delivery cart has rolled itself back to its spot by the door, bell ticking as it cools. Nobody leaves empty-handed, though — failure should produce information.</p>
+   <p class="note"><b>${r.tobin}</b></p>
+   <p>Janine: “${r.janine}”</p>
+   <p>Costly mistake, not an unknowable one. The red tiles were honest. Run it back.</p>
+   ${debriefHTML()}
+   ${againButton("RUN IT AGAIN ▸")}`;
+  $("endscreen").hidden=false;wireDebrief();wireAgain();
+}
+
+function render(){
+  $("round").textContent="ROUND "+S.round;
+  $("bonus").className="chip"+(S.method==="overload"?" gone":"");
+  $("damageamt").textContent=money(S.damage);
+  $("damage").classList.toggle("hurt",S.damage>0);
+  $("sat").textContent=satisfaction()+"%";
+  const[o,sub,danger]=objective();
+  $("objective").innerHTML=o+"<small>"+sub+"</small>";
+  $("objective").classList.toggle("danger",!!danger);
+  $("busters").innerHTML=S.busters.map((b,i)=>{
+    const st=b.hearts<=0?"DOWN":S.channel===i?"Channeling the severance…":S.disruption===i?"Disruption tearing…":b.status;
+    return `<button class="buster ${i===S.sel?"sel":""} ${b.hearts<=0?"down":""}" data-b="${i}">
+      <span class="nm">${b.name}</span> <span class="role">${b.role}</span><br>
+      <span class="hearts">${"♥".repeat(b.hearts)}<span class="off">${"♥".repeat(3-b.hearts)}</span></span>
+      <div class="pips">${[0,1].map(n=>`<span class="pip ${n<b.ap?"":"off"}"></span>`).join("")} ${b.ap} AP</div>
+      <div class="heat ${b.heat>=3?"hot":""}">${[1,2,3].map(n=>`<span class="hcell ${b.heat>=n?"on"+n:""}"></span>`).join("")}HEAT ${b.heat}/3${b.heat>=3?" · OVERHEATED":""}</div>
+      <div class="status ${(S.channel===i||S.disruption===i)?"ready":""}">${st}</div></button>`}).join("");
+  $("acthead").textContent=sel().name+" — ACTIONS"+(S.mode?" · TAP A TILE":"");
+  $("actions").innerHTML=actionDefs().map(d=>`<button class="act ${d.cls||""} ${S.mode===d.id?"armed":""}" data-a="${d.id}" ${d.why||S.busy?"disabled":""}>
+    <span class="cost">${d.cost}</span><b>${d.label}</b><small>${d.why||d.desc}</small></button>`).join("");
+  $("endturn").disabled=S.busy||S.phase==="won"||S.phase==="lost";
+  $("endturn").textContent=S.busy?"THE BELL IS RINGING…":"END TURN ▸";
+  $("log").innerHTML=S.log.map(l=>"<li>"+l+"</li>").join("");
+  $("tobin").innerHTML="<b>TOBIN'S SPIRIT GUIDE</b><br>"+(
+    S.method?tobinEntry().replace(/^TOBIN'S SPIRIT GUIDE — /,"")
+    :S.anchoredObserved?"Class II Animator + <i>Anchored</i>. The cart charges, but never beyond "+RADIUS+" tiles from its home spot by the delivery door. Its weapon is its prison — use one trait against the other."
+    :S.animatorObserved?"Class II — <i>Animator</i>. It wears the cart like armor and charges the nearest threat, or whoever is channeling. The red tiles are honest."
+    :S.scanned?"Class II Animator. The PKE trail bends toward the back of the shop, which is not how trails usually behave."
+    :"Unknown entity. Classification: unconfirmed. The client reports wheel tracks in the flour, and a bell that rings itself.");
+}
+function runAction(id){
+  if(S.busy||S.phase==="won"||S.phase==="lost")return;
+  const b=sel();
+  if(id==="move"||id==="trap"){S.mode=S.mode===id?null:id;tone(740,.07);render();return}
+  S.mode=null;
+  if(id==="scan")doScan(b);
+  else if(id==="investigate")doInvestigate(b);
+  else if(id==="stream")attemptStream(b);
+  else if(id==="push")doPush(b);
+  else if(id==="sever")doSeverance(b);
+  else if(id==="assist")doAssist(b);
+  else if(id==="disrupt")doDisruption(b);
+  else if(id==="overload")doOverload(b);
+  else if(id==="vent")doVent(b);
+  else if(id==="spring"&&springTrap(b)){render();setTimeout(winScreen,800);return}
+  render();
+}
+$("busters").addEventListener("click",e=>{const el=e.target.closest("[data-b]");
+  if(!el||S.busy)return;S.sel=+el.dataset.b;S.mode=null;tone(700,.06);render()});
+$("actions").addEventListener("click",e=>{const el=e.target.closest("[data-a]");
+  if(el&&!el.disabled)runAction(el.dataset.a)});
+$("mute").onclick=()=>{muted=!muted;$("mute").textContent=muted?"SOUND OFF":"SOUND ON";if(!muted)tone(880,.08)};
+$("start").onclick=()=>{$("intro").hidden=true;started=true;tone(660,.1);setTimeout(()=>bell(1,.06),160);
+  HOOK.banner("DELGADO'S BAKERY","An hour before the ovens light. Mind the cart.")};
+$("endturn").onclick=async()=>{
+  if(S.busy||S.phase==="won"||S.phase==="lost")return;
+  S.busy=true;S.mode=null;render();
+  await delay(320);
+  enemyPhase();render();
+  await delay(720);
+  S.busy=false;
+  if(S.phase==="lost"){render();loseScreen();return}
+  tone(980,.09,"sine",.05);render();
+};
+cv.addEventListener("click",e=>{
+  if(S.busy||S.phase==="won"||S.phase==="lost")return;
+  const r=cv.getBoundingClientRect(),mx=(e.clientX-r.left)*880/r.width,my=(e.clientY-r.top)*560/r.height;
+  let tile=null,best=1e9;
+  for(let x=0;x<W;x++)for(let y=0;y<H;y++){
+    const p=pt(x,y),d=Math.abs(mx-p.x)/(TW/2)+Math.abs(my-(p.y-12))/(TH/2+14);
+    if(d<best){best=d;tile={x,y}}}
+  if(!tile||best>1.7)return;
+  const bi=S.busters.findIndex(b=>b.x===tile.x&&b.y===tile.y);
+  if(bi>=0&&!S.mode){S.sel=bi;tone(700,.06);render();return}
+  const b=sel();
+  if(S.mode==="move"&&moveBuster(b,tile)){render();return}
+  if(S.mode==="trap"&&deployTrap(b,tile)){render();return}
+  const en=enemy();
+  if(!S.mode&&tile.x===en.x&&tile.y===en.y&&S.phase!=="rattle"){
+    const def=actionDefs().find(d=>d.id==="stream");
+    if(def&&!def.why){attemptStream(b);render()}
+    else if(def){HOOK.fx({type:"float",at:en,text:def.why.toUpperCase(),c:"#e8a91c"});tone(170,.12,"square",.05)}
+    return;
+  }
+  if(bi>=0){S.sel=bi;S.mode=null;render()}
+});
+
+/* ---------- drawing ---------- */
+function poly(pts,fill,stroke,lw){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke!==null){ctx.strokeStyle=stroke||INK;ctx.lineWidth=lw||2.5;ctx.stroke()}}
+const gp=(x,y)=>({x:OX+(x-y)*TW/2,y:OY-TH/2+(x+y)*TH/2});
+function diamond(x,y,fill,stroke,lw,inset){const p=pt(x,y),w=TW/2-(inset||0),h=TH/2-(inset||0)/2;
+  poly([{x:p.x,y:p.y-h},{x:p.x+w,y:p.y},{x:p.x,y:p.y+h},{x:p.x-w,y:p.y}],fill,stroke,lw)}
+function box(x,y,h,top,l,r,inset){inset=inset===undefined?4:inset;const p=pt(x,y),w=TW/2-inset,hh=TH/2-inset/2;
+  const T={x:p.x,y:p.y-hh},R={x:p.x+w,y:p.y},B={x:p.x,y:p.y+hh},L={x:p.x-w,y:p.y},u=q=>({x:q.x,y:q.y-h});
+  poly([L,B,u(B),u(L)],l);poly([B,R,u(R),u(B)],r);poly([u(T),u(R),u(B),u(L)],top);
+  return{p,T:u(T),R:u(R),B:u(B),L:u(L),h}}
+function line(x1,y1,x2,y2,c,w){ctx.strokeStyle=c||INK;ctx.lineWidth=w||2.5;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function circ(x,y,r,fill,stroke){ctx.beginPath();ctx.arc(x,y,r,0,7);
+  if(fill){ctx.fillStyle=fill;ctx.fill()}
+  if(stroke!==null){ctx.strokeStyle=stroke||INK;ctx.lineWidth=2.5;ctx.stroke()}}
+const lerp=(a,b,f)=>({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f});
+function rect(x,y,w,h,fill,stroke,lw){ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);
+  if(stroke!==null){ctx.strokeStyle=stroke||INK;ctx.lineWidth=lw||2.5;ctx.strokeRect(x,y,w,h)}}
+function loaf(x,y,s,c){ctx.save();ctx.translate(x,y);ctx.scale(s||1,s||1);
+  ctx.beginPath();ctx.ellipse(0,0,13,7.5,0,Math.PI,0);ctx.closePath();
+  ctx.fillStyle=c||"#d99a4e";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.stroke();
+  for(const dx of[-7,0,7])line(dx-3,-6,dx+2,-2,"rgba(28,19,10,.55)",1.8);
+  ctx.restore()}
+
+function drawRoom(t){
+  ctx.fillStyle="#2e1d10";ctx.fillRect(0,0,880,560);
+  ctx.fillStyle="rgba(232,169,28,.1)";
+  for(let x=8;x<880;x+=22)for(let y=8;y<560;y+=22){
+    ctx.beginPath();ctx.arc(x+(y%44?0:11),y,2.2,0,7);ctx.fill()}
+  const WH=88,a=gp(0,0),b=gp(10,0),c=gp(0,8),u=(p,h)=>({x:p.x,y:p.y-(h===undefined?WH:h)});
+  poly([a,c,u(c),u(a)],"#7d8b74");poly([a,b,u(b),u(a)],"#93a184");
+  poly([a,c,u(c,30),u(a,30)],"#e3d3ae");poly([a,b,u(b,30),u(a,30)],"#efe0bc");
+  ctx.strokeStyle="rgba(28,19,10,.3)";ctx.lineWidth=1.6;      /* wall tile grout */
+  for(let i=1;i<20;i++){const p=gp(i/2,0);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x,p.y-30);ctx.stroke()}
+  for(let i=1;i<16;i++){const p=gp(0,i/2);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x,p.y-30);ctx.stroke()}
+  for(const h of[10,20]){line(a.x,a.y-h,b.x,b.y-h,"rgba(28,19,10,.25)",1.6);
+    line(a.x,a.y-h,c.x,c.y-h,"rgba(28,19,10,.25)",1.6)}
+  line(a.x,a.y-30,b.x,b.y-30,INK,3.5);line(a.x,a.y-30,c.x,c.y-30,INK,3.5);
+  /* painted sign, re-lettered by every generation */
+  {const A=u(gp(2.6,0),82),B=u(gp(5.6,0),82);
+   poly([A,B,{x:B.x,y:B.y+30},{x:A.x,y:A.y+30}],"#f6e7c8",INK,3.5);
+   const m=lerp(A,B,.5);ctx.save();ctx.translate(m.x,m.y+16);ctx.transform(1,.5,0,1,0,0);
+   ctx.fillStyle="#c93b2a";ctx.font="900 19px 'Arial Black',Impact";ctx.textAlign="center";
+   ctx.fillText("DELGADO'S",0,2);
+   ctx.fillStyle=INK;ctx.font="800 8.5px 'Trebuchet MS'";
+   ctx.fillText("PAN DULCE · EST. 1911",0,13);ctx.restore();}
+  /* menu board on the left wall */
+  {const A=u(gp(0,2.2),80),B=u(gp(0,4.2),80);
+   poly([A,B,{x:B.x,y:B.y+42},{x:A.x,y:A.y+42}],"#26302a",INK,3.5);
+   ctx.strokeStyle="rgba(246,231,200,.85)";ctx.lineWidth=2;
+   for(let i=0;i<4;i++){const p=lerp(A,B,.12),q=lerp(A,B,.68-(i%2)*.14);
+     ctx.beginPath();ctx.moveTo(p.x,p.y+9+i*9);ctx.lineTo(q.x,q.y+9+i*9);ctx.stroke()}
+   const m=lerp(A,B,.86);loaf(m.x,m.y+26,.8,"#f6e7c8");}
+  /* storefront window, streetlight and a sky not yet awake */
+  {const A=u(gp(0,5.2),82),B=u(gp(0,7.4),82);
+   poly([A,B,{x:B.x,y:B.y+56},{x:A.x,y:A.y+56}],"#1d3049",INK,4);
+   const m=lerp(A,B,.5);line(m.x,m.y,m.x,m.y+56,"#3d2c17",5);
+   ctx.fillStyle="#fff";for(let i=0;i<8;i++){const p=lerp(A,B,.08+i*.11);
+     ctx.fillRect(p.x,A.y+8+(i*29)%34,2.4,2.4)}
+   const L=lerp(A,B,.8);circ(L.x,A.y+18,7,"#ffe9a8",null);
+   const gl=ctx.createRadialGradient(L.x,A.y+18,2,L.x,A.y+18,34);
+   gl.addColorStop(0,"rgba(255,233,168,.65)");gl.addColorStop(1,"rgba(255,233,168,0)");
+   ctx.fillStyle=gl;ctx.fillRect(L.x-36,A.y-16,72,72);
+   line(L.x,A.y+24,L.x,A.y+56,INK,3.5);
+   for(let i=0;i<7;i++){const p=lerp(A,B,i/6);                /* striped awning, indoors view */
+     poly([p,lerp(A,B,Math.min(1,(i+1)/6)),{x:lerp(A,B,Math.min(1,(i+1)/6)).x,y:lerp(A,B,Math.min(1,(i+1)/6)).y+11},{x:p.x,y:p.y+11}],
+          i%2?"#f6e7c8":"#c93b2a",INK,1.6)}}
+  /* the old delivery door — home */
+  {const A=gp(7.6,0),B=gp(9.2,0),h=86;
+   poly([A,B,{x:B.x,y:B.y-h},{x:A.x,y:A.y-h}],"#4c3317",INK,4);
+   for(let i=1;i<5;i++){const p=lerp(A,B,i/5);line(p.x,p.y,p.x,p.y-h,"rgba(28,19,10,.55)",2.5)}
+   for(const hh of[14,46,78]){const p={x:A.x,y:A.y-hh},q={x:B.x,y:B.y-hh};
+     line(p.x,p.y,q.x,q.y,"#3a2812",7);line(p.x,p.y,q.x,q.y,INK,2)}
+   const m=lerp(A,B,.5);
+   poly([{x:m.x-13,y:m.y-66},{x:m.x+15,y:m.y-52},{x:m.x+15,y:m.y-34},{x:m.x-13,y:m.y-48}],"#1d3049",INK,3);
+   line(m.x+1,m.y-59,m.x+1,m.y-41,"#3a2812",3.5);
+   circ(lerp(A,B,.86).x,lerp(A,B,.86).y-40,5,"#c9962e");
+   const S2=u(gp(8.4,0),94);ctx.save();ctx.translate(S2.x,S2.y);ctx.transform(1,.5,0,1,0,0);
+   ctx.fillStyle="#f6e7c8";ctx.font="900 10px 'Arial Black'";ctx.textAlign="center";
+   ctx.fillText("DELIVERIES",0,0);ctx.restore();}
+  /* hanging lamps */
+  for(const[gx,gy]of[[3,2.4],[6.4,1.2],[1.6,5.4]]){const p=pt(gx,gy),y=p.y-168;
+    line(p.x,y-44,p.x,y,INK,2.5);
+    poly([{x:p.x-19,y:y+14},{x:p.x+19,y:y+14},{x:p.x+7,y:y},{x:p.x-7,y:y}],"#13665c",INK,2.5);
+    circ(p.x,y+17,6,"#ffe9a8",null);
+    const gl=ctx.createRadialGradient(p.x,y+18,2,p.x,y+18,58);
+    gl.addColorStop(0,"rgba(255,233,168,.4)");gl.addColorStop(1,"rgba(255,233,168,0)");
+    ctx.fillStyle=gl;ctx.fillRect(p.x-60,y-40,120,120);}
+  /* checker tiles, worn where a century of customers stood */
+  for(let x=0;x<W;x++)for(let y=0;y<H;y++){
+    diamond(x,y,(x+y)%2?"#e8d9b4":"#5d7268","rgba(28,19,10,.55)",1.6);
+    diamond(x,y,(x+y)%2?"rgba(255,250,230,.5)":"rgba(255,255,255,.08)",null,0,9);
+  }
+  /* flour dust and wheel tracks — everywhere they shouldn't be */
+  ctx.fillStyle="rgba(255,250,238,.5)";
+  for(const[x,y,r]of[[8,1,40],[7,2,30],[6,2,24],[7,3,22],[5,2,16],[8,3,20],[4,4,13]]){
+    const p=pt(x,y);ctx.beginPath();ctx.ellipse(p.x,p.y+4,r,r*.34,.2,0,7);ctx.fill()}
+  ctx.strokeStyle="rgba(90,70,45,.65)";ctx.lineWidth=3;ctx.setLineDash([7,6]);
+  for(const off of[-9,9]){ctx.beginPath();
+    [[8,1],[7,2],[6,2],[5,2],[4.4,2.6]].forEach(([x,y],i)=>{const p=pt(x,y);
+      i?ctx.lineTo(p.x+off,p.y+6+off*.3):ctx.moveTo(p.x+off,p.y+6+off*.3)});
+    ctx.stroke();
+    ctx.beginPath();
+    [[8,1],[8,2.4],[7.4,3.6],[8,4.6]].forEach(([x,y],i)=>{const p=pt(x,y);
+      i?ctx.lineTo(p.x+off,p.y+6-off*.3):ctx.moveTo(p.x+off,p.y+6-off*.3)});
+    ctx.stroke();}
+  ctx.setLineDash([]);
+}
+function drawShelf(x,y){
+  const p=pt(x,y);
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(p.x,p.y+10,42,10,0,0,7);ctx.fill();
+  box(x,y,96,"#5d3f1d","#4c3317","#66461f",6);
+  for(let s=0;s<3;s++){const yy=p.y-18-s*30;
+    rect(p.x-34,yy,68,5,"#3a2812",INK,2);
+    for(let i=0;i<4;i++)loaf(p.x-25+i*17,yy-1,.78,["#d99a4e","#c47f35","#e5b06a","#b96f2e"][(i+s)%4]);}
+  rect(p.x-36,p.y-100,72,7,"#3a2812",INK,2.5);
+}
+function drawOven(t){
+  const p=pt(0,1);
+  ctx.fillStyle="rgba(0,0,0,.32)";ctx.beginPath();ctx.ellipse(p.x,p.y+10,44,11,0,0,7);ctx.fill();
+  box(0,1,82,"#8a4a34","#6e3826","#7d4130",3);
+  ctx.strokeStyle="rgba(28,19,10,.4)";ctx.lineWidth=1.8;
+  for(let i=1;i<6;i++){line(p.x-40,p.y-i*13,p.x+40,p.y-i*13+8,"rgba(28,19,10,.35)",1.8)}
+  ctx.beginPath();ctx.arc(p.x,p.y-16,24,Math.PI,0);ctx.lineTo(p.x+24,p.y-6);
+  ctx.lineTo(p.x-24,p.y-6);ctx.closePath();
+  ctx.fillStyle="#241009";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3.5;ctx.stroke();
+  const fl=.55+Math.sin(t/190)*.16;                            /* banked coals, not yet dawn */
+  const gl=ctx.createRadialGradient(p.x,p.y-10,2,p.x,p.y-10,30);
+  gl.addColorStop(0,"rgba(255,170,60,"+fl+")");gl.addColorStop(1,"rgba(255,90,30,0)");
+  ctx.fillStyle=gl;ctx.fillRect(p.x-32,p.y-44,64,44);
+  for(const dx of[-13,-4,5,13])circ(p.x+dx,p.y-10-Math.abs(dx)*.2,3.4,"#ff8a3c",null);
+  rect(p.x+18,p.y-122,17,44,"#5a5e66",INK,3);                 /* flue */
+  rect(p.x+14,p.y-128,25,8,"#3c3f45",INK,2.5);
+  loaf(p.x-16,p.y-84,.9);loaf(p.x+6,p.y-88,.8,"#c47f35");
+}
+function drawCounter(x,y){
+  const p=pt(x,y);
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(p.x,p.y+11,46,11,0,0,7);ctx.fill();
+  box(x,y,34,"#13665c","#0e4f47","#11584f",2);
+  for(const dx of[-26,0,26])rect(p.x+dx-9,p.y-26,18,18,"rgba(246,231,200,.22)","rgba(28,19,10,.6)",2);
+  const b=box(x,y,62,"rgba(190,230,228,.5)","rgba(160,210,210,.42)","rgba(175,220,218,.46)",5);
+  for(let i=0;i<3;i++){const q=lerp(b.L,b.B,.2+i*.3);
+    circ(q.x,q.y+16,7,["#e5b06a","#c93b2a","#f2d49b"][i]);circ(q.x,q.y+13,3,"#fff6dd",null);
+    const r=lerp(b.B,b.R,.2+i*.3);
+    circ(r.x,r.y+16,7,["#f2d49b","#d99a4e","#e88ca0"][i]);circ(r.x,r.y+13,3,"#fff6dd",null);}
+  poly([lerp(b.L,b.B,.08),lerp(b.L,b.B,.34),{x:lerp(b.L,b.B,.2).x,y:lerp(b.L,b.B,.2).y+26},
+        {x:lerp(b.L,b.B,.02).x,y:lerp(b.L,b.B,.02).y+26}],"rgba(255,255,255,.35)",null);
+  rect(p.x-40,p.y-68,80,6,"#c9962e",INK,2.5);
+}
+function drawRack(x,y){
+  const p=pt(x,y);
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(p.x,p.y+10,38,10,0,0,7);ctx.fill();
+  for(const dx of[-30,30])line(p.x+dx,p.y+6,p.x+dx,p.y-96,"#5a5e66",5);
+  for(let s=0;s<5;s++){const yy=p.y-8-s*20;
+    rect(p.x-34,yy,68,5,"#8d939e",INK,2);
+    if(s%2===0)for(let i=0;i<3;i++)loaf(p.x-20+i*20,yy-1,.66,"#e8c184");}
+  for(const dx of[-30,30])circ(p.x+dx,p.y+10,6,"#26292f");
+}
+function drawTable(x,y){
+  const p=pt(x,y);
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(p.x,p.y+10,40,10,0,0,7);ctx.fill();
+  for(const[dx,dy]of[[-34,2],[34,2]]){                          /* chairs, up for the night */
+    rect(p.x+dx-10,p.y-16+dy,20,6,"#7c4a22",INK,2.5);
+    line(p.x+dx-8,p.y-10+dy,p.x+dx-8,p.y+8+dy,INK,3);
+    line(p.x+dx+8,p.y-10+dy,p.x+dx+8,p.y+8+dy,INK,3);
+    rect(p.x+dx-10,p.y-42+dy,20,6,"#7c4a22",INK,2.5);
+    line(p.x+dx-8,p.y-36+dy,p.x+dx-8,p.y-16+dy,INK,3);
+    line(p.x+dx+8,p.y-36+dy,p.x+dx+8,p.y-16+dy,INK,3);}
+  line(p.x,p.y-30,p.x,p.y+8,"#3c3f45",6);
+  ctx.beginPath();ctx.ellipse(p.x,p.y+9,17,5,0,0,7);ctx.fillStyle="#3c3f45";ctx.fill();
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(p.x,p.y-32,38,13,0,0,7);
+  ctx.fillStyle="#f6e7c8";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(p.x,p.y-32,29,9,0,0,7);
+  ctx.strokeStyle="#c93b2a";ctx.lineWidth=2.5;ctx.stroke();
+  circ(p.x-10,p.y-34,6,"#fff");circ(p.x-10,p.y-34,3.4,"#4c2c14",null);
+  loaf(p.x+13,p.y-30,.55);
+}
+function drawSacks(x,y){
+  const p=pt(x,y);
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(p.x,p.y+10,40,10,0,0,7);ctx.fill();
+  for(const[dx,dy,s]of[[-18,2,1],[16,4,.92],[0,-22,.85]]){
+    ctx.save();ctx.translate(p.x+dx,p.y+dy);ctx.scale(s,s);
+    ctx.beginPath();ctx.moveTo(-20,6);
+    ctx.bezierCurveTo(-24,-14,-14,-26,-5,-30);ctx.lineTo(5,-30);
+    ctx.bezierCurveTo(15,-26,23,-13,20,6);ctx.closePath();
+    ctx.fillStyle="#e3d3ae";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.stroke();
+    rect(-7,-38,14,9,"#cbb68c",INK,2);
+    ctx.fillStyle="#c93b2a";ctx.font="900 9px 'Arial Black'";ctx.textAlign="center";
+    ctx.fillText("HARINA",0,-8);
+    ctx.restore();}
+}
+
+function drawCrates(x,y){
+  const p=pt(x,y);
+  ctx.fillStyle="rgba(0,0,0,.3)";ctx.beginPath();ctx.ellipse(p.x,p.y+10,40,10,0,0,7);ctx.fill();
+  box(x,y,30,"#a9743f","#8a5c2e","#96652f",5);
+  box(x-.08,y-.08,58,"#b9834a","#96652f","#a06a33",13);
+  for(const yy of[p.y-12,p.y-24,p.y-42])line(p.x-34,yy+6,p.x+34,yy-4,"rgba(28,19,10,.5)",2.5);
+  loaf(p.x-8,p.y-60,.8);loaf(p.x+12,p.y-63,.7,"#c47f35");
+}
+function drawCart(t){
+  const c=S.cart,p=pt(c.rx,c.ry),broke=c.destroyed;
+  const live=possessed();
+  const rattle=S.phase==="rattle"?Math.sin(t/45)*2.2:live?Math.sin(t/300)*1.2:0;
+  const moving=Math.abs(c.x-c.rx)+Math.abs(c.y-c.ry)>.05;
+  ctx.fillStyle="rgba(0,0,0,.38)";
+  ctx.beginPath();ctx.ellipse(p.x,p.y+12,56,13,0,0,7);ctx.fill();
+  if(live){const glow=ctx.createRadialGradient(p.x,p.y-46,4,p.x,p.y-46,86);
+    glow.addColorStop(0,"rgba(126,231,135,"+(.3+Math.sin(t/280)*.1)+")");
+    glow.addColorStop(1,"rgba(126,231,135,0)");
+    ctx.fillStyle=glow;ctx.fillRect(p.x-90,p.y-136,180,180);}
+  ctx.save();ctx.translate(p.x+rattle,p.y+10);
+  if(broke)ctx.rotate(.06);
+  const wood="#7c4a22",dark="#54300f",lite="#9a6836",green="#1d5c50";
+  /* big spoked wheels */
+  const wheel=(x,y,r,spin,flat)=>{
+    ctx.save();ctx.translate(x,y);if(flat)ctx.scale(1,.62);
+    circ(0,0,r,null,"#3a2812");ctx.lineWidth=6;ctx.strokeStyle="#3a2812";
+    ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.stroke();
+    ctx.lineWidth=3;ctx.strokeStyle="#c9962e";
+    ctx.beginPath();ctx.arc(0,0,r-4,0,7);ctx.stroke();
+    for(let i=0;i<8;i++){const a=spin+i/8*Math.PI*2;
+      line(0,0,Math.cos(a)*(r-4),Math.sin(a)*(r-4),dark,3.5)}
+    circ(0,0,7,"#c9962e");circ(0,0,3,INK,null);ctx.restore();};
+  const spin=moving?t/130:(c.rx+c.ry)*1.7;
+  wheel(34,-16,19,spin,broke);
+  wheel(-30,-22,broke?24:27,spin,broke);
+  /* handles, worn bright where a century of hands went */
+  line(38,-52,72,-38,dark,6);line(38,-44,72,-30,dark,6);
+  line(72,-38,72,-30,"#c9a05e",7);
+  /* the bed, painted green, re-lettered by hand */
+  poly([{x:-52,y:-58},{x:44,y:-66},{x:44,y:-30},{x:-52,y:-24}],green,INK,3.5);
+  for(let i=0;i<5;i++)line(-52,-52+i*7,44,-59+i*7,"rgba(28,19,10,.4)",2);
+  rect(-56,-66,104,8,wood,INK,3);
+  ctx.save();ctx.translate(-4,-40);ctx.rotate(-.035);
+  ctx.fillStyle="#f6e7c8";ctx.font="900 15px 'Arial Black',Impact";ctx.textAlign="center";
+  ctx.fillText(broke?"DELGA":"DELGADO",0,0);
+  ctx.font="800 7.5px 'Trebuchet MS'";ctx.fillStyle="#e8a91c";
+  ctx.fillText("& FAMILY · EST. 1911",0,10);ctx.restore();
+  /* slatted sides and crates riding like passengers */
+  for(let i=0;i<7;i++){const x=-50+i*15.5;
+    if(broke&&(i===2||i===5))continue;
+    line(x,-62,x+(broke&&i===3?9:0),-92,wood,5)}
+  line(-54,-92,46,-98,wood,6);
+  if(!broke){
+    rect(-46,-88,40,24,lite,INK,3);
+    line(-46,-76,-6,-76,"rgba(28,19,10,.55)",2.5);
+    rect(2,-84,36,20,"#a9743f",INK,3);
+    loaf(-32,-90,.85);loaf(-14,-92,.75,"#c47f35");loaf(18,-86,.8,"#e5b06a");
+    ctx.save();ctx.translate(-24,-96);ctx.rotate(-.04);       /* a folded cloth, still folded */
+    rect(-20,-7,40,8,"#f6e7c8",INK,2.5);
+    for(let i=0;i<5;i++)rect(-20+i*9,-7,4,8,"#c93b2a",null);
+    ctx.restore();
+  }else{
+    ctx.save();ctx.translate(-20,-70);ctx.rotate(.5);
+    rect(-20,-11,40,22,lite,INK,3);ctx.restore();
+    ctx.fillStyle="rgba(15,9,4,.55)";ctx.beginPath();
+    ctx.ellipse(2,-46,30,18,.2,0,7);ctx.fill();
+    for(const[dx,dy,r]of[[-66,4,.4],[58,6,-.3],[-36,10,.12],[74,0,.8],[10,12,-.15]]){
+      ctx.save();ctx.translate(dx,dy);ctx.rotate(r);
+      rect(-16,-3,32,6,lite,INK,2);ctx.restore()}
+    loaf(-58,8,.8);loaf(48,10,.7,"#c47f35");
+  }
+  /* the bell */
+  const bx=broke?30:48,by=broke?4:-104;
+  if(!broke){line(44,-66,48,-100,dark,4);
+    ctx.save();ctx.translate(bx,by);
+    ctx.rotate(live?Math.sin(t/(S.phase==="rattle"?70:220))*.4:0);
+    ctx.beginPath();ctx.moveTo(-9,8);ctx.quadraticCurveTo(-9,-8,0,-11);
+    ctx.quadraticCurveTo(9,-8,9,8);ctx.closePath();
+    ctx.fillStyle="#e8a91c";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
+    circ(0,10,3.4,"#8a6a2a");ctx.restore();
+  }else{ctx.save();ctx.translate(bx,by);ctx.rotate(2.4);
+    ctx.beginPath();ctx.moveTo(-9,8);ctx.quadraticCurveTo(-9,-8,0,-11);
+    ctx.quadraticCurveTo(9,-8,9,8);ctx.closePath();
+    ctx.fillStyle="#a87c24";ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
+    ctx.restore();}
+  if(live&&S.phase==="cart"){                                  /* eyes in the crates, briefly */
+    const blink=Math.sin(t/900)>.55;
+    if(blink)for(const dx of[-8,8]){circ(dx-4,-80,5,"#173f3c",null);
+      circ(dx-4,-80,2.6,"#7ee787",null);circ(dx-5,-81,1.1,"#fff",null);}
+  }
+  ctx.restore();
+  if(live&&(S.scanned||S.ghost.stamina<100)){
+    const bw=76,y=p.y-128;ctx.fillStyle=INK;ctx.fillRect(p.x-bw/2-2,y,bw+4,13);
+    ctx.fillStyle=S.ghost.stamina<=50?"#e8a91c":"#7ee787";
+    ctx.fillRect(p.x-bw/2,y+2,bw*S.ghost.stamina/100,9);
+    ctx.fillStyle="#fff";ctx.font="800 10px 'Trebuchet MS'";ctx.textAlign="center";
+    ctx.lineWidth=3.5;ctx.strokeStyle=INK;
+    const label="STAMINA "+S.ghost.stamina;
+    ctx.strokeText(label,p.x,y-5);ctx.fillText(label,p.x,y-5);
+  }
+}
+function drawGhost(t){
+  const g=S.ghost,p=pt(g.rx,g.ry),bob=Math.sin(t/380)*5,y=p.y-50+bob;
+  const angry=g.stamina>50;
+  ctx.fillStyle="rgba(0,0,0,.28)";
+  ctx.beginPath();ctx.ellipse(p.x,p.y+8,27,9,0,0,7);ctx.fill();
+  const glow=ctx.createRadialGradient(p.x,y-10,4,p.x,y-10,78);
+  glow.addColorStop(0,"rgba(126,231,183,.5)");glow.addColorStop(1,"rgba(126,231,183,0)");
+  ctx.fillStyle=glow;ctx.fillRect(p.x-82,y-92,164,164);
+  ctx.globalAlpha=.93+Math.sin(t/300)*.05;
+  const body="#b5e6cf",edge="#173f3c",wob=Math.sin(t/240)*4;
+  for(const s of[-1,1]){                                        /* arms out, still pushing handles that aren't there */
+    ctx.beginPath();ctx.moveTo(p.x+s*17,y-34);
+    ctx.quadraticCurveTo(p.x+s*48,y-30+wob*s,p.x+s*54,y-8+wob);
+    ctx.quadraticCurveTo(p.x+s*38,y+6,p.x+s*19,y+2);ctx.closePath();
+    ctx.fillStyle="#4f7a6e";ctx.fill();ctx.strokeStyle=edge;ctx.lineWidth=3;ctx.stroke();
+    circ(p.x+s*55,y-8+wob,7.5,body,edge);
+  }
+  ctx.beginPath();
+  ctx.moveTo(p.x-25,y+46);
+  ctx.bezierCurveTo(p.x-34,y+2,p.x-29,y-38,p.x-11,y-52);
+  ctx.bezierCurveTo(p.x+8,y-64,p.x+30,y-48,p.x+28,y-10);
+  ctx.bezierCurveTo(p.x+34,y+16,p.x+24,y+32,p.x+20,y+52);
+  for(let i=0;i<4;i++)ctx.quadraticCurveTo(p.x+13-i*11,y+36+Math.sin(t/200+i)*6,p.x+6-i*11,y+54);
+  ctx.closePath();ctx.fillStyle="#4f7a6e";ctx.fill();
+  ctx.strokeStyle=edge;ctx.lineWidth=3.5;ctx.stroke();
+  poly([{x:p.x-14,y:y-40},{x:p.x+15,y:y-40},{x:p.x+18,y:y+30},{x:p.x-17,y:y+30}],
+       "#eef7ee",edge,2.5);                                     /* the apron, starched in 1923 */
+  line(p.x-14,y-40,p.x-6,y-56,edge,3);line(p.x+15,y-40,p.x+8,y-56,edge,3);
+  rect(p.x-9,y+8,19,14,"#d7e8d7",edge,2);                       /* route book in the pocket */
+  rect(p.x-5,y+2,11,9,"#8a5c2e",edge,2);
+  ctx.beginPath();ctx.ellipse(p.x+1,y-72,16.5,21,0,0,7);
+  ctx.fillStyle=body;ctx.fill();ctx.strokeStyle=edge;ctx.lineWidth=3.5;ctx.stroke();
+  ctx.beginPath();                                              /* delivery cap */
+  ctx.ellipse(p.x+1,y-88,18,9,0,Math.PI,0);ctx.closePath();
+  ctx.fillStyle="#1d5c50";ctx.fill();ctx.strokeStyle=edge;ctx.lineWidth=3;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(p.x+10,y-86,15,4.5,.12,0,7);
+  ctx.fillStyle="#173f3c";ctx.fill();ctx.stroke();
+  circ(p.x+1,y-92,3.4,"#e8a91c");
+  for(const dx of[-7,9]){
+    circ(p.x+dx,y-72,6.5,"#eef7ee",edge);
+    circ(p.x+dx,y-72,angry?3.2:2.6,angry?"#c93b2a":"#173f3c",null);
+  }
+  if(angry){line(p.x-14,y-84,p.x-2,y-80,edge,3.5);line(p.x+16,y-84,p.x+4,y-80,edge,3.5);
+    ctx.beginPath();ctx.ellipse(p.x+1,y-55,6.5,9+Math.sin(t/150)*2,0,0,7);
+    ctx.fillStyle=edge;ctx.fill();}
+  else{line(p.x-13,y-82,p.x-2,y-83,edge,3);line(p.x+15,y-82,p.x+4,y-83,edge,3);
+    ctx.beginPath();ctx.arc(p.x+1,y-50,6,Math.PI*1.15,Math.PI*1.85);
+    ctx.strokeStyle=edge;ctx.lineWidth=3;ctx.stroke();}
+  ctx.beginPath();ctx.arc(p.x+1,y-49,11,Math.PI*.12,Math.PI*.88);
+  ctx.strokeStyle="rgba(38,30,22,.9)";ctx.lineWidth=5;ctx.stroke(); /* moustache, magnificent */
+  ctx.globalAlpha=1;
+  const bw=76;ctx.fillStyle=INK;ctx.fillRect(p.x-bw/2-2,y-118,bw+4,13);
+  ctx.fillStyle=g.stamina<=50?"#e8a91c":"#7ee787";
+  ctx.fillRect(p.x-bw/2,y-116,bw*g.stamina/100,9);
+  ctx.fillStyle="#fff";ctx.font="800 10px 'Trebuchet MS'";ctx.textAlign="center";
+  ctx.lineWidth=3.5;ctx.strokeStyle=INK;
+  const label="STAMINA "+g.stamina;
+  ctx.strokeText(label,p.x,y-124);ctx.fillText(label,p.x,y-124);
+}
+function drawBuster(b,i,t){
+  const p=pt(b.rx,b.ry),down=b.hearts<=0,idle=down?0:Math.sin(t/400+i*2)*1.6;
+  ctx.fillStyle="rgba(0,0,0,.35)";ctx.beginPath();ctx.ellipse(p.x,p.y+9,27,9,0,0,7);ctx.fill();
+  if(i===S.sel&&!down){ctx.strokeStyle="#57d8e8";ctx.lineWidth=4;ctx.beginPath();
+    ctx.ellipse(p.x,p.y+8,35+Math.sin(t/200)*3,12,0,0,7);ctx.stroke()}
+  ctx.save();ctx.translate(p.x,p.y);if(down)ctx.rotate(-1.25);ctx.translate(0,idle);
+  ctx.fillStyle="#26292f";ctx.fillRect(-26,-72,17,42);
+  ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.strokeRect(-26,-72,17,42);
+  circ(-17,-62,6,"#454a52");
+  circ(-17,-62,3,b.heat>=3&&Math.sin(t/80)>0?"#ff5a3c":Math.sin(t/150+i)>0?"#c93b2a":"#6e1d12",null);
+  for(let n=0;n<3;n++){ctx.fillStyle=b.heat>n?["#e8a91c","#e06c1f","#c93b2a"][n]:"#57d8e8";
+    ctx.fillRect(-23,-50+n*6,10,4)}
+  if(b.heat>=3){ctx.strokeStyle="rgba(246,231,200,.9)";ctx.lineWidth=3;
+    for(const dx of[-20,-12]){ctx.beginPath();ctx.moveTo(dx,-76);
+      ctx.quadraticCurveTo(dx+7,-88+Math.sin(t/120)*3,dx,-100);ctx.stroke()}}
+  for(const s of[-1,1]){ctx.fillStyle=b.suit;ctx.fillRect(s*11-7,-34,14,30);
+    ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(s*11-7,-34,14,30);
+    ctx.fillStyle=INK;ctx.fillRect(s*11-8,-7,19,8)}
+  ctx.beginPath();ctx.moveTo(-17,-32);ctx.lineTo(-14,-74);
+  ctx.quadraticCurveTo(0,-82,15,-74);ctx.lineTo(18,-32);ctx.closePath();
+  ctx.fillStyle=b.suit;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle=INK;ctx.fillRect(-17,-38,35,7);
+  line(0,-74,0,-38,"rgba(28,19,10,.6)",2.5);
+  ctx.fillStyle=b.accent;ctx.fillRect(4,-70,12,7);
+  ctx.strokeStyle=INK;ctx.lineWidth=1.8;ctx.strokeRect(4,-70,12,7);
+  circ(-9,-64,6,"#c93b2a");line(-14,-69,-4,-59,"#fff",3);
+  if(b.status&&!down){circ(8,-48,8,"rgba(126,231,135,.9)",null);circ(-4,-40,5,"rgba(126,231,135,.9)",null)}
+  const aim=S.channel===i||streams.some(s=>s.from===b);
+  ctx.strokeStyle=b.suit;ctx.lineWidth=11;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(-13,-70);ctx.lineTo(-24,-46);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(14,-70);ctx.lineTo(aim?34:26,aim?-62:-48);ctx.stroke();
+  ctx.strokeStyle=INK;ctx.lineWidth=2;
+  const gx=aim?36:28,gy=aim?-63:-49;
+  ctx.save();ctx.translate(gx,gy);ctx.rotate(aim?-.15:.5);
+  ctx.fillStyle="#26292f";ctx.fillRect(-4,-5,30,9);ctx.strokeRect(-4,-5,30,9);
+  ctx.fillStyle="#e8a91c";ctx.fillRect(18,-6,6,11);circ(30,-1,4,"#57d8e8");
+  ctx.restore();
+  ctx.strokeStyle=INK;ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(-12,-66);ctx.quadraticCurveTo(6,-40,gx-4,gy+6);ctx.stroke();
+  circ(1,-90,15,b.skin);
+  ctx.beginPath();
+  if(i===0){ctx.arc(0,-94,16.5,Math.PI*.95,Math.PI*2.05);
+    ctx.quadraticCurveTo(20,-66,13,-62);ctx.quadraticCurveTo(16,-82,10,-88);
+    ctx.quadraticCurveTo(-2,-98,-13,-86);ctx.quadraticCurveTo(-18,-70,-15,-64);
+    ctx.quadraticCurveTo(-20,-80,-16,-94)}
+  else{ctx.arc(0,-93,16,Math.PI,Math.PI*2);
+    ctx.quadraticCurveTo(8,-102,2,-96);ctx.quadraticCurveTo(-8,-104,-16,-93)}
+  ctx.closePath();ctx.fillStyle=b.hair;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.stroke();
+  if(i===1){circ(-5,-89,6.5,null);circ(9,-89,6.5,null)}
+  circ(-4,-89,2,INK,null);circ(9,-89,2,INK,null);
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.beginPath();
+  if(down)ctx.arc(3,-76,5,Math.PI*1.15,Math.PI*1.85);
+  else ctx.arc(3,-82,6,Math.PI*.15,Math.PI*.8);
+  ctx.stroke();ctx.restore();
+  ctx.font="800 11px 'Trebuchet MS'";ctx.textAlign="center";
+  const label=b.name+(S.channel===i?" · SEVERING":""),w=ctx.measureText(label).width+14;
+  ctx.fillStyle=S.channel===i?"#e8a91c":i===S.sel?"#57d8e8":"#f6e7c8";
+  ctx.fillRect(p.x-w/2,p.y+16,w,16);
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.strokeRect(p.x-w/2,p.y+16,w,16);
+  ctx.fillStyle=INK;ctx.fillText(label,p.x,p.y+28);
+}
+function drawTrap(t){
+  const p=pt(S.trap.x,S.trap.y),g=S.ghost;
+  const ready=g.active&&g.stamina<=50&&dist(g,S.trap)<=1;
+  if(ready){const gr=ctx.createLinearGradient(0,p.y-130,0,p.y);
+    gr.addColorStop(0,"rgba(232,169,28,0)");gr.addColorStop(1,"rgba(232,169,28,.55)");
+    poly([{x:p.x-8,y:p.y-8},{x:p.x+8,y:p.y-8},{x:p.x+44,y:p.y-132},{x:p.x-44,y:p.y-132}],gr,null)}
+  box(S.trap.x,S.trap.y,13,"#3c3f45","#26292f","#31353d",22);
+  ctx.fillStyle="#e8a91c";for(let i=-2;i<3;i++)ctx.fillRect(p.x+i*9-3,p.y-6,5,8);
+  circ(p.x,p.y-18,5,Math.sin(t/160)>0?"#c93b2a":"#7a2015");
+  ctx.strokeStyle=INK;ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(p.x+22,p.y);ctx.quadraticCurveTo(p.x+42,p.y+8,p.x+50,p.y-2);ctx.stroke();
+}
+function drawStream(s,t){
+  const a=pt(s.from.rx,s.from.ry),b=pt(s.to.rx,s.to.ry);
+  const x1=a.x+38,y1=a.y-64,x2=b.x,y2=b.y-(s.to===S.cart?52:62);
+  const cols=s.kind==="ctrl"?[["#13665c",7],["#57d8e8",4],["#fff",2]]
+            :s.kind==="push"?[["#e06c1f",8],["#e8a91c",4.5],["#fff",2]]
+                            :[["#c93b2a",7],["#57d8e8",4],["#fff",2]];
+  for(const[c,w]of cols){
+    ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap="round";ctx.beginPath();
+    for(let i=0;i<=22;i++){const f=i/22,amp=Math.sin(f*Math.PI)*(s.kind==="ctrl"?8:15);
+      const x=x1+(x2-x1)*f+Math.sin(f*22+t/28)*amp*.4;
+      const y=y1+(y2-y1)*f+Math.cos(f*19+t/24)*amp*.55;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke()}
+  circ(x2,y2,10+Math.sin(t/40)*4,"rgba(87,216,232,.75)",null);
+  circ(x2,y2,5,"#fff",null);
+}
+function drawTether(t){
+  const a=pt(HOME.x,HOME.y),b=pt(S.cart.rx,S.cart.ry);
+  const x1=a.x,y1=a.y-58,x2=b.x,y2=b.y-56;
+  const taut=dist(S.cart,HOME)>=RADIUS;
+  for(const[c,w]of[["#6b4fa1",6],["#b79ced",3.5],["#fff",1.6]]){
+    ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap="round";ctx.beginPath();
+    for(let i=0;i<=26;i++){const f=i/26;
+      const sag=Math.sin(f*Math.PI)*(taut?4:30);
+      const x=x1+(x2-x1)*f+Math.sin(f*14-t/(taut?60:170))*(taut?2:5)*Math.sin(f*Math.PI);
+      const y=y1+(y2-y1)*f+sag+Math.cos(f*11-t/150)*4*Math.sin(f*Math.PI);
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke()}
+  const f=(t/700)%1;
+  circ(x1+(x2-x1)*f,y1+(y2-y1)*f+Math.sin(f*Math.PI)*(taut?4:30),6,"#e8a91c",null);
+  circ(x1,y1,7,"#b79ced");circ(x1,y1,3,"#fff",null);
+}
+function draw(t){
+  ctx.clearRect(0,0,880,560);ctx.save();
+  if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake*.7);
+    shake*=.86;if(shake<.4)shake=0}
+  drawRoom(t);
+  if(S.anchoredObserved&&possessed()){                          /* the prison, once you've seen it */
+    for(let x=0;x<W;x++)for(let y=0;y<H;y++){
+      const d=dist({x,y},HOME);
+      if(d<=RADIUS)diamond(x,y,"rgba(107,79,161,.34)",null,0,1);
+      if(d===RADIUS)diamond(x,y,"rgba(183,156,237,.42)","rgba(183,156,237,"+(.75+Math.sin(t/240)*.25)+")",3.5,3);
+    }
+    const p=pt(HOME.x,HOME.y);
+    ctx.strokeStyle="#b79ced";ctx.lineWidth=3.5;ctx.beginPath();
+    ctx.ellipse(p.x,p.y+6,30+Math.sin(t/240)*3,10,0,0,7);ctx.stroke();
+  }
+  if((S.phase==="cart"||S.phase==="rattle")&&!S.busy){
+    if(S.pinned){
+      const p=pt(S.cart.x,S.cart.y);
+      ctx.strokeStyle="#57d8e8";ctx.lineWidth=4;ctx.beginPath();
+      ctx.ellipse(p.x,p.y+8,52,15,0,0,7);ctx.stroke();
+      ctx.fillStyle="#fff";ctx.font="900 13px 'Arial Black'";ctx.textAlign="center";
+      ctx.lineWidth=4;ctx.strokeStyle=INK;
+      ctx.strokeText("PINNED",p.x,p.y+34);ctx.fillText("PINNED",p.x,p.y+34);
+    }else{
+      const plan=chargePlan(3);
+      plan.path.forEach((s,i)=>{
+        diamond(s.x,s.y,"rgba(201,59,42,"+(.4+i*.14+Math.sin(t/180)*.1)+")","#c93b2a",3,4);
+        const p=pt(s.x,s.y);ctx.fillStyle="rgba(255,255,255,.92)";
+        ctx.font="900 14px 'Arial Black'";ctx.textAlign="center";
+        ctx.fillText("›",p.x,p.y+5);});
+      if(plan.target&&plan.slam){
+        diamond(plan.target.x,plan.target.y,"rgba(201,59,42,"+(.55+Math.sin(t/140)*.2)+")","#ff5a3c",4,2);
+        const p=pt(plan.target.x,plan.target.y);
+        ctx.fillStyle="#fff";ctx.font="900 22px 'Arial Black'";ctx.textAlign="center";
+        ctx.lineWidth=5;ctx.strokeStyle=INK;
+        ctx.strokeText("!",p.x+36,p.y-2);ctx.fillText("!",p.x+36,p.y-2);
+      }
+      if(plan.strain&&plan.path.length){
+        const e=plan.path[plan.path.length-1],p=pt(e.x,e.y);
+        ctx.strokeStyle="#b79ced";ctx.lineWidth=4;ctx.beginPath();
+        ctx.ellipse(p.x,p.y+6,40+Math.sin(t/160)*4,12,0,0,7);ctx.stroke();
+      }
+    }
+  }
+  if(S.mode==="move")for(const s of reachable(sel()).values())
+    diamond(s.x,s.y,"rgba(87,216,232,.45)","#57d8e8",3,5);
+  if(S.mode==="trap")for(const s of trapTiles(sel()))
+    diamond(s.x,s.y,"rgba(232,169,28,.6)","#e8a91c",3.5,5);
+  const items=[
+    {s:1,f:()=>drawOven(t)},
+    {s:2,f:()=>drawShelf(2,0)},{s:3,f:()=>drawShelf(3,0)},{s:5,f:()=>drawShelf(5,0)},
+    {s:4,f:()=>drawSacks(0,4)},{s:5,f:()=>drawTable(2,3)},
+    {s:6,f:()=>drawTable(1,5)},{s:8,f:()=>drawCounter(5,3)},
+    {s:9,f:()=>drawCounter(6,3)},{s:9,f:()=>drawTable(3,6)},
+    {s:10,f:()=>drawCounter(6,4)},{s:13,f:()=>drawRack(9,4)},
+    {s:15,f:()=>drawCrates(9,6)},{s:15,f:()=>drawSacks(8,7)}];
+  if(S.trap)items.push({s:S.trap.x+S.trap.y-.2,f:()=>drawTrap(t)});
+  items.push({s:S.cart.rx+S.cart.ry+.05,f:()=>drawCart(t)});
+  S.busters.forEach((b,i)=>items.push({s:b.rx+b.ry+.12,f:()=>drawBuster(b,i,t)}));
+  if(S.ghost.active)items.push({s:S.ghost.rx+S.ghost.ry+.2,f:()=>drawGhost(t)});
+  items.sort((a,b)=>a.s-b.s).forEach(i=>i.f());
+  if(S.anchoredObserved&&possessed())drawTether(t);
+  if(S.channel!==null)drawStream({from:S.busters[S.channel],to:S.cart,kind:"ctrl"},t);
+  streams=streams.filter(s=>Date.now()-s.t<780);
+  streams.forEach(s=>drawStream(s,t));
+  particles=particles.filter(p=>p.life>0);
+  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.life-=.022;
+    ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)}
+  ctx.globalAlpha=1;
+  floaters=floaters.filter(f=>f.life>0);
+  for(const f of floaters){f.y-=1.1;f.life-=.013;
+    ctx.globalAlpha=Math.max(0,Math.min(1,f.life*1.6));
+    ctx.font="900 "+(f.text.length>9?17:24)+"px 'Arial Black',Impact,sans-serif";ctx.textAlign="center";
+    ctx.lineWidth=5;ctx.strokeStyle=INK;ctx.strokeText(f.text,f.x,f.y);
+    ctx.fillStyle=f.c;ctx.fillText(f.text,f.x,f.y)}
+  ctx.globalAlpha=1;ctx.restore();
+  for(const e of S.busters){e.rx+=(e.x-e.rx)*.14;e.ry+=(e.y-e.ry)*.14}
+  S.cart.rx+=(S.cart.x-S.cart.rx)*.09;S.cart.ry+=(S.cart.y-S.cart.ry)*.09;
+  S.ghost.rx+=(S.ghost.x-S.ghost.rx)*.08;S.ghost.ry+=(S.ghost.y-S.ghost.ry)*.08;
+  requestAnimationFrame(draw);
+}
+render();
+requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>
