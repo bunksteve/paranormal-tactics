@@ -838,7 +838,7 @@ function update(dt){
  for(let i=0;i<M.busters.length;i++){ const b=M.busters[i], g=R.busters[i];
   if(b.path&&b.path.length){
    const n=b.path[0]; b.fx+=(n.x-b.fx)*0.22; b.fy+=(n.y-b.fy)*0.22;
-   if(Math.abs(b.fx-n.x)<0.06&&Math.abs(b.fy-n.y)<0.06){ b.fx=n.x; b.fy=n.y; b.path.shift(); onStep(b); }
+   if(Math.abs(b.fx-n.x)<0.06&&Math.abs(b.fy-n.y)<0.06){ b.fx=n.x; b.fy=n.y; b.x=n.x; b.y=n.y; b.path.shift(); onStep(b); }
   } else { b.fx+=(b.x-b.fx)*0.25; b.fy+=(b.y-b.fy)*0.25; }
   b.slimedFx*=0.95;
   const walking=b.path&&b.path.length;
