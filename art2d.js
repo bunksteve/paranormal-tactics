@@ -1,6 +1,7 @@
-/* Painterly 2D reskin (Option B) for sedgewick.html - Fo, Dec 18 2026.
-   Loads Dunc's sprite + room assets and overrides the art layer:
-   paint(), drawBusterF(), drawSlimer(), renderHud() (portrait add-on).
+/* Painterly 2D reskin (Option B) for sedgewick.html - Fo, Dec 18 2026. v2
+   Loads Dunc's sprite + room assets and overrides the art layer.
+   NOTE: the base slice's let/const globals (M, W, H, CW, CH, FLOOR, FX)
+   live in the shared script scope, NOT on window - reference them bare.
    Falls back to the original vector art if an asset fails to load. */
 (function(){
 const IMGS = {
@@ -14,7 +15,7 @@ const IMGS = {
   floor:'assets/room/floor-tile-1024.png',
   wall:'assets/room/wall-band.png'
 };
-const V = '1';
+const V = '2';
 const S = { ok:false, baked:false, imgs:{}, back:null };
 let pending = 0;
 for (const k in IMGS){
@@ -60,22 +61,22 @@ function bakeRoom(){
     c.fillStyle = g; c.fillRect(0,27,960,200);
   } else { c.fillStyle = '#1a1410'; c.fillRect(0,27,960,205); }
   if (tile && tile.width){
-    for (let y=0; y<window.H; y++) for (let x=0; x<window.W; x++){
+    for (let y=0; y<H; y++) for (let x=0; x<W; x++){
       quadTex(c, tile,
-        window.floorPt(x/window.W, y/window.H), window.floorPt((x+1)/window.W, y/window.H),
-        window.floorPt((x+1)/window.W, (y+1)/window.H), window.floorPt(x/window.W, (y+1)/window.H));
+        floorPt(x/W, y/H), floorPt((x+1)/W, y/H),
+        floorPt((x+1)/W, (y+1)/H), floorPt(x/W, (y+1)/H));
     }
     c.beginPath();
-    c.moveTo(window.FLOOR.tl[0],window.FLOOR.tl[1]); c.lineTo(window.FLOOR.tr[0],window.FLOOR.tr[1]);
-    c.lineTo(window.FLOOR.br[0],window.FLOOR.br[1]); c.lineTo(window.FLOOR.bl[0],window.FLOOR.bl[1]);
+    c.moveTo(FLOOR.tl[0],FLOOR.tl[1]); c.lineTo(FLOOR.tr[0],FLOOR.tr[1]);
+    c.lineTo(FLOOR.br[0],FLOOR.br[1]); c.lineTo(FLOOR.bl[0],FLOOR.bl[1]);
     c.closePath();
     const g2 = c.createLinearGradient(0,215,0,580);
     g2.addColorStop(0,'rgba(6,3,2,0.5)'); g2.addColorStop(0.35,'rgba(6,3,2,0.2)'); g2.addColorStop(1,'rgba(6,3,2,0)');
     c.fillStyle = g2; c.fill();
   } else {
     c.fillStyle = '#4a382a'; c.beginPath();
-    c.moveTo(window.FLOOR.tl[0],window.FLOOR.tl[1]); c.lineTo(window.FLOOR.tr[0],window.FLOOR.tr[1]);
-    c.lineTo(window.FLOOR.br[0],window.FLOOR.br[1]); c.lineTo(window.FLOOR.bl[0],window.FLOOR.bl[1]);
+    c.moveTo(FLOOR.tl[0],FLOOR.tl[1]); c.lineTo(FLOOR.tr[0],FLOOR.tr[1]);
+    c.lineTo(FLOOR.br[0],FLOOR.br[1]); c.lineTo(FLOOR.bl[0],FLOOR.bl[1]);
     c.closePath(); c.fill();
   }
   S.back = cv; S.baked = true;
@@ -101,42 +102,44 @@ function spriteAt(im, x, bottomY, h, anchor){
   ctx.drawImage(im, x-w/2, bottomY - h*anchor, w, h);
 }
 
+function okImg(im){ return im && im.complete && im.width; }
+
 window.paint = function(){
   if (!S.ok){ oldPaint(); return; }
-  if (!S.baked){ try { bakeRoom(); } catch(e){ oldPaint(); return; } }
-  ctx.clearRect(0,0,window.CW,window.CH);
+  if (!S.baked){ try { bakeRoom(); } catch(e){ S.ok = false; oldPaint(); return; } }
+  ctx.clearRect(0,0,CW,CH);
   ctx.save();
-  if (window.M && window.M.shake > 0.3) ctx.translate(window.rnd(-window.M.shake,window.M.shake), window.rnd(-window.M.shake,window.M.shake));
+  if (M && M.shake > 0.3) ctx.translate(rnd(-M.shake,M.shake), rnd(-M.shake,M.shake));
   ctx.drawImage(S.back, 0, 0);
   chandeliers();
-  const motes = (window.M && window.M.motes) ? window.M.motes : [];
+  const motes = (M && M.motes) ? M.motes : [];
   for (const m of motes){
     ctx.fillStyle = 'rgba(255,230,180,' + (0.05 + 0.05*Math.sin(m.p*2)) + ')';
     ctx.beginPath(); ctx.arc(m.x,m.y,m.s,0,7); ctx.fill();
   }
-  if (!window.M){ ctx.restore(); window.vignette(); return; }
-  const M = window.M, b = window.selBuster();
+  if (!M){ ctx.restore(); vignette(); return; }
+  const b = selBuster();
   if (b && !M.over){
-    if (M.mode === 'move'){ const r = window.reachable(b, 4*b.ap);
-      for (const k of r.keys()){ const p = k.split(','); const x=+p[0], y=+p[1]; const pp = window.tileToPx(x,y);
+    if (M.mode === 'move'){ const r = reachable(b, 4*b.ap);
+      for (const k of r.keys()){ const p = k.split(','); const x=+p[0], y=+p[1]; const pp = tileToPx(x,y);
         ctx.fillStyle = 'rgba(122,232,140,0.22)'; ctx.beginPath();
-        ctx.ellipse(pp[0],pp[1],20*window.tileScale(y),10*window.tileScale(y),0,0,7); ctx.fill(); } }
-    if (M.mode === 'stream' && !M.ghost.caught){ const ok = window.dist(b,M.ghost) <= 5 && window.los(b,M.ghost);
-      const gp = window.tileToPx(M.ghost.x, M.ghost.y);
+        ctx.ellipse(pp[0],pp[1],20*tileScale(y),10*tileScale(y),0,0,7); ctx.fill(); } }
+    if (M.mode === 'stream' && !M.ghost.caught){ const ok = dist(b,M.ghost) <= 5 && los(b,M.ghost);
+      const gp = tileToPx(M.ghost.x, M.ghost.y);
       ctx.fillStyle = ok ? 'rgba(255,140,46,0.25)' : 'rgba(224,90,74,0.14)';
-      ctx.beginPath(); ctx.ellipse(gp[0],gp[1],26*window.tileScale(M.ghost.y),13*window.tileScale(M.ghost.y),0,0,7); ctx.fill(); }
-    if (M.mode === 'scan'){ for (let y2=0;y2<window.H;y2++) for (let x2=0;x2<window.W;x2++){
-      if (window.dist(b,{x:x2,y:y2}) > 3 || !window.los(b,{x:x2,y:y2})) continue;
-      const pp = window.tileToPx(x2,y2); ctx.fillStyle = 'rgba(90,167,232,0.14)';
-      ctx.beginPath(); ctx.ellipse(pp[0],pp[1],20*window.tileScale(y2),10*window.tileScale(y2),0,0,7); ctx.fill(); } }
+      ctx.beginPath(); ctx.ellipse(gp[0],gp[1],26*tileScale(M.ghost.y),13*tileScale(M.ghost.y),0,0,7); ctx.fill(); }
+    if (M.mode === 'scan'){ for (let y2=0;y2<H;y2++) for (let x2=0;x2<W;x2++){
+      if (dist(b,{x:x2,y:y2}) > 3 || !los(b,{x:x2,y:y2})) continue;
+      const pp = tileToPx(x2,y2); ctx.fillStyle = 'rgba(90,167,232,0.14)';
+      ctx.beginPath(); ctx.ellipse(pp[0],pp[1],20*tileScale(y2),10*tileScale(y2),0,0,7); ctx.fill(); } }
     if (M.mode === 'trap' && M.stock[b.name] > 0){
       const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
       for (const d of dirs){ const nx=b.x+d[0], ny=b.y+d[1];
-        if (nx<0||ny<0||nx>=window.W||ny>=window.H||window.furnAt(nx,ny)||window.occupied(nx,ny)||M.traps.some(function(t){return t.x===nx&&t.y===ny;})) continue;
-        const pp = window.tileToPx(nx,ny); ctx.fillStyle = 'rgba(232,178,58,0.3)';
-        ctx.beginPath(); ctx.ellipse(pp[0],pp[1],20*window.tileScale(ny),10*window.tileScale(ny),0,0,7); ctx.fill(); } }
+        if (nx<0||ny<0||nx>=W||ny>=H||furnAt(nx,ny)||occupied(nx,ny)||M.traps.some(function(t){return t.x===nx&&t.y===ny;})) continue;
+        const pp = tileToPx(nx,ny); ctx.fillStyle = 'rgba(232,178,58,0.3)';
+        ctx.beginPath(); ctx.ellipse(pp[0],pp[1],20*tileScale(ny),10*tileScale(ny),0,0,7); ctx.fill(); } }
   }
-  for (const sp of M.splats){ const pp = window.tileToPx(sp.x, sp.y);
+  for (const sp of M.splats){ const pp = tileToPx(sp.x, sp.y);
     ctx.save(); ctx.translate(pp[0],pp[1]); ctx.rotate(sp.rot); ctx.fillStyle = 'rgba(63,158,70,.5)';
     for (const bl of sp.blobs){ ctx.beginPath(); ctx.ellipse(bl.dx,bl.dy,bl.rx,bl.ry,0,0,7); ctx.fill(); }
     ctx.restore(); }
@@ -147,7 +150,7 @@ window.paint = function(){
   if (!M.ghost.caught || Date.now()-M.ghost.dying < 900) draws.push({y:M.ghost.fy, fn:function(){ window.drawSlimer(M.ghost); }});
   for (const b2 of M.busters) draws.push({y:b2.fy, fn:function(){ window.drawBusterF(b2); }});
   draws.sort(function(a,c){ return a.y-c.y; });
-  for (const d of draws) d.fn();
+  for (const d of draws){ try { d.fn(); } catch(e){} }
   for (const bm of FX.beams) window.drawBeam(bm);
   for (const s2 of FX.sparks){ ctx.globalAlpha = 1-s2.t/s2.life; ctx.fillStyle = s2.col;
     ctx.beginPath(); ctx.arc(s2.x,s2.y,s2.s,0,7); ctx.fill(); ctx.globalAlpha = 1; }
@@ -166,21 +169,21 @@ window.paint = function(){
     ctx.strokeStyle = '#14100a'; ctx.strokeText(f2.txt,f2.x,f2.y);
     ctx.fillStyle = f2.col; ctx.fillText(f2.txt,f2.x,f2.y); ctx.globalAlpha = 1; }
   ctx.restore();
-  window.vignette();
+  vignette();
 };
 
 window.drawBusterF = function(b){
-  const M = window.M;
-  const pp = window.tileToPx(b.fx,b.fy); const cx = pp[0], cy = pp[1];
-  const sc = window.tileScale(b.y)*(b.path && b.path.length ? 1+Math.abs(Math.sin(Date.now()/90))*0.12 : 1);
+  if (!M) { oldBuster(b); return; }
+  const pp = tileToPx(b.fx,b.fy); const cx = pp[0], cy = pp[1];
+  const sc = tileScale(b.y)*(b.path && b.path.length ? 1+Math.abs(Math.sin(Date.now()/90))*0.12 : 1);
   if (b.i === M.sel && !M.over){
     ctx.strokeStyle = '#e8b23a'; ctx.lineWidth = 3;
     ctx.globalAlpha = 0.6+0.4*Math.sin(Date.now()/220);
     ctx.beginPath(); ctx.ellipse(cx,cy+4,20*sc,9*sc,0,0,7); ctx.stroke(); ctx.globalAlpha = 1;
   }
-  window.tileShadow(cx,cy,30);
+  tileShadow(cx,cy,30);
   const im = S.imgs[b.name.toLowerCase()];
-  if (im && im.complete && im.width){
+  if (okImg(im)){
     spriteAt(im, cx, cy+12*sc, 64*sc, 1);
   } else { oldBuster(b); }
   ctx.font = 'bold 10px Verdana'; ctx.textAlign = 'center';
@@ -194,24 +197,24 @@ window.drawBusterF = function(b){
 
 const GT = { x:null, y:null, t:0 };
 window.drawSlimer = function(g){
-  const M = window.M;
+  if (!M){ oldSlimer(g); return; }
   if (g.caught && Date.now()-g.dying > 900) return;
   const idle = S.imgs.slimerIdle, lunge = S.imgs.slimerLunge;
-  if (!((idle && idle.complete && idle.width) || (lunge && lunge.complete && lunge.width))){ oldSlimer(g); return; }
-  const pp = window.tileToPx(g.fx,g.fy); const cx = pp[0], cy = pp[1];
-  const sc = window.tileScale(g.y)*1.15;
+  if (!okImg(idle) && !okImg(lunge)){ oldSlimer(g); return; }
+  const pp = tileToPx(g.fx,g.fy); const cx = pp[0], cy = pp[1];
+  const sc = tileScale(g.y)*1.15;
   if (g.fx !== GT.x || g.fy !== GT.y){ GT.x = g.fx; GT.y = g.fy; GT.t = Date.now(); }
   const lunging = (Date.now() - GT.t) < 750;
-  const im = (lunging && lunge && lunge.complete && lunge.width) ? lunge : idle;
+  const im = (lunging && okImg(lunge)) ? lunge : idle;
   let k = 1, X = cx, Y = cy;
   if (g.caught){ const dt = (Date.now()-g.dying)/900; k = Math.max(0,1-dt);
-    const t = M.lastTrap ? window.tileToPx(M.lastTrap.x, M.lastTrap.y) : [cx,cy];
-    X = window.lerp(cx, t[0], dt); Y = window.lerp(cy, t[1]-10, dt); }
+    const t = M.lastTrap ? tileToPx(M.lastTrap.x, M.lastTrap.y) : [cx,cy];
+    X = lerp(cx, t[0], dt); Y = lerp(cy, t[1]-10, dt); }
   ctx.save(); ctx.translate(X,Y);
   ctx.rotate(Math.sin(Date.now()/260)*0.06 + g.wob*Math.sin(Date.now()/40)*0.1);
   ctx.scale(k,k);
-  window.tileShadow(0, 14, 40*sc);
-  if (im){ spriteAt(im, 0, 14, (im===lunge ? 66 : 76)*sc, 0.88); }
+  tileShadow(0, 14, 40*sc);
+  if (okImg(im)){ spriteAt(im, 0, 14, (im===lunge ? 66 : 76)*sc, 0.88); }
   if (g.flash > 0.02){ ctx.globalAlpha = g.flash*0.75; ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.ellipse(0,-14*sc,26*sc,26*sc,0,0,7); ctx.fill(); ctx.globalAlpha = 1; }
   ctx.restore();
@@ -232,17 +235,17 @@ try {
 window.renderHud = function(){
   oldHud();
   try {
-    if (!window.M) return;
+    if (!M) return;
     const cards = document.querySelectorAll('.bcard');
     cards.forEach(function(el,i){
-      const b = window.M.busters[i]; if (!b) return;
+      const b = M.busters[i]; if (!b) return;
       const im = S.imgs[b.name.toLowerCase()];
-      if (!im || !im.complete || !im.width || el.querySelector('.art2-port')) return;
+      if (!okImg(im) || el.querySelector('.art2-port')) return;
       const p = document.createElement('img'); p.className = 'art2-port'; p.src = im.src; el.appendChild(p);
     });
     const gc = document.querySelector('.gcard');
     const si = S.imgs.slimerIdle;
-    if (gc && si && si.complete && si.width && !gc.querySelector('.art2-port')){
+    if (gc && okImg(si) && !gc.querySelector('.art2-port')){
       const p = document.createElement('img'); p.className = 'art2-port art2-ghost'; p.src = si.src; gc.appendChild(p);
     }
   } catch(e){}
