@@ -1,0 +1,254 @@
+{
+ "venkman-walk-a": {
+  "src_bbox": [
+   189,
+   13,
+   402,
+   439
+  ],
+  "comps": 4
+ },
+ "zeddemore-walk-a": {
+  "src_bbox": [
+   159,
+   1509,
+   420,
+   2018
+  ],
+  "comps": 8
+ },
+ "venkman-walk-b": {
+  "src_bbox": [
+   657,
+   14,
+   883,
+   440
+  ],
+  "comps": 8
+ },
+ "stantz-walk-a": {
+  "src_bbox": [
+   182,
+   515,
+   405,
+   939
+  ],
+  "comps": 7
+ },
+ "stantz-walk-b": {
+  "src_bbox": [
+   652,
+   519,
+   882,
+   974
+  ],
+  "comps": 8
+ },
+ "spengler-walk-b": {
+  "src_bbox": [
+   660,
+   1024,
+   871,
+   1438
+  ],
+  "comps": 6
+ },
+ "spengler-walk-a": {
+  "src_bbox": [
+   192,
+   1030,
+   390,
+   1436
+  ],
+  "comps": 4
+ },
+ "zeddemore-walk-b": {
+  "src_bbox": [
+   627,
+   1512,
+   890,
+   2015
+  ],
+  "comps": 11
+ },
+ "zeddemore-slimed": {
+  "src_bbox": [
+   489,
+   1515,
+   1005,
+   2032
+  ],
+  "comps": 7
+ },
+ "stantz-slimed": {
+  "src_bbox": [
+   526,
+   537,
+   990,
+   1008
+  ],
+  "comps": 4
+ },
+ "spengler-slimed": {
+  "src_bbox": [
+   532,
+   1019,
+   989,
+   1504
+  ],
+  "comps": 7
+ },
+ "venkman-slimed": {
+  "src_bbox": [
+   555,
+   8,
+   986,
+   517
+  ],
+  "comps": 4
+ },
+ "venkman-down": {
+  "src_bbox": [
+   996,
+   226,
+   1477,
+   467
+  ],
+  "comps": 7
+ },
+ "venkman-wrangle": {
+  "src_bbox": [
+   75,
+   25,
+   510,
+   444
+  ],
+  "comps": 12
+ },
+ "stantz-wrangle": {
+  "src_bbox": [
+   80,
+   544,
+   505,
+   943
+  ],
+  "comps": 11
+ },
+ "spengler-wrangle": {
+  "src_bbox": [
+   81,
+   1054,
+   479,
+   1486
+  ],
+  "comps": 12
+ },
+ "zeddemore-down": {
+  "src_bbox": [
+   956,
+   1706,
+   1507,
+   1967
+  ],
+  "comps": 13
+ },
+ "zeddemore-wrangle": {
+  "src_bbox": [
+   72,
+   1515,
+   456,
+   2018
+  ],
+  "comps": 21
+ },
+ "stantz-down": {
+  "src_bbox": [
+   1001,
+   761,
+   1466,
+   956
+  ],
+  "comps": 8
+ },
+ "spengler-down": {
+  "src_bbox": [
+   991,
+   1245,
+   1493,
+   1454
+  ],
+  "comps": 10
+ },
+ "spengler-fire": {
+  "src_bbox": [
+   237,
+   1011,
+   568,
+   1499
+  ],
+  "comps": 12
+ },
+ "stantz-fire": {
+  "src_bbox": [
+   236,
+   507,
+   572,
+   972
+  ],
+  "comps": 11
+ },
+ "venkman-fire": {
+  "src_bbox": [
+   239,
+   11,
+   546,
+   463
+  ],
+  "comps": 9
+ },
+ "zeddemore-fire": {
+  "src_bbox": [
+   229,
+   1514,
+   633,
+   2035
+  ],
+  "comps": 20
+ },
+ "slimer-wrangled": {
+  "src_bbox": [
+   30,
+   183,
+   776,
+   614
+  ],
+  "comps": 3
+ },
+ "slimer-trapped-suck": {
+  "src_bbox": [
+   957,
+   50,
+   1367,
+   762
+  ],
+  "comps": 2
+ },
+ "trap-open": {
+  "src_bbox": [
+   846,
+   904,
+   1419,
+   1415
+  ],
+  "comps": 12
+ },
+ "trap-closed": {
+  "src_bbox": [
+   89,
+   1001,
+   583,
+   1372
+  ],
+  "comps": 16
+ }
+}
