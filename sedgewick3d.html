@@ -476,7 +476,8 @@ function wireGLB(group,url,targetH){
   group.add(root);
   const meshes=[]; root.traverse(o=>{ if(o.isMesh){ o.userData.origEmi=o.material.emissive?o.material.emissive.getHex():0; meshes.push(o); } });
   group.userData.glbMeshes=meshes;
- },undefined,()=>{});
+  log("🎭 "+url.split("/").pop()+" fitted.");
+ },undefined,err=>{ log("⚠️ "+url.split("/").pop()+" failed to load"+(err&&err.message?" — "+err.message:".")); });
 }
 
 function shadowSet(g){ g.traverse(o=>{ if(o.isMesh&&o.material&&o.material.transparent!==true) o.castShadow=true; }); }
