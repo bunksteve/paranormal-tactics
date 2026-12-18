@@ -10,8 +10,8 @@ function add(k, src){ const im = new Image(); im.src = src + '?v=' + V; IMGS[k] 
 const poses = ['walk-a','walk-b','fire','wrangle','slimed','down'];
 for (const game in KFMAP){
   const dk = KFMAP[game];
-  for (const p of poses) add(game + '-' + p.replace('-',''), 'assets/sprites/keyframes/' + dk + '-' + p + '.png');
-  for (const d of ['sw','se','nw','ne']) add(game + '-iso-' + d, 'assets/sprites/iso-directions/' + dk + '-' + d + '.png');
+  for (const p of poses) add(dk + '-' + p.replace('-',''), 'assets/sprites/keyframes/' + dk + '-' + p + '.png');
+  for (const d of ['sw','se','nw','ne']) add(dk + '-iso-' + d, 'assets/sprites/iso-directions/' + dk + '-' + d + '.png');
 }
 for (const d of ['sw','se','nw','ne']) add('slimer-iso-' + d, 'assets/sprites/iso-directions/slimer-' + d + '.png');
 add('slimerwrangled', 'assets/sprites/keyframes/slimer-wrangled.png');
