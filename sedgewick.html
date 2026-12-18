@@ -262,6 +262,7 @@ function tapTile(t){ if(!t||M.over)return; const b=selBuster(); const g=M.ghost;
   if(b.role!=="Trapper"&&b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
   deployTrap(b,t); }
 }
+function onStep(mover){ AC.step(); const [px,py]=tileToPx(mover.x,mover.y); fPuff(px,py); }
 function pathStepToward(mover,target,steps,avoidOccupied){
  for(let s=0;s<steps;s++){ const d0=dist(mover,target); if(d0<=1)break;
   let best=null,bd=d0;
