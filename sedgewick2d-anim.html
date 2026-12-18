@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghostbusters: Paranormal Tactics — Sedgewick Ballroom 2D (Animated)</title>
+<style>html,body{margin:0;height:100%;background:#0e0b08}</style>
+</head>
+<body>
+<script>
+(function(){
+  var V = 'anim1';
+  fetch('sedgewick.html?v=' + V)
+    .then(function(r){ return r.text(); })
+    .then(function(src){
+      var tag = '<script src="art2d.js?v=' + V + '"><' + '/script>' +
+                '<script src="art2d-anim.js?v=' + V + '"><' + '/script>';
+      var out = src.replace(/<\/body>/i, tag + '</body>');
+      document.open(); document.write(out); document.close();
+    })
+    .catch(function(){ location.href = 'sedgewick.html'; });
+})();
+</script>
+</body>
+</html>
