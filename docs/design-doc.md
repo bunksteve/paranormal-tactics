@@ -1,5 +1,23 @@
 # GHOSTBUSTERS: PARANORMAL TACTICS
-## Design Document v0.5 — December 17, 2026 (Steve's decisions locked)
+## Design Document v0.6 — December 17, 2026 (Steve's decisions locked)
+
+**v0.6 changelog (Dec 17, 2026):** Steve adopted Co-Writer Court Sessions
+V ("The Business of Busting Ghosts"), VI (Final Closing Statement), and VII
+(the cart ruling) after the Five-Job Ledger and The Last Delivery playtests:
+the expert-player governing principle (§1), presentation-readability
+doctrine (§3.7), combination missions and the Animator+Anchored radius
+interaction (§5.2, §10), Possession Disruption's preserved effectiveness
+(§6.2), the Five-Job Ledger as built and tested with Pass A/Pass B results
+(§8.4), the repetition/variation system (§10), Mimic/The Wrong Chair
+recorded as deferred design (§5.2), and The Last Delivery prototype record
+with Session VII's focused-revision ruling (§10, §13). Fo's Sedgewick
+first-level spec is unchanged (original four, slight isometric,
+wrangle-drag-trap, invoice, pony). Note on Fo's build state: the
+`sedgewick.html` that landed in the repo was, per Steve's screenshot, the
+prototype slightly bigger — not the fancy presentation slice. Fo said she
+would start an actual 3D version at 8pm Dec 17, 2026; the Session V
+presentation tests (§3.7) are queued for that real slice, not spent on a
+scaled-up prototype.
 
 **v0.5 changelog (Dec 17, 2026):** Steve adopted Co-Writer Court Session IV
 ("The Things We Leave Behind") after playtesting The Grandfather Clause:
@@ -103,11 +121,27 @@ sliding toward doom). Ghostbusters maps onto that skeleton almost eerily well:
    teaches them which rule is being broken and hands them a priced, imperfect
    way to break it back. The supernatural breaks the rules, the Ghostbusters
    figure out how to beat it, and the accountant makes sure nobody forgets
-   what it cost.
+   what it cost. Adopted codas (v0.6, Sessions V–VII): **AND JANINE HAS TO
+   MAKE PAYROLL ON FRIDAY** (winning the encounter ≠ running a successful
+   business) and **AND THE CART NEEDS TO ACTUALLY LOOK LIKE IT'S ON A
+   LEASH** (a rule the player cannot see is a rule the player cannot use).
 
 ### The Fantasy in One Sentence
 Four tired people in jumpsuits, armed with unlicensed nuclear accelerators,
 arguing about the invoice while a god manifests over Central Park West.
+
+### Governing Rule: The Expert Player (adopted v0.6, Session VI)
+
+**We don't need to defeat the expert player. We need to give the expert
+player something worth being an expert at.** When Steve masters a system —
+and he will; the Ledger proved it (§8.4) — the wrong responses are to nerf
+equipment, arbitrarily strengthen enemies, or make careful decisions less
+rewarding. The right response is to make the *situations* more interesting:
+interacting traits (§5.2), competing objectives, positioning problems that
+research doesn't solve (§6.2), and encounter variation that changes the
+decisions, not just the scenery (§10). Steve getting good at being a
+Ghostbuster is the goal, not a balance failure. Stale-by-Job-3 is a mastery
+signal; answer it with better problems, never with punishment for skill.
 
 ---
 
@@ -258,6 +292,42 @@ matters more than the number of enemies.
 **Tactical event log:** a compact running log explains cause and effect —
 "Refrigerator animated." "Phantom manifested." "Spectral anchor detected."
 Complexity comes from tactical interactions, not invisible rules.
+
+### 3.7 Presentation Readability Doctrine (adopted v0.6, Session V)
+
+Presentation must communicate rules, not merely atmosphere — beautiful
+presentation can conceal bad readability. This doctrine binds Fo's
+Sedgewick slice *and* the web lab equally. Five categories:
+
+1. **Supernatural readability:** anticipation, movement, manifestation
+   states, vulnerability windows, and cause/effect must read without the
+   event log. The log confirms understanding; it never solely explains.
+2. **Tactical readability:** movement tiles, firing lanes, blocked shots,
+   trap placement, stamina, heat, and danger areas stay legible; art never
+   obscures grid truth.
+3. **Physicality:** streams feel powerful, traps satisfying, ghosts
+   resistant, drag a struggle. Watch the first wrangle-trap: does the
+   player celebrate a capture, or merely register a disappearance?
+4. **Comedy through consequences:** destruction is seen first, then the
+   damage tally lands. Timing rule: destruction before bill — Janine ruins
+   it second.
+5. **Ghostbusters identity:** improvised science, dangerous phenomena,
+   blue-collar teamwork, chaotic containment, financial irresponsibility,
+   comedy under pressure. Not "X-COM with translucent enemies."
+
+**Tests:** after a slice, ask "What was your favorite moment?" with no
+options offered — a polish-only answer means gameplay was overshadowed.
+**Sound-off test:** mechanics must be understandable muted; sound
+reinforces telegraphs, equipment, behavior, and captures, never solely
+carries critical information. Animation is shortenable on repetition:
+spectacle first, efficiency after.
+
+**The STRAIN lesson (Session VII):** in The Last Delivery the radius reveal
+fired as a text label — "STRAIN" — and Steve saw it without understanding
+the cart was tethered. A label is not a lesson. Motion teaches; text
+confirms. Compare Guardian interposition (§5), which explained itself with
+no label at all. Any mechanic whose reveal is only a word popping up has
+failed this doctrine, however correct its math.
 
 ---
 
@@ -418,9 +488,25 @@ multiplying combat engines:
   slam it apart.
 - **Focused:** bound to where it died; kiting it out is impossible, bring
   the trap to it.
-- **Disguised** *(deferred)*: Mimic — hides as an eligible environmental
-  object with a readable inconsistency. Limited object pool, capped harmless
-  anomalies that resolve fast; never a scan-everything tax.
+- **Disguised** *(deferred — adopted as deferred design v0.6, Session V)*:
+  Mimic — hides as an eligible environmental object with a readable
+  inconsistency. Limited object pool, capped harmless anomalies that
+  resolve fast; never a scan-everything tax. First-prototype spec on
+  record, **The Wrong Chair**: a waiting room (three chairs, reception
+  desk, potted plant, wall clock) with one chair facing the wall; it
+  shifts, returns with changed orientation and ectoplasm beneath; a
+  careless approach triggers a telegraphed transformation with a response
+  window, then DISGUISED TRAIT OBSERVED. Philosophy: don't punish trusting
+  ordinary scenery — reward noticing extraordinary scenery. Six fairness
+  restrictions: no untelegraphed first attack; limited eligible object
+  category; multiple consistent clues (movement, residue, orientation);
+  one harmless anomaly maximum in the prototype; scanning optional
+  (observation suggests, scanning confirms); curiosity is not a tax. The
+  question must be "What is wrong with that chair?" — never "Which of
+  twenty chairs contains the monster?" Investigation, not pixel hunting.
+  **Deferred until repetition is proven** (§10): the Wrong Chair is the
+  next new trait, but only after existing mechanics sustain repeated
+  play.
 - **Deceiver** *(deferred)*: Trickster — false PKE signatures only; core UI
   stays truthful (§3.6). First encounter: one real ghost, one false
   signature, one reliable environmental clue, no extra layers.
@@ -440,6 +526,11 @@ scripted tastes only until detection UI and player expectations are firm.
 Anchored combines with Animator or Vapor, so this is not three separate
 enemy architectures. All three scope-order prototypes are built, playtested,
 and hosted (§10, Appendix B); Disguised/Deceiver/Haunter remain deferred.
+**Combination order (adopted v0.6, Sessions V–VI):** the first two-trait
+combination, Animator+Anchored (§5.2, §10), comes ahead of Mimic in
+production order even though Mimic is the next new trait — proving that
+mastered individual rules don't auto-solve their interaction matters more
+than inventing the next rule.
 
 **Anchored rules (finalized v0.5, Session IV + The Grandfather Clause
 playtest):** observation becomes strategy. The Guardian's deterministic
@@ -474,6 +565,25 @@ avoids Rebound entirely; that avoidance is the reward for observation.
 Capped at one reconstitution, ever; after the anchor is neutralized the
 ghost stays weakened and containable. Never require repeating an identical
 combat phase to prove the mechanic was understood.
+
+**Combination missions (adopted v0.6, Sessions V–VII):** midgame encounters
+pair two familiar traits so that each trait is the counter to the other —
+the new decision is *use one rule to beat the other*, not merely survive
+both. First combination: **Animator + Anchored**, where the possessed
+object is also the anchor and the ghost cannot move beyond its anchoring
+radius: the weapon is also the prison. Destroy = immediate severance at
+heirloom cost; preserve = bait it to the radius edge and sever while a
+partner distracts; manipulate = proton-push the object into bad ground it
+cannot freely leave. One ghost, one object, one anchor, one room; no
+additional enemies, equipment, or unfamiliar statuses in the first
+combination. Restrictions inherited from both parents: telegraphed charges,
+honest anchored refusals, one Rebound maximum. The radius must be
+*visible in motion* — physical recoil at the boundary (§3.7, §10) — because
+a mathematically tethered enemy that doesn't look yanked back teaches
+nothing. Mastering Animator and Anchored separately must not automatically
+solve their interaction; if the expert routine routes around the
+interaction without noticing it, the encounter — not the player — has
+failed.
 
 ### 5.3 Weaknesses & Research (Steve's "find weaknesses of specific ghosts")
 Every ghost species has hidden traits revealed by:
@@ -545,6 +655,13 @@ research, build time, and the slot):
 - **Possession Disruption Mode** (Animator; Slime & Support / Proton Tech):
   expels a ghost from a possessed object without destroying the vessel —
   faster and safer than manual exorcism, preserves valuable property.
+  **Effectiveness preserved (adopted v0.6, Session VI):** research solves
+  the possession problem; it must not automatically solve positioning,
+  competing objectives, or resource management. When disruption starts
+  solving everything, the fix is never to nerf it — it is to add problems
+  it doesn't solve (range/LOS/channel exposure while the vessel charges,
+  a second objective, heat economics). Science cheats back; it doesn't
+  solve the whole game.
 - **Phase-Lock Stream** (Vapor; Proton Tech): a manifested ghost struck by
   it cannot phase on its next movement — temporarily convinced that walls
   exist. Costs extra pack heat; also interferes with other phasing movement.
@@ -706,6 +823,55 @@ voluntarily, both campaign-sustainable, preference shifting with
 circumstances, and players explaining decisions in human terms ("I hated
 destroying that clock, but I couldn't risk losing Theo").
 
+**As built and tested (adopted v0.6, Sessions V–VI):** one reusable
+possessed-object encounter in five economic contexts — Starlite Diner
+fridge (speed, swift bonus), Abernathy antique cabinet (preservation, no
+speed bonus), Delaney Freight press (dangerous ghost, injury risk),
+Marchetti's range (reputation/discretion; satisfaction moves the next
+contract's fee), Meridian Grand brass elevator (mixed, arrives with
+whatever the first four jobs left you). Start $2,000, reputation 50/100,
+two busters, basic gear (experimental values, not campaign balance).
+**Carries between jobs:** cash, reputation, squad condition
+(injuries/fatigue persist), equipment condition/recharge, one research
+opportunity (Possession Disruption, offered after Job 2), compact
+job-history ledger. **Resets:** ghost stamina, positions, AP, pack heat
+after recharge, hazards, per-job satisfaction, temporary statuses — only
+meaningful campaign consequences persist. Hard rule: no contract secretly
+forces a preferred solution; a skilled player can preserve even in the
+warehouse. Skill beats designer-answer recognition.
+
+**Pass A (controlled simulation, identical starts):** Demolition —
+$6,445 ending cash, reputation 53, 17 rounds, 1 injury. Exorcism +
+Possession Disruption — $7,215, reputation 85, 23 rounds, 3 injuries.
+Context-sensitive — $7,555, reputation 81, 21 rounds, 2 injuries. No
+dominance; demolition fastest/safest and cash-positive, exorcism wins
+reputation, context wins cash. **Demolition judged healthy** — in
+simulation.
+
+**Pass B (Steve, blind, unexplained):** exorcism all five jobs; ending
+cash **$9,005**, reputation **89**, **19 rounds**, **2 injuries**, **$0
+damage**, Possession Disruption bought, and "No — I'd run it back the
+same." He beat every Pass A baseline on cash and reputation and nearly
+matched demolition's pace. Per-job notes: loved Job 1 ("Great intro
+stage!"), stale and too easy by Job 3 ("Same layout and mechanics are
+starting to get stale"), checking out by Job 4 while still liking the
+core loop, "ready for something different" by Job 5.
+
+**Verdict:** at expert skill, exorcism was dominant — faster, safer, and
+richer — the incentives never tempted demolition, preference never
+changed with circumstances, and there was no regret. The success
+criterion — *occasionally regret a reasonable decision without it
+becoming retrospectively foolish* ("Damn, that cost more than I
+expected," never "Why would anyone ever choose that?") — was not met,
+because mastery dissolved the tradeoff the test was built to measure.
+Pass A's flaw was its average-competent encounter model. **Economy
+retests must model expert play** — players who minimize careful-exorcism
+costs (Steve-paced baselines: ~3–4-round exorcisms, minimal hearts) —
+and the design answer is the expert-player principle (§1): more
+interesting situations and real variation (§10), not nerfed equipment or
+punished care. The Ledger prototype is built and playtested but **not
+hosted** (Appendix B).
+
 ---
 
 ## 9. Difficulty, Fail States, Consequences
@@ -788,6 +954,19 @@ Maps are hand-built interiors with procedural ghost placement/traits, so jobs
 replay differently. Landmark maps (NYPL stacks, Sedgewick, Shandor building)
 are bespoke.
 
+**Repetition & the variation system (adopted v0.6, Sessions V–VI):** the
+next milestone is proving existing mechanics generate interesting
+decisions *repeatedly* — twenty excellent mechanics can still exhaust,
+and a 40-job campaign is repetition with escalation. Stop treating each
+fun prototype as proof the next mechanic deserves building. The variation
+system: **four room templates × three objective types × compatible
+behavior archetypes**, recombined so jobs differ in the tactical decisions
+they demand. **Different tactical decisions matter more than different
+scenery** — Steve's Ledger notes (stale by Job 3 on one recolored room)
+are the evidence. New traits (Mimic first, §5.2) stay deferred until
+repetition is proven; combination missions (§5.2) and variation carry the
+proof.
+
 **Prototype mission — "The Fridge Incident" (adopted v0.3):** the Animator
 proof-of-thesis, built small in the web lab without derailing Fo's Sedgewick
 slice. A normal commercial-kitchen fridge → PKE pulse → rattle (telegraph) →
@@ -837,6 +1016,42 @@ mechanic.) The trilogy framing: **The Fridge Incident — the environment
 attacks you. The Wallflower — the environment cannot protect you. The
 Grandfather Clause — defeating the enemy requires understanding what
 matters to it.**
+
+**Prototype mission — "The Last Delivery" (adopted v0.6, Sessions V–VII):**
+the first combination proof, web lab, June + Theo in Delgado's Bakery
+(new layout — display counter, shelves, oven, café tables), $1,100 fee,
+Rosa Delgado's four-generation delivery cart possessed by a Class II
+Animator with the Anchored trait. The cart charges on telegraphed lanes
+but cannot leave its anchoring radius around its home spot: weapon and
+prison in one object. Destroy (Overload, heirloom damage, satisfaction
+crash), preserve (bait to the radius edge, controlled severance), and
+manipulate (proton-push into bad ground) all verified completable;
+Possession Disruption fitted from the start at preserved effectiveness
+(whole turn, range 3, line of sight, +2 heat, completes only after the
+cart's charge if the buster is still standing). The radius was never
+explained up front; playtest question: "Did you realize the cart couldn't
+follow you everywhere?" Built, playtested, and hosted at Steve's approval
+(Appendix B). Playtested Dec 17, 2026: Steve found it fun and preserved
+the cart, but the honest answer to the playtest question is **no** — he
+saw "STRAIN" pop up without understanding the cart was tethered/stuck
+until the anchor point was explained afterward, and solved it with the
+Ledger routine (surround the ghost, PKE bonuses, Possession Disruption).
+**The interaction is not yet proven:** the reveal fired without teaching
+(§3.7), and research solved positioning as well as possession (§6.2).
+**Session VII ruling (adopted, not yet built):** don't nerf the equipment,
+don't inflate the damage. (1) The cart must **physically recoil** when it
+hits its boundary — overshoot, tether snapping taut, yanked back toward
+its anchor — so the motion teaches and the label only confirms. (2) Its
+**starting position must force a meaningful tactical decision** before the
+squad can establish a safe pin-and-disrupt formation; reaching the
+formation becomes the problem the radius was always supposed to create.
+(3) **One focused revision, one expert retest, then move forward** — no
+third pass. Steve now knows the trick, so the retest is an expert test
+(does the recoil read as a leash? does the opening make him decide
+something?), not a discovery test. (Janine has been notionally informed
+of the workplace safety issue involving an antique delivery cart, two
+nuclear accelerators, and an extremely competent Steve; insurance update
+pending. Duncan is off probation.)
 
 ## 11. Campaign Arc — ~40 Jobs, EPIC (locked)
 
@@ -917,10 +1132,20 @@ Mute button always. No copyrighted music.
   **Animator** (The Fridge Incident — built, playtested, hosted), then
   **Vapor** (The Wallflower — built, playtested, hosted), then **Anchored**
   (The Grandfather Clause — built, playtested, hosted). All three
-  scope-order prototypes are done; next design-lab steps are the Five-Job
-  Ledger economy test (§8.4) alongside Fo's Sedgewick slice (her
-  first-level spec unchanged), with Disguised/Deceiver/Haunter still
-  deferred (§5.2). Fairness
+  scope-order prototypes are done. The Five-Job Ledger economy test is
+  built and playtested (§8.4; not hosted) and the first combination
+  prototype, The Last Delivery, is built, playtested, and hosted (§10).
+  Next design-lab steps (adopted v0.6): **one focused Last Delivery
+  revision** (physical recoil + starting-position decision, Session VII)
+  and **one expert retest**, then the **variation system** (four room
+  templates × three objective types × archetypes, §10) to prove
+  repetition; economy retests model expert play (§8.4). Mimic/The Wrong
+  Chair remains the next new trait, deferred until repetition is proven;
+  Disguised/Deceiver/Haunter otherwise still deferred (§5.2). Alongside:
+  Fo's actual 3D Sedgewick version (starting 8pm Dec 17, 2026; her
+  first-level spec unchanged — original four, slight isometric,
+  wrangle-drag-trap, invoice, pony), with Session V presentation tests
+  queued for the real slice (§3.7). Fairness
   contract, complexity budget, and tactical event log (§3.6) apply from the
   first trait onward.
 - **Phase 3 — City & Economy:** borough map, PKE Surge, payroll/debt,
@@ -971,6 +1196,18 @@ numbers in this doc are starting points, tuned by feel.
     display + hesitation tell (§5), Five-Job Ledger test + varied client
     incentives (§8.4), The Grandfather Clause prototype (§10). Fo's
     Sedgewick first-level spec unchanged.
+12. **NEW (v0.6) — Co-Writer Court Sessions V+VI+VII:** ✅ Steve adopted
+    "The Business of Busting Ghosts," the Final Closing Statement, and the
+    cart ruling as integrated above: expert-player governing principle
+    (§1), presentation-readability doctrine + STRAIN lesson (§3.7),
+    combination missions Animator+Anchored (§5.2), Mimic/The Wrong Chair
+    deferred design (§5.2), Possession Disruption preserved effectiveness
+    (§6.2), Five-Job Ledger built/tested with Pass A/Pass B verdicts
+    (§8.4), repetition/variation system (§10), The Last Delivery record +
+    one focused revision / one expert retest (§10, §13). Fo's Sedgewick
+    first-level spec unchanged; her `sedgewick.html` was the prototype
+    slightly bigger, actual 3D version starting 8pm Dec 17, 2026,
+    presentation tests queued for the real slice.
 
 ## Appendix A — Sources Consulted (Dec 17, 2026)
 
@@ -1018,7 +1255,14 @@ The Wallflower (Vapor) —
 https://bunksteve.github.io/paranormal-tactics/wallflower.html;
 The Grandfather Clause (Anchored) —
 https://bunksteve.github.io/paranormal-tactics/grandfather-clause.html
-(commit 3bfc778).
+(commit 3bfc778); The Last Delivery (Animator+Anchored combination) —
+https://bunksteve.github.io/paranormal-tactics/last-delivery.html
+(commit 047687a). The Five-Job Ledger (economy test, §8.4) is built and
+playtested but **not hosted** — local file
+`workspace/your_files/five-job-ledger/five-job-ledger.html`, staged copy
+awaiting Steve's word. Fo's `sedgewick.html` in the same repo is the
+prototype slightly bigger, not the fancy slice; her actual 3D version
+starts 8pm Dec 17, 2026.
 
 ## Appendix C — Co-Writer Court (Dec 17, 2026)
 
@@ -1028,11 +1272,22 @@ by Steve into v0.3. Session III ("The Phantom, the Debrief, and the Price of
 Knowing") followed The Fridge Incident playtest and was adopted into v0.4
 after The Wallflower playtest. Session IV ("The Things We Leave Behind")
 followed, and was adopted into v0.5 after The Grandfather Clause playtest.
-Working papers live beside this doc:
+Session V ("The Business of Busting Ghosts") ruled the Five-Job Ledger,
+deferred Mimic, specced the first combination, and set the presentation
+doctrine; Session VI (Final Closing Statement) reframed the Ledger verdict
+as mastery and ordered The Last Delivery; Session VII ruled on the cart
+(recoil, starting position, one revision, one retest; Duncan off
+probation). Sessions V+VI+VII were adopted together into v0.6. Working
+papers live beside this doc:
 `co-pilot-proposal-assessment.md`, `duncan-pushbacks-for-co-writer.txt`,
 `co-writer-response-synthesis.md`, `duncan-reply-to-co-writer-round2.txt`,
 `co-writer-session-iii-synthesis.md`, `duncan-reply-to-co-writer-round3.txt`,
-`co-writer-session-iv-synthesis.md`. Thesis, final form: **GHOSTS CHEAT.
-SCIENCE CHEATS BACK. AND SOMEBODY HAS TO PAY FOR THE REFRIGERATOR.**
+`co-writer-session-iv-synthesis.md`, `duncan-reply-to-co-writer-round4.txt`,
+`co-writer-session-v-synthesis.md`, `duncan-reply-to-co-writer-round5.txt`,
+`co-writer-session-vi-synthesis.md`, `duncan-reply-to-co-writer-round6.txt`,
+`co-writer-session-vii-synthesis.md`. Thesis, final form: **GHOSTS CHEAT.
+SCIENCE CHEATS BACK. AND SOMEBODY HAS TO PAY FOR THE REFRIGERATOR. AND
+JANINE HAS TO MAKE PAYROLL ON FRIDAY. AND THE CART NEEDS TO ACTUALLY LOOK
+LIKE IT'S ON A LEASH.**
 
 *— Duncan, Dec 17, 2026. Who ya gonna call, fren?*
