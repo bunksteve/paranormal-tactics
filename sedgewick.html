@@ -406,7 +406,7 @@ function update(dt){
    const n=b.path[0],tx=n.x,ty=n.y;
    b.fx+=(tx-b.fx)*0.22; b.fy+=(ty-b.fy)*0.22;
    if(Math.abs(b.fx-tx)<0.06&&Math.abs(b.fy-ty)<0.06){
-    b.fx=tx; b.fy=ty; b.path.shift(); b.hop=1; AC.step();
+    b.fx=tx; b.fy=ty; b.x=tx; b.y=ty; b.path.shift(); b.hop=1; AC.step();
     const [px,py]=tileToPx(tx,ty); fPuff(px,py); } }
   else { b.fx+=(b.x-b.fx)*0.25; b.fy+=(b.y-b.fy)*0.25; }
   b.hop*=0.86; b.slimedFx*=0.95;
