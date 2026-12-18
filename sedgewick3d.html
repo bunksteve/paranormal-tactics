@@ -71,6 +71,7 @@ import {RenderPass} from "three/addons/postprocessing/RenderPass.js";
 import {UnrealBloomPass} from "three/addons/postprocessing/UnrealBloomPass.js";
 import {ShaderPass} from "three/addons/postprocessing/ShaderPass.js";
 import {OutputPass} from "three/addons/postprocessing/OutputPass.js";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 
 /* ===== tiny helpers ===== */
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -456,14 +457,36 @@ function disposeDyn(){ if(!dyn)return; scene.remove(dyn);
   if(o.material&&!o.material.map){ if(o.material.dispose)o.material.dispose(); } });
  dyn=null; R={busters:[],ghost:null,pony:null,furn:[],traps:[],splats:null,hl:[],beamG:null};
 }
+/* glb character swap: procedural dummies stay until a model file loads */
+const gltfLoader=new GLTFLoader();
+function wireGLB(group,url,targetH){
+ let done=false;
+ gltfLoader.load(url,glb=>{
+  if(done)return; done=true;
+  const root=glb.scene;
+  let box=new THREE.Box3().setFromObject(root);
+  const h=box.max.y-box.min.y; if(!(h>0.01))return;
+  root.scale.setScalar(targetH/h);
+  box.setFromObject(root);
+  root.position.x-=(box.min.x+box.max.x)/2;
+  root.position.z-=(box.min.z+box.max.z)/2;
+  root.position.y-=box.min.y;
+  group.traverse(o=>{ if(o.isMesh&&o.material&&o.material.transparent!==true&&o.material.visible!==false) o.visible=false; });
+  shadowSet(root);
+  group.add(root);
+  const meshes=[]; root.traverse(o=>{ if(o.isMesh){ o.userData.origEmi=o.material.emissive?o.material.emissive.getHex():0; meshes.push(o); } });
+  group.userData.glbMeshes=meshes;
+ },undefined,()=>{});
+}
+
 function shadowSet(g){ g.traverse(o=>{ if(o.isMesh&&o.material&&o.material.transparent!==true) o.castShadow=true; }); }
 
 function rebuildDyn(){
  disposeDyn();
  dyn=new THREE.Group(); scene.add(dyn); R={busters:[],ghost:null,pony:null,furn:[],traps:[],splats:null,hl:[],beamG:new THREE.Group()};
  dyn.add(R.beamG);
- for(const b of M.busters){ const g=buildBuster(b); g.position.set(wx(b.fx),0,wz(b.fy)); shadowSet(g); dyn.add(g); R.busters.push(g); }
- R.ghost=buildSlimer(); R.ghost.position.set(wx(M.ghost.fx),1,wz(M.ghost.fy)); shadowSet(R.ghost); dyn.add(R.ghost);
+ for(const b of M.busters){ const g=buildBuster(b); g.position.set(wx(b.fx),0,wz(b.fy)); shadowSet(g); dyn.add(g); R.busters.push(g); wireGLB(g,"models/"+(b.name||"").toLowerCase()+".glb",1.68); }
+ R.ghost=buildSlimer(); R.ghost.position.set(wx(M.ghost.fx),1,wz(M.ghost.fy)); shadowSet(R.ghost); dyn.add(R.ghost); wireGLB(R.ghost,"models/slimer.glb",1.85);
  R.pony=buildPony(); R.pony.position.set(wx(M.pony.fx),0,wz(M.pony.fy)); shadowSet(R.pony); dyn.add(R.pony);
  for(const f of M.furn){ const g=buildFurn(f); shadowSet(g); dyn.add(g); R.furn.push(g); }
  R.splats=new THREE.Group(); dyn.add(R.splats);
@@ -897,8 +920,9 @@ function update(dt){
  gg.position.set(gx,gy,gz); gg.scale.setScalar(gs*(M&&!g0.caught?1+Math.sin(performance.now()/300)*0.03:1));
  gg.rotation.y+=dt*0.4;
  if(!g0.caught&&Math.random()<0.25)fWisp(g0.fx,g0.fy);
- if(g0.flash>0.02)gg.userData.body.material.emissive.setRGB(g0.flash,g0.flash,g0.flash);
- else gg.userData.body.material.emissive.setHex(0x1a521a);
+ {const fm=(gg.userData.glbMeshes&&gg.userData.glbMeshes.length)?gg.userData.glbMeshes:[gg.userData.body];
+  for(const mm of fm){ if(g0.flash>0.02)mm.material.emissive.setRGB(g0.flash,g0.flash,g0.flash);
+   else mm.material.emissive.setHex(mm.userData.origEmi!==undefined?mm.userData.origEmi:0x1a521a); }}
  // stamina ring sprite
  if(!g0.caught){ stamMesh.visible=true;
   stamMesh.position.set(gx,0.06,gz);
