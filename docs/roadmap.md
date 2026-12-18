@@ -36,7 +36,7 @@ Also built, not yet hosted: **The Five-Job Ledger** — one encounter, five econ
 
 ## In flight
 
-- **Fo's 3D Sedgewick slice** — the complete-experience test: original four, slight isometric, wrangle-drag-trap, invoice, pony. Presentation tests queued: favorite moment (no options offered) and the sound-off readability check.
+- **Fo's 3D Sedgewick slice** — [play it](https://bunksteve.github.io/paranormal-tactics/sedgewick3d.html). The complete-experience test: original four, slight isometric, wrangle-drag-trap, invoice, pony. Presentation tests queued: favorite moment (no options offered) and the sound-off readability check.
 - **The Last Delivery, focused revision** — one revision, one expert retest, then move forward:
   - The cart physically **recoils** when it hits its boundary, tether snapping taut — it must look like it's on a leash
   - Starting position forces a meaningful decision before a safe pin-and-disrupt formation can form
