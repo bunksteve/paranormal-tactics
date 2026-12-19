@@ -1,0 +1,16 @@
+SAMPLE TURN TRACE (FULL) — Sedgewick Ballroom, combat round
+State: Slimer revealed at (6,3), stamina 72. Trap deployed at (6,6). Weakness known.
+
+PLAYER PHASE (2 AP each)
+- Egon: Move 3 tiles to (6,7) [1 AP]. PKE Scan already done earlier (weakness +5).
+- Ray: Stream Slimer, range 4, LOS clear [1 AP, heat 0->1]. Drain 25+5 weakness+5 Ray = 35. Stamina 72->37. WRANGLEABLE (<=50).
+- Peter: Stream [1 AP, heat 0->1]. Crossed streams +10: drain 25+10+5 = 40. Stamina 37->0... capped play: drag instead —
+  drag 1 tile toward trap: Slimer (6,3)->(6,4).
+- Winston: Move adjacent to trap line [1 AP]. Hold spring (stamina 37 = 75% — greedy). Wait for sure thing <=25.
+
+GHOST PHASE
+- Slimer wrangleable: no buffet heal. Telegraphs lunge toward buffet.
+- Unwrangled regen would be +10; not applied while wrangleable.
+
+Next round: one more stream (drain >=12) -> stamina <=25 -> spring trap = 100%.
+INVOICE: Fee $5,000 - scorched table (60% of $250 = $150) = $4,850. Pony unbilled.
