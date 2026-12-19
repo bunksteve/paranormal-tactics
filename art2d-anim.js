@@ -14,6 +14,17 @@ for (const game in KFMAP){
   for (const d of ['sw','se','nw','ne']) add(dk + '-iso-' + d, 'assets/sprites/iso-directions/' + dk + '-' + d + '.png');
 }
 for (const d of ['sw','se','nw','ne']) add('slimer-iso-' + d, 'assets/sprites/iso-directions/slimer-' + d + '.png');
+/* ludo squad preview (candidate art, ?ludo=1): 8-frame walk cycles per facing,
+   512x640, anchor 0.5/0.772 - same spec as the locked iso set */
+const LUDO = /(?:^|[&])ludo=1/.test(location.search);
+if (LUDO){
+  const LF = ['sw','se','nw','ne'];
+  for (const game in KFMAP)
+    for (const d of LF) for (let n = 1; n <= 8; n++)
+      add('ludo-' + KFMAP[game] + '-' + d + '-' + n, 'assets/sprites/ludo/facings-' + game + '/' + game + '-walk-' + d + '-' + n + '.png');
+  for (const d of LF) for (let n = 1; n <= 8; n++)
+    add('ludo-slimer-' + d + '-' + n, 'assets/sprites/ludo/facings-slimer/slimer-walk-' + d + '-' + n + '.png');
+}
 add('slimerwrangled', 'assets/sprites/keyframes/slimer-wrangled.png');
 add('slimersuck', 'assets/sprites/keyframes/slimer-trapped-suck.png');
 add('trapopen', 'assets/sprites/keyframes/trap-open.png');
@@ -71,8 +82,13 @@ window.drawBusterF = function(b){
     h = 66; anchor = 0.965;
   }
   else if (moving){
-    im = (Math.floor(Date.now()/140) % 2) ? IMGS[kf + '-walka'] : IMGS[kf + '-walkb'];
-    h = 64; anchor = 0.965; bob = Math.sin(Date.now()/90)*2.2;
+    if (LUDO){
+      im = IMGS['ludo-' + kf + '-' + face + '-' + (1 + Math.floor(Date.now()/110)%8)];
+      h = 84; anchor = 0.772; bob = 0;
+    } else {
+      im = (Math.floor(Date.now()/140) % 2) ? IMGS[kf + '-walka'] : IMGS[kf + '-walkb'];
+      h = 64; anchor = 0.965; bob = Math.sin(Date.now()/90)*2.2;
+    }
   }
   else { im = IMGS[kf + '-iso-' + face]; h = 84; anchor = 0.772; }
   if (!okImg(im)){ artBuster(b); return; }
