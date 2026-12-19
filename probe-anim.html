@@ -1,5 +1,5 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>anim probe</title></head>
-<body><pre id="out">loading 217 images...</pre><script>
+<body><pre id="out">starting...</pre><script>
 const urls=["assets/sprites/keyframes/venkman-walk-a.png",
 "assets/sprites/keyframes/venkman-walk-b.png",
 "assets/sprites/keyframes/venkman-fire.png",
@@ -217,17 +217,20 @@ const urls=["assets/sprites/keyframes/venkman-walk-a.png",
 "assets/room/chandelier.png?v=2",
 "assets/room/floor-tile-1024.png?v=2",
 "assets/room/wall-band.png?v=2"];
-let done=0; const out=new Array(urls.length); let fails=0;
-urls.forEach((u,i)=>{
-  const im=new Image();
-  im.onload=()=>{ out[i]='OK '+im.naturalWidth+'x'+im.naturalHeight+' '+u; if(++done===urls.length)rep(); };
-  im.onerror=()=>{ out[i]='FAIL '+u; fails++; if(++done===urls.length)rep(); };
-  im.src=u;
-});
-function rep(){
-  const bad=out.filter(l=>l&&l.startsWith('FAIL'));
-  const short=out.filter(l=>l&&l.startsWith('OK')&&!l.includes('512x640')&&!l.includes('1024x'));
-  document.getElementById('out').textContent='DONE fails='+fails+'\n'+(bad.length?bad.join('\n'):'(no failures)')+'\n--- nonstandard sizes ---\n'+(short.length?short.join('\n'):'(none)');
-  document.title='PROBE DONE fails='+fails;
+const out=new Array(urls.length); let done=0;
+function paint(){
+  const pend=[], fail=[], dims=[];
+  out.forEach((l,i)=>{ if(!l) pend.push(urls[i]); else if(l.startsWith('FAIL')) fail.push(l); else if(!l.includes('512x640')&&!l.includes('1024x')) dims.push(l); });
+  const el=document.getElementById('out');
+  el.textContent='done='+done+'/'+urls.length+' fails='+fail.length+'\n'+
+    (fail.length? 'FAILURES:\n'+fail.join('\n')+'\n':'')+
+    (dims.length? 'NONSTANDARD:\n'+dims.slice(0,20).join('\n')+'\n':'')+
+    (pend.length? 'PENDING('+pend.length+'): '+pend.slice(0,15).join(', ') : 'ALL SETTLED');
+  document.title = done===urls.length ? ('PROBE DONE fails='+fail.length) : ('PROBE '+done+'/'+urls.length);
 }
+urls.forEach((u,i)=>{ const im=new Image();
+  im.onload=()=>{ out[i]='OK '+im.naturalWidth+'x'+im.naturalHeight+' '+u; done++; paint(); };
+  im.onerror=()=>{ out[i]='FAIL '+u; done++; paint(); };
+  im.src=u; });
+paint(); setInterval(paint,1000);
 </script></body></html>
