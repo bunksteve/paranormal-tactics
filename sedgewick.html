@@ -260,7 +260,7 @@ function tapTile(t){ if(!t||M.over)return; const b=selBuster(); const g=M.ghost;
  else if(M.mode==="trap"){
   if(dist(b,t)!==1||furnAt(t.x,t.y)||occupied(t.x,t.y)||M.traps.some(tr=>tr.x===t.x&&tr.y===t.y)){
    drawStatus("Traps go on a clear tile right next to the buster."); return; }
-  if(b.role!=="Trapper"&&b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
+  if(b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
   deployTrap(b,t); }
 }
 function onStep(mover){ AC.step(); const [px,py]=tileToPx(mover.x,mover.y); fPuff(px,py); }
@@ -325,10 +325,10 @@ function doScan(b,t){
  else { log("🔬 <b>Egon</b> scans: ambient PKE, cold spots, one gyro article going stale. Nothing actionable there."); }
  renderHud(); drawStatus("Scan logged."); }
 function deployTrap(b,t){
- if(b.role!=="Trapper")b.ap--;
+ b.ap--;
  M.stock[b.name]--; M.traps.push({x:t.x,y:t.y,owner:b.name});
  const [tx,ty]=tileToPx(t.x,t.y); fRing(tx,ty,"#e8b23a",34); AC.clank();
- log("▣ <b>"+b.name+"</b> deploys a trap"+(b.role==="Trapper"?" (free action, that's the Trapper perk)":"")+". "+M.stock[b.name]+" left in his hands.");
+ log("▣ <b>"+b.name+"</b> deploys a trap. "+M.stock[b.name]+" left in his hands.");
  renderHud(); drawStatus("▣ Trap armed. Wrangle him over it, then SPRING."); }
 function springTrap(){
  const tg=springTargets(); if(!tg.length)return;
@@ -701,7 +701,7 @@ function renderHud(){
   <div class="bcard ${i===M.sel?"sel":""}" data-bsel="${i}">
    <span class="nm">${b.name}</span><span class="role" style="background:${b.chip}">${b.role}</span>
    <div class="ap">${"●".repeat(b.ap)}${"○".repeat(Math.max(0,2-b.ap))}${(b.heat||0)?" 🔥".repeat(b.heat):""}</div>
-   <div class="st">${b.slimed?"🟢 slimed — 1 AP next round":b.name==="Winston"?"traps ×"+M.stock[b.name]+" · free deploy":b.name==="Ray"?"steady hands +5 drain":b.name==="Egon"?(M.weakness?"weakness logged (+5 drain)":"scan reveals the weakness"):b.name==="Peter"?"taunt pulls the ghost":""}</div>
+   <div class="st">${b.slimed?"🟢 slimed — 1 AP next round":b.name==="Winston"?"traps ×"+M.stock[b.name]+" · 1 AP deploy":b.name==="Ray"?"steady hands +5 drain":b.name==="Egon"?(M.weakness?"weakness logged (+5 drain)":"scan reveals the weakness"):b.name==="Peter"?"taunt pulls the ghost":""}</div>
   </div>`).join("");
  const pct=Math.round(g.stam/g.max*100);
  const dmg=M.bills.reduce((a,b2)=>a+b2.amt,0);
@@ -762,7 +762,7 @@ function showHelp(){
   🚶 <b>Move</b> — 4 tiles per AP, 2 AP each. Furniture blocks.<br>
   ⚡ <b>Stream</b> — range 5, needs line of sight. Drains 25 (+10 crossed, +5 weakness, +5 Ray). Under 50 stamina he's <b>wrangleable</b>: streams drag him toward the shooter. Ray drags 2. Each stream heats the shooter's own pack +1 (0–3, individual — heat 3 can't fire; <b>Vent</b>, 1 AP, sheds 2).<br>
   🔬 <b>Scan</b> (Egon) — reveals the weakness, +5 drain forever.<br>
-  ▣ <b>Trap</b> — clear tile next to a buster. Winston deploys free and carries 2.<br>
+  ▣ <b>Trap</b> — clear tile next to a buster. Every deploy costs 1 AP now (Session IX) — Winston pays too, and carries 2.<br>
   🪤 <b>Spring</b> — ghost on/next to a trap, wrangleable: 100% under 25, 75% under 40, 50% under 50.<br>
   🍽️ Leave him near the buffet and he eats: +15. Mind the furniture — the invoice is watching. The pony is off-limits.</p>
   <p><button id="back">Back to the bust</button></p>`);

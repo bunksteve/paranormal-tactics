@@ -33,5 +33,29 @@
   "scope_out": ["new ghost families", "research tree", "payroll sim", "city map", "client patience penalties"],
   "acceptance_test": "Transition Test: hunt positioning drives first combat decisions; one continuous tactical experience",
   "handedness": {"all_right_handed_except": "Ray/Stantz left-handed"},
-  "sprite_spec": {"canvas": "512x640", "anchor": [0.5, 0.772], "baseline_y": 494}
+  "sprite_spec": {"canvas": "512x640", "anchor": [0.5, 0.772], "baseline_y": 494},
+  "combat_numbers": {
+    "provenance": "Pulled verbatim from sedgewick.html + phase1.js at commit 04b2a4f, verified 2026-12-19 by Fo. Everything below matches Session IX rulings except the flagged tunables.",
+    "grid": {"tiles": "12x10", "tile_px": "62x31 (fallback iso, only when art layers absent)", "canvas_px": "960x600"},
+    "proton_stream": {"range_tiles": 5, "requires_line_of_sight": true, "drain_base": 25,
+      "drain_crossed_streams": "+10 once the squad has fired 2+ streams in the mission",
+      "drain_weakness_known": "+5 after Egon scans the ghost", "drain_ray": "+5 (Wrangler role)"},
+    "wrangle_threshold": "ghost stamina <= 50; while wrangleable, streamed hits drag him 1 tile",
+    "spring_trap": {"requires": "ghost stamina <= 50 AND an armed trap within 1 tile",
+      "odds": {"stamina_25_or_under": "100%", "under_41": "75%", "under_51": "50%", "above_50": "0%"}},
+    "failed_spring": "ghost backs off 2 tiles, re-wrangleable; breaks nearest adjacent furniture at full price",
+    "trap_stock": {"Peter": 1, "Ray": 1, "Egon": 1, "Winston": 2},
+    "deploy_trap_ap": "1 for everyone including Winston (Session IX outranks the build; old Trapper free-deploy perk parked with the older design doc)",
+    "ghost_regen": "per ghost turn while unwrangled and not streamed that turn: +15 adjacent to an unbroken buffet, otherwise +10",
+    "pack_heat": {"individual": true, "range": [0, 3], "per_stream": "+1", "vent": "1 AP, -2", "at_3": "cannot stream (PACK HOT)"},
+    "furniture_prices_usd": {"round_table": 250, "buffet_table": 400, "grand_piano": 1800, "the_bar": 600, "potted_palm": 150},
+    "invoice_usd": {"fee": 5000, "damage": "each bill comes off the top",
+      "peter_taunt_bonus": 250, "zero_damage_bonus": 500, "firehouse_overhead": 1500},
+    "pony": "buster ends adjacent to the pony: $200 pony detail cleaning, once (flavor gag; Steve says do NOT bill the pony, and the pony is off-limits)",
+    "tunables_flagged": [
+      "scorch: 35% chance per stream on adjacent furniture, bill = 60% of price rounded to $10",
+      "invoice bonuses: taunt +250 / zero-damage +500 / overhead -1500 are slice flavor, not Court-locked (the $5,000 fee IS settled)",
+      "hunt clock gains are tuning numbers, not rulings: scan +6, inspect +12, observe +3, relocation +8, end-of-turn drift removed per Session IX"
+    ]
+  }
 }

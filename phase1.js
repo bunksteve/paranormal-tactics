@@ -60,7 +60,7 @@ window.renderHud=function(){
   <div class="bcard ${i===M.sel?"sel":""}" data-bsel="${i}">
    <span class="nm">${b.name}</span><span class="role" style="background:${b.chip}">${b.role}</span>
    <div class="ap">${"●".repeat(b.ap)}${"○".repeat(Math.max(0,2-b.ap))}</div>
-   <div class="st">${b.name==="Winston"?"traps ×"+M.stock[b.name]+" · free deploy":b.name==="Ray"?"steady hands +5 drain":b.name==="Egon"?"PKE meter live":"hunts hungry"}</div>
+   <div class="st">${b.name==="Winston"?"traps ×"+M.stock[b.name]+" · 1 AP deploy":b.name==="Ray"?"steady hands +5 drain":b.name==="Egon"?"PKE meter live":"hunts hungry"}</div>
   </div>`).join("");
  $("hud").innerHTML=cards+`
   <div class="gcard">
@@ -310,7 +310,7 @@ window.showHelp=function(){
   <p style="text-align:left">
   <b>PHASE 2 — THE BUST</b><br>
   ⚡ <b>Stream</b> — range 5, line of sight. Drains 25 (+10 crossed, +5 weakness, +5 Ray). Under 50 he's wrangleable: streams drag him. Ray drags 2.<br>
-  ▣ <b>Trap</b> — clear tile next to a buster. Winston deploys free, carries 2.<br>
+  ▣ <b>Trap</b> — clear tile next to a buster. Every deploy costs 1 AP now (Session IX) — Winston pays too, and carries 2.<br>
   🪤 <b>Spring</b> — 100% under 25 stamina, 75% under 40, 50% under 50.<br>
   🍽️ The invoice is the score. The pony is off-limits.</p>
   <p><button id="back">Back to the hunt</button></p>`);
