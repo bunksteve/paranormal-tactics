@@ -1,0 +1,145 @@
+
+/* ===== HUD ===== */
+function renderHud(){
+ if(!M){ $("hud").innerHTML=""; return; }
+ const g=M.ghost;
+ const cards=M.busters.map((b,i)=>`
+  <div class="bcard ${i===M.sel?"sel":""}" data-bsel="${i}">
+   <span class="nm">${b.name}</span><span class="role" style="background:${b.chip}">${b.role}</span>
+   <div class="ap">${"●".repeat(b.ap)}${"○".repeat(Math.max(0,2-b.ap))}</div>
+   <div class="st">${b.slimed?"🟢 slimed — 1 AP next round":b.name==="Winston"?"traps ×"+M.stock[b.name]+" · free deploy":b.name==="Ray"?"steady hands +5 drain":b.name==="Egon"?(M.weakness?"weakness logged (+5 drain)":"scan reveals the weakness"):b.name==="Peter"?"taunt pulls the ghost":""}</div>
+  </div>`).join("");
+ const pct=Math.round(g.stam/g.max*100);
+ const dmg=M.bills.reduce((a,b2)=>a+b2.amt,0);
+ $("hud").innerHTML=cards+`
+  <div class="gcard ${g.stam<=50&&!g.caught?"wr":""}">
+   <span class="nm">${g.name}</span> <span style="font-size:11px;color:#c9bfa5">${g.type}</span>
+   ${g.caught?'<div class="meta">🪤 CONTAINED</div>':`
+   <div class="bar ${g.stam<=50?"wrangle":""}"><i style="width:${pct}%"></i></div>
+   <span class="wtag">⚡ WRANGLEABLE — ${g.stam<=25?"spring is a sure thing":g.stam<=40?"spring 75%":g.stam<=50?"spring 50%":""}</span>`}
+   <div class="meta">Round ${M.round} · damage so far <b style="color:#e8b23a">$${dmg.toLocaleString()}</b> · traps left: ${Object.values(M.stock).reduce((a,b2)=>a+b2,0)} · ${M.weakness?"weakness known":"weakness unknown"}</div>
+  </div>`;
+}
+function renderBtns(){
+ if(SCREEN!=="mission"){ $("btns").innerHTML=""; return; }
+ const st=springTargets().length>0&&M.busters.some(b=>b.ap>0);
+ $("btns").innerHTML=`
+  ${$("btns").dataset.status?`<div class="sub" style="flex-basis:100%;">${$("btns").dataset.status}</div>`:""}
+  <button data-mode="move" class="${M.mode==="move"?"on":""}">🚶 Move</button>
+  <button data-mode="stream" class="${M.mode==="stream"?"on":""}">⚡ Stream</button>
+  <button data-mode="scan" class="${M.mode==="scan"?"on":""}">🔬 Scan</button>
+  <button data-mode="trap" class="${M.mode==="trap"?"on":""}">▣ Trap</button>
+  <button id="spring" class="${springTargets().length?"gold":""}" ${st?"":"disabled"}>🪤 Spring!</button>
+  <button id="end" class="big">End Turn ▶</button>
+  <button id="restart">↺ Restart</button>
+  <button id="mute">${AC.muted?"🔇":"🔊"}</button>
+  <button id="help">❓</button>`;
+ document.querySelectorAll("[data-mode]").forEach(b2=>b2.onclick=()=>setMode(b2.dataset.mode));
+ $("spring").onclick=springTrap;
+ $("end").onclick=endTurn;
+ $("restart").onclick=()=>{ startMission(); };
+ $("mute").onclick=()=>{ AC.muted=!AC.muted; renderBtns(); if(!AC.muted)AC.blip(); };
+ $("help").onclick=showHelp;
+}
+/* ===== overlays & flow ===== */
+function overlay(html){ $("ovcard").outerHTML=`<div class="card" id="ovcard">${html}</div>`; $("overlay").classList.remove("hide"); }
+function hideOverlay(){ $("overlay").classList.add("hide"); }
+function showTitle(){
+ SCREEN="title"; renderBtns();
+ overlay(`
+  <h2>JOB 1<br><span class="o">THE SEDGEWICK BALLROOM</span></h2>
+  <p><b>The original four.</b> Peter, Ray, Egon, Winston. One Class V free-roamer eating the buffet. Fee <b>$5,000</b>, and every broken chair comes off the top.</p>
+  <p><b>Wrangle → drag → trap.</b> Stream him under 50 stamina, drag him onto a trap, spring it. Greedy springs (above 40) can slip.</p>
+  <p class="tiny">Yes, there is a party pony. No, you may not bill the pony. — Janine</p>
+  <p><button class="big" id="go">🚫👻 Start the bust</button></p>
+  <p class="tiny">built by Fo · art direction Dunc · for Steve</p>`);
+ $("go").onclick=()=>{ AC.blip(); startMission(); };
+}
+function startMission(){ SCREEN="mission"; newMission(); hideOverlay(); renderBtns();
+ drawStatus("Round 1. Pick a buster. Slimer starts hungry — the buffet is his."); }
+function showHelp(){
+ overlay(`
+  <h2>HOW TO BUST</h2>
+  <p style="text-align:left">
+  🚶 <b>Move</b> — 4 tiles per AP, 2 AP each. Furniture blocks.<br>
+  ⚡ <b>Stream</b> — range 5, needs line of sight. Drains 25 (+10 crossed, +5 weakness, +5 Ray). Under 50 stamina he's <b>wrangleable</b>: streams drag him toward the shooter. Ray drags 2.<br>
+  🔬 <b>Scan</b> (Egon) — reveals the weakness, +5 drain forever.<br>
+  ▣ <b>Trap</b> — clear tile next to a buster. Winston deploys free and carries 2.<br>
+  🪤 <b>Spring</b> — ghost on/next to a trap, wrangleable: 100% under 25, 75% under 40, 50% under 50.<br>
+  🍽️ Leave him near the buffet and he eats: +15. Mind the furniture — the invoice is watching. The pony is off-limits.</p>
+  <p><button id="back">Back to the bust</button></p>`);
+ $("back").onclick=()=>{ if(M){hideOverlay();} else showTitle(); };
+}
+function showFail(){
+ SCREEN="fail"; renderBtns();
+ overlay(`
+  <h2>TACTICAL RETREAT</h2>
+  <p>All four of you are lime-green. Janine, over the radio: "Come back when you can fit through the door without squeaking."</p>
+  <p><button class="big" id="retry">↺ Run it back</button></p>`);
+ $("retry").onclick=()=>{ AC.blip(); startMission(); };
+}
+function showInvoice(){
+ SCREEN="invoice"; renderBtns();
+ const fee=5000, dmg=M.bills.reduce((a,b2)=>a+b2.amt,0);
+ const oh=1500, tauntBonus=M.tauntUsed?250:0, cleanBonus=dmg===0?500:0;
+ const total=fee+tauntBonus+cleanBonus-dmg-oh;
+ const rows=M.bills.map(b2=>`<tr><td>${b2.label}</td><td>−$${b2.amt}</td></tr>`).join("");
+ const quip=dmg===0?"Peter: 'Zero damages. Somebody frame this invoice.'":
+  dmg<800?"Peter: 'Light remodel. The client barely noticed.'":
+  dmg<2000?"Peter: 'We'll call it... atmospheric redecorating.'":
+  "Peter: 'So the ballroom is more open-concept now. That's a selling point.'";
+ let best=""; try{ const b4=Number(localStorage.getItem("gb-sedgewick-best")||0);
+  if(total>b4){ localStorage.setItem("gb-sedgewick-best",String(total)); best=`<tr><td>🏆 New best payday</td><td>$${total.toLocaleString()}</td></tr>`; }
+  else if(b4>0){ best=`<tr><td>Best payday on record</td><td>$${b4.toLocaleString()}</td></tr>`; } }catch(e){}
+ overlay(`
+  <div class="receipt" style="margin:0 auto;">
+   <h2>GHOSTBUSTERS</h2>
+   <div style="text-align:center;font-size:11px;">1230½ GOODWINE CIRCLE · NEW YORK, NY<br>CLIENT: SEDGEWICK HOTEL — BALLROOM JOB</div>
+   <div class="rule"></div>
+   <table>
+    <tr><td>Paranormal elimination, Class V free-roamer</td><td>$${fee.toLocaleString()}</td></tr>
+    ${tauntBonus?`<tr><td>Peter's people-skills premium</td><td>+$${tauntBonus}</td></tr>`:""}
+    ${cleanBonus?`<tr><td>Zero-damage bonus</td><td>+$${cleanBonus}</td></tr>`:""}
+    ${rows}
+    <tr><td>Firehouse overhead (Janine's billing hours)</td><td>−$${oh.toLocaleString()}</td></tr>
+    <tr><td>Party pony, returned unslimed</td><td>$0 (good news)</td></tr>
+    ${best}
+    <tr class="tot"><td>TOTAL (payday)</td><td>$${total.toLocaleString()}</td></tr>
+   </table>
+   <div class="rule"></div>
+   <div class="quip">${quip}</div>
+   <div style="text-align:center;font-size:11px;margin-top:6px;">City PKE 10% → 17%. Success makes it worse.</div>
+  </div>
+  <p style="margin-top:10px;"><button class="big" id="again">↺ Run it back</button></p>`);
+ $("again").onclick=()=>{ AC.blip(); startMission(); };
+}
+/* ===== input ===== */
+cv.addEventListener("pointerdown",e=>{
+ if(SCREEN!=="mission"||!M||M.over)return;
+ const r=cv.getBoundingClientRect();
+ const px=(e.clientX-r.left)*CW/r.width, py=(e.clientY-r.top)*CW/r.width*(CH/CH);
+ const py2=(e.clientY-r.top)*CH/r.height;
+ const t=pxToTile(px,py2);
+ // tap a buster sprite to select
+ for(let i=0;i<M.busters.length;i++){ const b2=M.busters[i]; const [bx,by]=tileToPx(b2.fx,b2.fy);
+  if(Math.abs(px-bx)<26*tileScale(b2.y)&&py2>by-64*tileScale(b2.y)&&py2<by+14){ M.sel=i; renderHud(); AC.blip(); return; } }
+ if(t)tapTile(t);
+});
+window.addEventListener("keydown",e=>{
+ if(SCREEN!=="mission"||!M||M.over)return;
+ if(e.key>="1"&&e.key<="4"){ M.sel=Number(e.key)-1; renderHud(); AC.blip(); }
+ if(e.key==="Enter")endTurn();
+ if(e.key===" "){ e.preventDefault(); springTrap(); }
+});
+/* ===== main loop ===== */
+let LAST=performance.now();
+function frame(ts){
+ const dt=clamp((ts-LAST)/1000,0,0.05); LAST=ts;
+ update(dt); paint();
+ requestAnimationFrame(frame);
+}
+showTitle(); renderBtns();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

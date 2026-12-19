@@ -1,0 +1,233 @@
+
+/* ===== mission state ===== */
+let SCREEN="title"; // title | mission | invoice | fail
+let M=null;
+function furnAt(x,y){ return M.furn.find(f=>f.x===x&&f.y===y); }
+function newMission(){
+ const busters=SQUAD.map((b,i)=>({...b,ap:2,slimed:false,fx:b.x,fy:b.y,path:[],slimedFx:0,alive:true,i}));
+ const furn=FURN_DEF.map(f=>({...f,price:FURN_PRICE[f.t],broken:false,scorched:false}));
+ M={round:1,busters,furn,mode:"move",sel:0,
+  ghost:{type:"Class V Free-Roamer",name:"Slimer",x:6,y:2,fx:6,fy:2,stam:100,max:100,speed:3,
+   caught:false,dying:0,wob:0,flash:0},
+  pony:{x:9,y:8,fx:9,fy:8,hop:0,dir:1},
+  traps:[],stock:{...TRAP_STOCK},splats:[],bills:[],taunt:false,tauntUsed:false,weakness:false,
+  fired:0,crossed:false,over:false,shake:0,reach:new Map(),wrangleAnnounced:false,motes:[]};
+ for(let i=0;i<42;i++)M.motes.push({x:rnd(120,860),y:rnd(60,300),v:rnd(2,9),p:rnd(0,7),s:rnd(0.6,1.7)});
+ renderHud(); logClear();
+ log("📞 Janine: 'Sedgewick Hotel, ballroom. Some kid's birthday party is NOT going well.'");
+ log("👻 A Class V free-roamer is treating the hors d'oeuvres like a personal buffet.");
+ log("🐴 There is also a party pony. Egon says scan it if we must. Steve says do NOT bill the pony.");
+}
+function occupied(x,y){ return M.busters.some(b=>b.x===x&&b.y===y)||(!M.ghost.caught&&M.ghost.x===x&&M.ghost.y===y)||(M.pony.x===x&&M.pony.y===y)||!!furnAt(x,y); }
+
+/* ===== geometry (slight isometric on the painted ballroom) ===== */
+function floorPt(u,v){ v=Math.pow(v,1.25);
+ const tx=FLOOR.tl[0]+(FLOOR.tr[0]-FLOOR.tl[0])*u, ty=FLOOR.tl[1]+(FLOOR.tr[1]-FLOOR.tl[1])*u;
+ const bx=FLOOR.bl[0]+(FLOOR.br[0]-FLOOR.bl[0])*u, by=FLOOR.bl[1]+(FLOOR.br[1]-FLOOR.bl[1])*u;
+ return [tx+(bx-tx)*v, ty+(by-ty)*v]; }
+function tileToPx(x,y){ return floorPt((x+.5)/W,(y+.5)/H); }
+function tileScale(y){ return 0.62+0.58*Math.pow((y+.5)/H,1.25); }
+function pxToTile(px,py){ let best=null,bd=1e9;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){ const [cx,cy]=tileToPx(x,y),sc=tileScale(y);
+  const d=Math.abs(px-cx)/(30*sc)+Math.abs(py-cy)/(17*sc);
+  if(d<bd){bd=d;best={x,y};} } return bd<1.7?best:null; }
+
+/* ===== rules ===== */
+function reachable(b,max){ const seen=new Map([[key(b.x,b.y),null]]),q=[[b.x,b.y,0]],out=new Map();
+ while(q.length){ const [x,y,d]=q.shift(); if(d===max)continue;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=x+dx,ny=y+dy;
+   if(nx<0||ny<0||nx>=W||ny>=H||furnAt(nx,ny)||occupied(nx,ny)||seen.has(key(nx,ny)))continue;
+   seen.set(key(nx,ny),key(x,y)); out.set(key(nx,ny),{x:nx,y:ny,parent:key(x,y)}); q.push([nx,ny,d+1]); } }
+ return out; }
+function los(a,b){ let x=a.x,y=a.y; const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y); let g=0;
+ while((x!==b.x||y!==b.y)&&g++<40){ if(Math.abs(b.x-x)>=Math.abs(b.y-y))x+=dx; else y+=dy;
+  if((x!==b.x||y!==b.y)&&furnAt(x,y))return false; } return true; }
+function springTargets(){
+ return (!M.ghost.caught&&M.ghost.stam<=50&&M.traps.some(t=>dist(t,M.ghost)<=1)
+  &&M.busters.some(b=>b.ap>0&&los(b,M.ghost)))?[M.ghost]:[]; }
+
+/* ===== fx spawners ===== */
+const FX={sparks:[],wisps:[],floats:[],beams:[],rings:[],puffs:[],crumbs:[]};
+function fSparks(x,y,n,col,spd){ for(let i=0;i<n;i++)FX.sparks.push({x,y,vx:rnd(-1,1)*(spd||3),vy:rnd(-1.4,0.6)*(spd||3),life:rnd(0.3,0.8),t:0,col:col||"#ffb347",s:rnd(1.5,3.5)}); }
+function fWisp(x,y){ FX.wisps.push({x:x+rnd(-8,8),y:y+rnd(-4,10),vx:rnd(-0.3,0.3),vy:rnd(-0.9,-0.3),life:rnd(0.7,1.6),t:0,s:rnd(2,6)}); }
+function fFloat(x,y,txt,col,big){ FX.floats.push({x,y,txt,col:col||"#ffd98a",t:0,life:1.1,vy:-0.55,big:!!big}); }
+function fRing(x,y,col,max){ FX.rings.push({x,y,t:0,life:0.5,col:col||"#e8b23a",max:max||46}); }
+function fPuff(x,y){ for(let i=0;i<5;i++)FX.puffs.push({x:x+rnd(-6,6),y:y+rnd(-2,4),vx:rnd(-0.4,0.4),vy:rnd(-0.5,-0.1),life:rnd(0.4,0.8),t:0,s:rnd(3,7)}); }
+function fCrumbs(x,y){ for(let i=0;i<8;i++)FX.crumbs.push({x,y,vx:rnd(-1.6,1.6),vy:rnd(-2.2,-0.6),life:rnd(0.4,0.9),t:0,col:pick(["#e8d9a0","#d8b86a","#b58a4a"])}); }
+function fSplat(x,y){ M.splats.push({x,y,rot:rnd(0,6.28),blobs:Array.from({length:5},()=>({dx:rnd(-14,14),dy:rnd(-6,10),rx:rnd(5,13),ry:rnd(3,7)}))});
+ if(dist({x,y},M.pony)<=1&&!M.bills.some(b=>b.label.startsWith("Pony")))addBill("Pony detail cleaning (he is fine with it)",200),fFloat(M.pony.x,M.pony.y,"$200","#e8b23a"),log("🐴 The pony is briefly green. The client will hear about this."); }
+
+/* ===== bills & log ===== */
+function addBill(label,amt){ M.bills.push({label,amt}); renderHud(); }
+function logClear(){ $("log").innerHTML=""; }
+function log(s){ const el=$("log"); const d=document.createElement("div"); d.innerHTML=s; el.appendChild(d); el.scrollTop=el.scrollHeight; }
+
+/* ===== player actions ===== */
+function selBuster(){ return M.busters[M.sel]; }
+function setMode(m){ if(M.over)return; M.mode=m; renderHud(); AC.blip();
+ const b=selBuster();
+ const msgs={move:"🚶 Move — tap a glowing tile (up to 4 steps, 1 AP).",
+  stream:"⚡ Stream — tap Slimer (range 5, line of sight). Drains 25, drags 1 tile when wrangleable.",
+  scan:"🔬 PKE Scan — tap within 3 tiles with sight. Reads the ghost, unlocks the weakness (+5 drain).",
+  trap:"▣ Deploy trap — tap a gold tile next to the buster."};
+ if(m==="trap"&&M.stock[b.name]<=0){M.mode="move";renderHud();log("▣ No traps left in "+b.name+"'s hands. Winston carries two for a reason.");return;}
+ drawStatus(msgs[m]||""); }
+function drawStatus(s){ $("btns").dataset.status=s; renderBtns(); }
+function tapTile(t){ if(!t||M.over)return; const b=selBuster(); const g=M.ghost;
+ if(M.mode==="move"){
+  if(t.x===b.x&&t.y===b.y)return;
+  const r=reachable(b,4*b.ap); const step=r.get(key(t.x,t.y));
+  if(!step){ drawStatus("Can't reach that tile this AP — 4 steps per AP, furniture and friends block."); return; }
+  const path=[]; let k=key(t.x,t.y); while(k){ const s=r.get(k)||{x:t.x,y:t.y,parent:null}; path.unshift(s); k=s.parent; }
+  b.path=path.filter(p=>p.parent!==undefined&&!(p.x===b.x&&p.y===b.y));
+  b.ap--; AC.step(); M.mode="move"; renderHud(); drawStatus(b.name+" moves."); }
+ else if(M.mode==="stream"){
+  if(g.caught){ drawStatus("He's in the trap. The trap did its job."); return; }
+  if(t.x!==g.x||t.y!==g.y){ drawStatus("That's not the ghost. Aim for the big green one."); return; }
+  if(dist(b,g)>5||!los(b,g)){ drawStatus("Out of range or no clear line — 5 tiles, and the stream respects furniture."); return; }
+  if(b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
+  fireStream(b,g); }
+ else if(M.mode==="scan"){
+  if(dist(b,t)>3||!los(b,t)){ drawStatus("Scan reaches 3 tiles with a clear line."); return; }
+  if(b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
+  doScan(b,t); }
+ else if(M.mode==="trap"){
+  if(dist(b,t)!==1||furnAt(t.x,t.y)||occupied(t.x,t.y)||M.traps.some(tr=>tr.x===t.x&&tr.y===t.y)){
+   drawStatus("Traps go on a clear tile right next to the buster."); return; }
+  if(b.role!=="Trapper"&&b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
+  deployTrap(b,t); }
+}
+function pathStepToward(mover,target,steps,avoidOccupied){
+ for(let s=0;s<steps;s++){ const d0=dist(mover,target); if(d0<=1)break;
+  let best=null,bd=d0;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=mover.x+dx,ny=mover.y+dy;
+   if(nx<0||ny<0||nx>=W||ny>=H)continue;
+   if(avoidOccupied&&occupied(nx,ny))continue;
+   if(furnAt(nx,ny))continue;
+   const d=dist({x:nx,y:ny},target); if(d<bd){bd=d;best=[nx,ny];} }
+  if(!best)break; mover.x=best[0]; mover.y=best[1]; onStep(mover); } }
+function fireStream(b,g){
+ b.ap--; M.fired++;
+ const crossed=M.fired>=2; if(crossed&&!M.crossed){M.crossed=true;log("⚡ Don't cross the streams! <span class='fun'>(They crossed the streams. +10 drain.)</span>");}
+ let drain=25+(crossed?10:0)+(M.weakness?5:0)+(b.role==="Wrangler"?5:0);
+ g.stam=Math.max(0,g.stam-drain); g.flash=0.25; g.wob=1;
+ const [gx,gy]=tileToPx(g.x,g.y), [bx,by]=tileToPx(b.x,b.y);
+ FX.beams.push({x1:bx-14,y1:by-30,x2:gx,y2:gy-24,t:0,life:0.55});
+ fSparks(gx,gy-20,16,"#ffb347",4); fFloat(gx,gy-42,"-"+drain,"#ffb347");
+ M.shake=Math.min(9,M.shake+5); AC.proton(0.5); setTimeout(()=>AC.hit(),220);
+ log("⚡ <b>"+b.name+"</b> streams Slimer — −"+drain+" stamina"+(crossed?" (crossed!)":"")+(M.weakness?" (weakness known)":"")+".");
+ // scorch rolls: furniture adjacent to the ghost
+ for(const f of M.furn){ if(f.broken||f.scorched)continue;
+  if(dist(f,g)<=1&&Math.random()<0.35){ f.scorched=true; const amt=Math.round(f.price*0.6/10)*10;
+   addBill("Proton scorch: "+FURN_NAME[f.t],amt); const [fx2,fy2]=tileToPx(f.x,f.y);
+   fFloat(fx2,fy2-30,"$"+amt,"#e88a5a"); fSparks(fx2,fy2-14,8,"#886655",2); AC.thud();
+   log("🔥 The "+FURN_NAME[f.t]+" catches a scorch. <b>$"+amt+"</b> on the invoice."); } }
+ // drag when wrangleable
+ if(g.stam<=50){
+  if(!M.wrangleAnnounced){M.wrangleAnnounced=true;
+   log("🟠 <b>He's wrangleable!</b> Streams now drag him — walk him onto a trap."); fFloat(gx,gy-58,"WRANGLEABLE!","#e8b23a",true); fRing(gx,gy-10,"#e8b23a",60);}
+  const steps=(b.role==="Wrangler"?2:1);
+  const tdx=Math.sign(b.x-g.x),tdy=Math.sign(b.y-g.y);
+  for(let s=0;s<steps;s++){ const nx=g.x+tdx,ny=g.y+tdy;
+   if(Math.abs(b.x-nx)+Math.abs(b.y-ny)>=dist(b,g))break;
+   if(nx<0||ny<0||nx>=W||ny>=H||furnAt(nx,ny)||M.busters.some(u=>u.x===nx&&u.y===ny))break;
+   g.x=nx;g.y=ny; fWisp(tileToPx(nx,ny)[0],tileToPx(nx,ny)[1]-10); }
+  log("🟢 Dragged "+steps+" tile"+(steps>1?"s":"")+" toward <b>"+b.name+"</b>. Positioning <i>him</i> is the game.");
+ }
+ renderHud(); drawStatus("Streamed. "+(g.stam<=50?"He's wrangleable — drag him over a trap and spring it.":"Keep draining — wrangleable at 50."));
+}
+function doScan(b,t){
+ b.ap--; const g=M.ghost;
+ if(t.x===g.x&&t.y===g.y&&!g.caught){
+  M.weakness=true; const [gx,gy]=tileToPx(g.x,g.y); fRing(gx,gy-16,"#5aa7e8",54); fFloat(gx,gy-46,"PKE SCAN","#5aa7e8");
+  AC.tone(880,0.3,"sine",0.07,1320);
+  log("🔬 <b>Egon</b> scans: Class V free-roamer. Appetite: bottomless. Weakness logged <b>(+5 stream drain)</b>.");
+  log("📓 Tobin's entry drafted: 'Slimer-type. Do not let it near the cake.'");
+  if(dist(b,M.pony)<=3){ log("🐴 Secondary contact: the pony. Reading: ...a horse. A large, unbothered horse."); } }
+ else if(t.x===M.pony.x&&t.y===M.pony.y){
+  const [px,py]=tileToPx(M.pony.x,M.pony.y); fRing(px,py-10,"#5aa7e8",40);
+  log("🔬 <b>Egon</b> scans the pony. Reading: ...a horse. A large, unbothered horse. PKE: background. Steve will be pleased."); }
+ else { log("🔬 <b>Egon</b> scans: ambient PKE, cold spots, one gyro article going stale. Nothing actionable there."); }
+ renderHud(); drawStatus("Scan logged."); }
+function deployTrap(b,t){
+ if(b.role!=="Trapper")b.ap--;
+ M.stock[b.name]--; M.traps.push({x:t.x,y:t.y,owner:b.name});
+ const [tx,ty]=tileToPx(t.x,t.y); fRing(tx,ty,"#e8b23a",34); AC.clank();
+ log("▣ <b>"+b.name+"</b> deploys a trap"+(b.role==="Trapper"?" (free action, that's the Trapper perk)":"")+". "+M.stock[b.name]+" left in his hands.");
+ renderHud(); drawStatus("▣ Trap armed. Wrangle him over it, then SPRING."); }
+function springTrap(){
+ const tg=springTargets(); if(!tg.length)return;
+ const b=M.busters.find(u=>u.ap>0&&los(u,M.ghost))||M.busters.find(u=>u.ap>0); if(!b)return;
+ b.ap--; const g=M.ghost; const t=M.traps.find(t2=>dist(t2,g)<=1); M.lastTrap=t;
+ const p=trapChance(g.stam); const roll=Math.random();
+ const [gx,gy]=tileToPx(g.x,g.y);
+ fRing(gx,gy-10,"#e8b23a",70); fSparks(gx,gy-10,20,"#fff0c0",5); AC.clank(); M.shake=8;
+ log("🪤 <b>"+b.name+"</b> springs the trap! ("+Math.round(p*100)+"%)");
+ if(roll<=p){
+  g.caught=true; g.dying=Date.now();
+  log("🪤 <b>TRAP SPRUNG — Slimer contained!</b> The ballroom exhales. Somewhere, a cake is safe.");
+  M.over=true; AC.win(); renderHud();
+  setTimeout(showInvoice,1500);
+ } else {
+  g.stam=Math.min(g.max,g.stam+10);
+  log("🫢 It slipped the spring! <b>Winston</b>: 'Too greedy. Drain him under 40 and it's a sure thing.'");
+  fFloat(gx,gy-52,"ESCAPED!","#e05a4a",true);
+  // enrage: back off two steps away from the trap, break something nearby
+  for(let s=0;s<2;s++){ let best=null,bd=-1;
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=g.x+dx,ny=g.y+dy;
+    if(nx<0||ny<0||nx>=W||ny>=H||furnAt(nx,ny)||M.busters.some(u=>u.x===nx&&u.y===ny))continue;
+    const d=dist({x:nx,y:ny},t); if(d>bd){bd=d;best=[nx,ny];} }
+   if(best){g.x=best[0];g.y=best[1];} }
+  let victim=null,vd=99;
+  for(const f of M.furn){ if(f.broken)continue; const d=dist(f,g); if(d<=1&&d<vd){vd=d;victim=f;} }
+  if(victim){ victim.broken=true; const [fx2,fy2]=tileToPx(victim.x,victim.y);
+   addBill("Trap backlash: "+FURN_NAME[victim.t],victim.price);
+   fFloat(fx2,fy2-30,"$"+victim.price,"#e88a5a"); fSparks(fx2,fy2-12,10,"#9a7a55",3); AC.thud();
+   log("💥 The backlash takes out the "+FURN_NAME[victim.t]+". <b>$"+victim.price+"</b>."); }
+  renderHud(); drawStatus("He's angry and re-wrangled-able. Keep him off the buffet."); }
+}
+function endTurn(){
+ if(M.over)return; const g=M.ghost;
+ // ghost phase
+ let target=M.taunt?M.busters[0]:M.busters.reduce((a,u)=>dist(u,g)<dist(a,g)?u:a);
+ if(M.taunt){ M.taunt=false; log("🎯 Slimer barrels at <b>Peter</b>. 'Yeah! You want some of this?!'"); }
+ if(!g.caught){
+  const wasStreamed=M.fired>0;
+  pathStepToward(g,target,3,true);
+  if(dist(g,target)<=1){ const b=target; b.slimed=true; b.slimedFx=1;
+   fSplat(g.x,g.y); const [gx,gy]=tileToPx(g.x,g.y);
+   fSparks(gx,gy-30,12,"#5adc5a",2.4); AC.squelch(); M.shake=5;
+   fFloat(gx,gy-50,"SLIMED!","#5adc5a",true);
+   log("🟢 <b>"+b.name+" got slimed.</b> −1 AP next round. '+1 AP for a towel.'"); }
+  const nearBuffet=M.furn.some(f=>f.t==="buffet"&&!f.broken&&dist(f,g)<=1);
+  if(nearBuffet&&!wasStreamed&&g.stam<g.max){ g.stam=Math.min(g.max,g.stam+15);
+   const [gx,gy]=tileToPx(g.x,g.y); fCrumbs(gx,gy-26);
+   log("🍽️ Slimer inhaled another tray of hors d'oeuvres. <b>+15 stamina.</b> The caterer has stopped making eye contact."); }
+  else if(!wasStreamed&&g.stam<g.max){ g.stam=Math.min(g.max,g.stam+10);
+   log("👻 Unwrangled, Slimer steadies himself. <b>+10 stamina.</b>"); }
+ }
+ // pony phase
+ const pony=M.pony;
+ if(dist(pony,g)<=2){ let best=null,bd=dist(pony,g);
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=pony.x+dx,ny=pony.y+dy;
+   if(nx<0||ny<0||nx>=W||ny>=H||furnAt(nx,ny)||M.busters.some(u=>u.x===nx&&u.y===ny)||M.traps.some(t=>t.x===nx&&t.y===ny))continue;
+   const d=dist({x:nx,y:ny},g); if(d>bd){bd=d;best=[nx,ny];} }
+  if(best){ pony.x=best[0]; pony.y=best[1]; AC.neigh(); log("🐴 The pony sees Slimer and nopes out of there at a controlled trot."); } }
+ else if(Math.random()<0.6){ const opts=[[1,0],[-1,0],[0,1],[0,-1]].filter(([dx,dy])=>{const nx=pony.x+dx,ny=pony.y+dy;
+   return nx>=0&&ny>=0&&nx<W&&ny<H&&!furnAt(nx,ny)&&!M.busters.some(u=>u.x===nx&&u.y===ny)&&!(g.x===nx&&g.y===ny)&&!M.traps.some(t=>t.x===nx&&t.y===ny);});
+  if(opts.length){ const [dx,dy]=pick(opts); pony.x+=dx; pony.y+=dy;
+   if(Math.random()<0.12)log("🐴 The pony remains unbothered."); } }
+ if(!g.caught){ // rampage: knocks furniture as he rampages
+  for(const f of M.furn){ if(f.broken)continue;
+   if(dist(f,g)<=1&&Math.random()<0.2){ f.broken=true;
+    addBill("Rampage damage: "+FURN_NAME[f.t],f.price);
+    const [fx2,fy2]=tileToPx(f.x,f.y); fSparks(fx2,fy2-12,10,"#9a7a55",3); fPuff(fx2,fy2-8); AC.thud(); M.shake=6;
+    fFloat(fx2,fy2-32,"$"+f.price,"#e88a5a");
+    log("💥 Slimer plows into the "+FURN_NAME[f.t]+". <b>$"+f.price+"</b>."); } } }
+ // round reset
+ if(M.busters.every(b=>b.slimed)){ AC.lose(); showFail(); return; }
+ M.round++;
+ for(const b of M.busters){ b.ap=b.slimed?1:2; b.slimed=false; }
+ M.fired=0; M.crossed=false; M.mode="move"; M.reach=new Map();
+ renderHud(); drawStatus("Round "+M.round+". Your move."+(!g.caught&&g.stam<=50?" He's still wrangleable — get him on a trap.":""));
+}

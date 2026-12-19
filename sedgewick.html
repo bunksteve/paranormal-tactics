@@ -250,6 +250,7 @@ function tapTile(t){ if(!t||M.over)return; const b=selBuster(); const g=M.ghost;
   if(g.caught){ drawStatus("He's in the trap. The trap did its job."); return; }
   if(t.x!==g.x||t.y!==g.y){ drawStatus("That's not the ghost. Aim for the big green one."); return; }
   if(dist(b,g)>5||!los(b,g)){ drawStatus("Out of range or no clear line — 5 tiles, and the stream respects furniture."); return; }
+  if((b.heat||0)>=3){ drawStatus("PACK HOT — vent the pack before you can stream again."); return; }
   if(b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
   fireStream(b,g); }
  else if(M.mode==="scan"){
@@ -273,7 +274,7 @@ function pathStepToward(mover,target,steps,avoidOccupied){
    const d=dist({x:nx,y:ny},target); if(d<bd){bd=d;best=[nx,ny];} }
   if(!best)break; mover.x=best[0]; mover.y=best[1]; onStep(mover); } }
 function fireStream(b,g){
- b.ap--; M.fired++;
+ b.ap--; M.fired++; b.heat=Math.min(3,(b.heat||0)+1); // Session IX: individual pack heat, +1 per stream
  const crossed=M.fired>=2; if(crossed&&!M.crossed){M.crossed=true;log("⚡ Don't cross the streams! <span class='fun'>(They crossed the streams. +10 drain.)</span>");}
  let drain=25+(crossed?10:0)+(M.weakness?5:0)+(b.role==="Wrangler"?5:0);
  g.stam=Math.max(0,g.stam-drain); g.flash=0.25; g.wob=1;
@@ -282,6 +283,7 @@ function fireStream(b,g){
  fSparks(gx,gy-20,16,"#ffb347",4); fFloat(gx,gy-42,"-"+drain,"#ffb347");
  M.shake=Math.min(9,M.shake+5); AC.proton(0.5); setTimeout(()=>AC.hit(),220);
  log("⚡ <b>"+b.name+"</b> streams Slimer — −"+drain+" stamina"+(crossed?" (crossed!)":"")+(M.weakness?" (weakness known)":"")+".");
+ if(b.heat>=3) log("🔥 <b>"+b.name+"'s pack is HOT — 3/3.</b> It won't stream again until it vents (1 AP).");
  // scorch rolls: furniture adjacent to the ghost
  for(const f of M.furn){ if(f.broken||f.scorched)continue;
   if(dist(f,g)<=1&&Math.random()<0.35){ f.scorched=true; const amt=Math.round(f.price*0.6/10)*10;
@@ -302,6 +304,13 @@ function fireStream(b,g){
  }
  renderHud(); drawStatus("Streamed. "+(g.stam<=50?"He's wrangleable — drag him over a trap and spring it.":"Keep draining — wrangleable at 50."));
 }
+function ventPack(){ const b=selBuster(); if(M.over)return; const from=b.heat||0; // Session IX: vent 1 AP, heat −2
+ if(from<=0){ drawStatus("Pack's already cool."); return; }
+ if(b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
+ b.ap--; b.heat=Math.max(0,from-2);
+ const [bx,by]=tileToPx(b.x,b.y); fPuff(bx,by); AC.tone(150,0.35,"sine",0.05,90);
+ log("🌬️ <b>"+b.name+"</b> vents the pack — heat "+from+" → "+b.heat+".");
+ renderHud(); renderBtns(); drawStatus("Vented. Heat "+b.heat+"/3."); }
 function doScan(b,t){
  b.ap--; const g=M.ghost;
  if(t.x===g.x&&t.y===g.y&&!g.caught){
@@ -691,7 +700,7 @@ function renderHud(){
  const cards=M.busters.map((b,i)=>`
   <div class="bcard ${i===M.sel?"sel":""}" data-bsel="${i}">
    <span class="nm">${b.name}</span><span class="role" style="background:${b.chip}">${b.role}</span>
-   <div class="ap">${"●".repeat(b.ap)}${"○".repeat(Math.max(0,2-b.ap))}</div>
+   <div class="ap">${"●".repeat(b.ap)}${"○".repeat(Math.max(0,2-b.ap))}${(b.heat||0)?" 🔥".repeat(b.heat):""}</div>
    <div class="st">${b.slimed?"🟢 slimed — 1 AP next round":b.name==="Winston"?"traps ×"+M.stock[b.name]+" · free deploy":b.name==="Ray"?"steady hands +5 drain":b.name==="Egon"?(M.weakness?"weakness logged (+5 drain)":"scan reveals the weakness"):b.name==="Peter"?"taunt pulls the ghost":""}</div>
   </div>`).join("");
  const pct=Math.round(g.stam/g.max*100);
@@ -714,6 +723,7 @@ function renderBtns(){
   <button data-mode="stream" class="${M.mode==="stream"?"on":""}">⚡ Stream</button>
   <button data-mode="scan" class="${M.mode==="scan"?"on":""}">🔬 Scan</button>
   <button data-mode="trap" class="${M.mode==="trap"?"on":""}">▣ Trap</button>
+  <button id="vent" ${((selBuster().heat||0)>0&&selBuster().ap>0)?"":"disabled"}>🌬️ Vent</button>
   <button id="spring" class="${springTargets().length?"gold":""}" ${st?"":"disabled"}>🪤 Spring!</button>
   ${selBuster().name==="Peter"?`<button id="taunt" ${selBuster().ap>0?"":"disabled"}>🎯 Taunt</button>`:""}
   <button id="end" class="big">End Turn ▶</button>
@@ -722,6 +732,7 @@ function renderBtns(){
   <button id="help">❓</button>`;
  document.querySelectorAll("[data-mode]").forEach(b2=>b2.onclick=()=>setMode(b2.dataset.mode));
  $("spring").onclick=springTrap;
+ $("vent").onclick=ventPack;
  $("end").onclick=endTurn;
  $("restart").onclick=()=>{ startMission(); };
  $("mute").onclick=()=>{ AC.muted=!AC.muted; renderBtns(); if(!AC.muted)AC.blip(); };
@@ -749,7 +760,7 @@ function showHelp(){
   <h2>HOW TO BUST</h2>
   <p style="text-align:left">
   🚶 <b>Move</b> — 4 tiles per AP, 2 AP each. Furniture blocks.<br>
-  ⚡ <b>Stream</b> — range 5, needs line of sight. Drains 25 (+10 crossed, +5 weakness, +5 Ray). Under 50 stamina he's <b>wrangleable</b>: streams drag him toward the shooter. Ray drags 2.<br>
+  ⚡ <b>Stream</b> — range 5, needs line of sight. Drains 25 (+10 crossed, +5 weakness, +5 Ray). Under 50 stamina he's <b>wrangleable</b>: streams drag him toward the shooter. Ray drags 2. Each stream heats the shooter's own pack +1 (0–3, individual — heat 3 can't fire; <b>Vent</b>, 1 AP, sheds 2).<br>
   🔬 <b>Scan</b> (Egon) — reveals the weakness, +5 drain forever.<br>
   ▣ <b>Trap</b> — clear tile next to a buster. Winston deploys free and carries 2.<br>
   🪤 <b>Spring</b> — ghost on/next to a trap, wrangleable: 100% under 25, 75% under 40, 50% under 50.<br>

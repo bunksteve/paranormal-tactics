@@ -62,15 +62,9 @@ window.renderHud=function(){
    <div class="ap">${"●".repeat(b.ap)}${"○".repeat(Math.max(0,2-b.ap))}</div>
    <div class="st">${b.name==="Winston"?"traps ×"+M.stock[b.name]+" · free deploy":b.name==="Ray"?"steady hands +5 drain":b.name==="Egon"?"PKE meter live":"hunts hungry"}</div>
   </div>`).join("");
- const h=M.heat!=null?M.heat:M.hunt.heat;
- const heat=M.hunt.heat;
- const stage=heat>=90?3:heat>=70?2:heat>=40?1:0;
- const pct=Math.min(100,heat);
  $("hud").innerHTML=cards+`
   <div class="gcard">
-   <span class="nm">PKE METER</span> <span style="font-size:11px;color:#c9bfa5">disturbance clock</span>
-   <div class="bar" style="border-color:#5aa7e8"><i style="width:${pct}%;background:${stage>=2?"#e05a4a":stage>=1?"#e8b23a":"#5aa7e8"}"></i></div>
-   <span class="wtag">${STAGE_NAMES[stage]}</span>
+   <span class="nm">PKE METER</span> <span style="font-size:11px;color:#c9bfa5">hidden meter — the room tells the rest</span>
    <div class="meta">Hunt round ${M.hunt.round} · damage so far <b style="color:#e8b23a">$${M.bills.reduce((a,b2)=>a+b2.amt,0).toLocaleString()}</b> · evidence: ${M.hunt.residualFound+M.hunt.anomalies+M.hunt.tracesFound}</div>
   </div>`;
  if(window.__artInjectPortraits)window.__artInjectPortraits();
@@ -100,7 +94,7 @@ function huntSetMode(m){ if(M.over)return; M.mode=m; renderHud(); AC.blip();
  const msgs={move:"🚶 Move — tap a glowing tile (4 steps per AP).",
   hscan:"🔬 PKE Scan — tap a tile or prop within 3, clear sight. Reads ambient / residual / active.",
   hinspect:"🔎 Inspect — tap a prop NEXT to the buster. Precise. Loud.",
-  hobserve:"👀 Observe — tap a tile within 4, clear sight. Watch. Quiet."};
+  hobserve:"👀 Observe — tap a tile within 4, clear sight. Watch. Quiet. Commits your remaining turn."};
  drawStatus(msgs[m]||""); }
 
 /* ---------- hunt click resolution ---------- */
@@ -114,14 +108,16 @@ window.tapTile=function(t){
   if(b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
   b.ap--; M.hunt.scans++; M.hunt.heat=Math.min(100,M.hunt.heat+6);
   const [px,py]=tileToPx(t.x,t.y); fRing(px,py-8,"#5aa7e8",44); AC.tone(660,0.25,"sine",0.06,990);
+  M.hunt.scanLog=M.hunt.scanLog||{}; const sk=t.x+","+t.y; const rescan=(M.hunt.scanLog[sk]===M.hunt.relocations); // Session IX: rescan unchanged spot = no new info
+  M.hunt.scanLog[sk]=M.hunt.relocations;
   const d=dist(t,M.hunt.hide);
   const tr=M.hunt.traces.some(tr2=>dist(tr2,t)<=1);
   const res=M.hunt.residual.some(r=>r.x===t.x&&r.y===t.y);
-  let reading="";
+  let reading=rescan?"NO NEW INFO — the meter has read this spot already, and nothing here has moved since.":"";
   if(d<=1) reading="ACTIVE — <b>very close</b>. The meter is singing.";
   else if(d===2) reading="ACTIVE — faint. Something in the room has a pulse.";
   else if(res){ reading="RESIDUAL — cold. Activity happened <b>here</b>, past tense.";
-   if(!M.hunt.residualFound){ M.hunt.log.push({tag:"reconstructed",text:"First residual read at ("+t.x+","+t.y+")."}); } M.hunt.residualFound++; }
+   if(!M.hunt.residualFound){ M.hunt.log.push({tag:"reconstructed",text:"First residual read at ("+t.x+","+t.y+")."}); } if(!rescan)M.hunt.residualFound++; }
   else if(tr) reading="RESIDUAL — <b>fresh slime</b>. A trail. It moves.";
   else reading="AMBIENT — catering dust and one dead battery.";
   log("🔬 <b>"+b.name+"</b> scans ("+t.x+","+t.y+"): "+reading);
@@ -148,7 +144,7 @@ window.tapTile=function(t){
  if(M.mode==="hobserve"){
   if(dist(b,t)>4||!los(b,t)){ drawStatus("Observe reaches 4 tiles with a clear line."); return; }
   if(b.ap<=0){ drawStatus(b.name+" is out of actions."); return; }
-  b.ap--; M.hunt.observes++; M.hunt.heat=Math.min(100,M.hunt.heat+3);
+  b.ap=0; M.hunt.observes++; M.hunt.heat=Math.min(100,M.hunt.heat+3); // Session IX: Observe consumes ALL remaining AP
   const d=dist(t,M.hunt.hide);
   if(d<=2){
    if(Math.random()<0.65){ M.hunt.anomalies++;
@@ -173,7 +169,7 @@ window.endTurn=function(){
 function huntEndTurn(){
  M.busters.forEach(b=>{ b.ap=2; });
  M.hunt.round++; M.mode="move";
- M.hunt.heat=Math.min(100,M.hunt.heat+2+(new URLSearchParams(location.search).get("fast")?38:0));
+ M.hunt.heat=Math.min(100,M.hunt.heat+(new URLSearchParams(location.search).get("fast")?38:0)); // Session IX: no fixed turn count — investigation + ghost behavior only
  checkStage();
  if(huntOn()) drawStatus("Hunt round "+M.hunt.round+". "+selBuster().name+"'s move.");
  renderHud(); renderBtns(); saveState();
@@ -185,12 +181,12 @@ function checkStage(){
   M.hunt.stage=st;
   if(st===1){
    M.shake=3; AC.thud();
-   log("🟡 <b>UNEASE.</b> The chandelier sways. Nobody touched it. A palm shivers in dead air.");
+   log("🟡 The chandelier sways. Nobody touched it. A palm shivers in dead air.");
    const pl=M.furn.find(f=>f.t==="plant");
    if(pl){ const [px,py]=tileToPx(pl.x,pl.y); fFloat(px,py-40,"shivers","#8a6adf"); } }
   else if(st===2){
    M.shake=5; AC.noise(0.4,0.12,300,90);
-   log("🟠 <b>ACTIVITY.</b> The lights gutter. Something heavy slides across the parquet, one long line.");
+   log("🟠 The lights gutter. Something heavy slides across the parquet, one long line.");
    if(M.hunt.relocations<2) relocateGhost(); }
   else if(st===3){ revealGhost("manifested"); }
  }
@@ -200,6 +196,7 @@ function relocateGhost(){
   &&!M.hunt.residual.some(r=>r.x===c[0]&&r.y===c[1]));
  if(!opts.length)return;
  const dest=opts[Math.floor(Math.random()*opts.length)];
+ M.hunt.heat=Math.min(100,M.hunt.heat+8); // ghost behavior feeds the hidden clock
  // BFS path from a free tile near the old prop to a free tile near the new prop
  const start=freeNear(M.hunt.hide), goal=freeNear({x:dest[0],y:dest[1]});
  if(!start||!goal)return;
@@ -234,7 +231,7 @@ function revealGhost(reason){
  const g=M.ghost;
  g.x=spot.x; g.y=spot.y; g.fx=spot.x; g.fy=spot.y;
  M.round=1; M.mode="move"; M.reach=new Map();
- M.busters.forEach(b=>{ b.ap=2; b.fx=b.x; b.fy=b.y; b.path=[]; });
+ M.busters.forEach(b=>{ b.fx=b.x; b.fy=b.y; b.path=[]; }); // Session IX: remaining AP carries into combat — no refill, no bonus round
  const [gx,gy]=tileToPx(g.x,g.y);
  fSparks(gx,gy-24,26,"#5adc5a",4.2); fRing(gx,gy-12,"#5adc5a",70); fFloat(gx,gy-58,"REVEALED!","#5adc5a",true);
  M.shake=9; AC.squelch(); setTimeout(()=>AC.win(),250);
@@ -307,7 +304,7 @@ window.showHelp=function(){
   🚶 <b>Move</b> — 4 tiles per AP, 2 AP each.<br>
   🔬 <b>Scan</b> — coarse, honest. Ambient / residual / active by real proximity. Raises the clock a little.<br>
   🔎 <b>Inspect</b> — hands on a prop, adjacent only. Precise. Raises the clock a lot.<br>
-  👀 <b>Observe</b> — watch a spot. Quiet evidence: movement, trails. Raises the clock almost none.<br>
+  👀 <b>Observe</b> — watch a spot. Quiet evidence: movement, trails. Commits your remaining turn.<br>
   The <b>Disturbance Clock</b> climbs as you investigate: Quiet → Unease → Activity → Manifestation. Poke too hard and he stops hiding — and repositions on his own, leaving slime you can follow.<br>
   Where the squad stands at the reveal is where combat starts. <b>No free re-deploy.</b></p>
   <p style="text-align:left">
@@ -328,7 +325,7 @@ window.showTitle=function(){
  overlay(`
   <h2>JOB 1 · PHASE 1<br><span class="o">THE SEDGEWICK BALLROOM — THE HUNT</span></h2>
   <p><b>Client brief:</b> <i>"The ballroom's been acting strange. Noises after closing. Somebody says the buffet moved."</i></p>
-  <p><b>HUNT → REVEAL → WRANGLE → TRAP → BILL.</b> The ghost is hiding in something ordinary. Scan for the truth, inspect for the catch, observe for the cheap tell. Every investigation winds the clock: Unease, then Activity, then he stops hiding on his own terms.</p>
+  <p><b>HUNT → REVEAL → WRANGLE → TRAP → BILL.</b> The ghost is hiding in something ordinary. Scan for the truth, inspect for the catch, observe for the cheap tell. Every investigation winds a hidden clock — the room tells the rest: a swaying chandelier, a shivering palm, guttering lights. Rescanning a spot nothing has touched teaches you nothing.</p>
   <p>Where you're standing when he shows is where you fight from. <b>Then: stream, wrangle, spring, invoice.</b> Fee $5,000, every broken chair off the top.</p>
   <p class="tiny">Yes, there is a party pony. No, you may not bill the pony. — Janine</p>
   <p><button class="big" id="go">🔦 Start the hunt</button></p>

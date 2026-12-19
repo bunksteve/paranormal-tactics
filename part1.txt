@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghostbusters: Paranormal Tactics — The Sedgewick Ballroom (Fancy Slice)</title>
+<style>
+:root{
+ --ink:#14100a; --paper:#f4ead2; --paper2:#f6eed9; --orange:#ff8c2e; --green:#5adc5a;
+ --gold:#e8b23a; --blue:#5aa7e8; --red:#e05a4a; --bg:#0e0b08;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--paper);
+ font-family:"Trebuchet MS",Verdana,sans-serif;}
+.wrap{max-width:1040px;margin:0 auto;padding:10px 10px 40px;}
+h1{font-size:clamp(18px,3.4vw,26px);margin:6px 0 2px;letter-spacing:.5px;}
+h1 .o{color:var(--orange);}
+.sub{font-size:12.5px;color:#c9bfa5;margin-bottom:8px;}
+.hud{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;}
+.bcard{flex:1 1 120px;min-width:118px;cursor:pointer;background:#1a140e;border:3px solid var(--ink);
+ border-radius:8px;padding:6px 8px;box-shadow:3px 3px 0 #000;position:relative;user-select:none;}
+.bcard.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),3px 3px 0 #000;}
+.bcard.dead{opacity:.45;}
+.bcard .nm{font-weight:bold;font-size:13px;}
+.bcard .role{font-size:10px;padding:1px 6px;border-radius:9px;border:2px solid var(--ink);color:var(--ink);font-weight:bold;margin-left:4px;}
+.bcard .ap{margin-top:4px;font-size:11px;letter-spacing:2px;}
+.bcard .st{font-size:10.5px;color:#e8d9b0;margin-top:2px;min-height:13px;}
+.gcard{flex:2 1 260px;background:#141d12;border:3px solid var(--ink);border-radius:8px;padding:6px 10px;box-shadow:3px 3px 0 #000;}
+.gcard .nm{font-weight:bold;font-size:13px;color:#a8e8a0;}
+.bar{height:14px;background:#241b10;border:2px solid var(--ink);border-radius:7px;overflow:hidden;margin-top:4px;}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#7ee2a8,#5adc5a 55%,#d8e85a 75%,#e05a4a);transition:width .3s;}
+.bar.wrangle i{animation:pulse 0.9s infinite;}
+@keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.5)}}
+.wtag{display:none;font-size:10px;font-weight:bold;color:var(--gold);margin-top:2px;}
+.gcard.wr .wtag{display:inline;}
+.meta{font-size:11px;color:#c9bfa5;margin-top:3px;}
+canvas#cv{display:block;width:100%;height:auto;background:#0a0806;border:4px solid var(--ink);
+ border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.6);touch-action:manipulation;}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px;}
+button{font-family:inherit;font-weight:bold;font-size:14px;color:var(--ink);background:var(--paper);
+ border:3px solid var(--ink);border-radius:9px;padding:9px 14px;cursor:pointer;box-shadow:3px 3px 0 #000;min-height:44px;}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #000;}
+button.on{background:var(--orange);}
+button.gold{background:var(--gold);}
+button:disabled{opacity:.4;cursor:default;}
+button.big{background:var(--orange);font-size:16px;}
+#log{background:#141008;border:3px solid var(--ink);border-radius:8px;padding:8px 10px;min-height:70px;
+ max-height:150px;overflow-y:auto;font-size:12.5px;line-height:1.55;color:#e8dcb8;}
+#log b{color:var(--gold);}
+#log .fun{color:#a8e8a0;}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+ background:rgba(8,6,4,.72);border-radius:10px;z-index:5;}
+#overlay.hide{display:none;}
+.card{background:var(--paper2);color:var(--ink);border:4px solid var(--ink);border-radius:12px;
+ padding:18px 22px;max-width:520px;width:92%;box-shadow:6px 6px 0 #000;text-align:center;
+ background-image:radial-gradient(#00000012 1px,transparent 1.4px);background-size:9px 9px;}
+.card h2{margin:2px 0 6px;font-size:clamp(20px,4vw,30px);letter-spacing:1px;}
+.card h2 .o{color:#c25712;}
+.card p{font-size:13.5px;line-height:1.55;margin:6px 0;}
+.card .tiny{font-size:11px;color:#5a4a2a;}
+.receipt{font-family:"Courier New",monospace;text-align:left;background:var(--paper2);color:var(--ink);
+ border:4px solid var(--ink);border-radius:8px;padding:14px 16px;max-width:460px;width:94%;
+ box-shadow:6px 6px 0 #000;transform:rotate(-.6deg);font-size:13px;line-height:1.5;}
+.receipt h2{font-size:16px;margin:0 0 2px;text-align:center;letter-spacing:2px;}
+.receipt .rule{border-top:2px dashed var(--ink);margin:6px 0;}
+.receipt table{width:100%;border-collapse:collapse;}
+.receipt td{padding:2px 0;vertical-align:top;}
+.receipt td:last-child{text-align:right;white-space:nowrap;}
+.receipt .tot{font-weight:bold;font-size:15px;}
+.receipt .quip{font-style:italic;font-size:12px;text-align:center;color:#5a4a2a;}
+.screenbox{position:relative;}
+@media (max-width:560px){ .bcard{min-width:46%;} button{font-size:12.5px;padding:8px 10px;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>🚫👻 GHOSTBUSTERS: <span class="o">PARANORMAL TACTICS</span></h1>
+ <div class="sub">Fancy slice — Job 1: the Sedgewick ballroom, the original four, one Class V, one pony. Wrangle → drag → trap. Mind the furniture: the invoice is watching.</div>
+ <div class="hud" id="hud"></div>
+ <div class="screenbox">
+  <canvas id="cv" width="960" height="600"></canvas>
+  <div id="overlay"><div class="card" id="ovcard"></div></div>
+ </div>
+ <div class="btns" id="btns"></div>
+ <div id="log"></div>
+ <div class="sub" style="margin-top:8px;">Unofficial fan game, made for love, played by one guy. Not affiliated with or endorsed by the Ghostbusters rights holders.</div>
+</div>
+<script>
+"use strict";
+/* =====================================================================
+   GHOSTBUSTERS: PARANORMAL TACTICS — THE SEDGEWICK BALLROOM (fancy slice)
+   Spec (locked, design doc v0.5): original four playable, slight isometric
+   ballroom, wrangle-drag-trap, invoice score screen, pony. Juice: particle
+   FX, crackling proton beams, splats, shake, chandelier light, synth sfx.
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ri=(a,b)=>Math.floor(rnd(a,b+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const key=(x,y)=>x+","+y;
+const dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+/* ===== synth audio (all original, tiny, mutable) ===== */
+const AC={ctx:null,muted:false,
+ ready(){ if(!this.ctx){ try{ this.ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return this.ctx; },
+ env(g,t,a,d){ g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(Math.max(0.001,a),t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+d); },
+ tone(f,d,type,vol,slide){ if(this.muted)return; const c=this.ready(); if(!c)return; const t=c.currentTime;
+  const o=c.createOscillator(),g=c.createGain(); o.type=type||"square"; o.frequency.setValueAtTime(f,t);
+  if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,slide),t+d);
+  this.env(g,t,vol||0.12,d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+d+0.05); },
+ noise(d,vol,fc,slideFc){ if(this.muted)return; const c=this.ready(); if(!c)return; const t=c.currentTime;
+  const n=Math.floor(c.sampleRate*d), b=c.createBuffer(1,n,c.sampleRate), ch=b.getChannelData(0);
+  for(let i=0;i<n;i++)ch[i]=Math.random()*2-1;
+  const s=c.createBufferSource(); s.buffer=b;
+  const f=c.createBiquadFilter(); f.type="lowpass"; f.frequency.setValueAtTime(fc||1200,t);
+  if(slideFc)f.frequency.exponentialRampToValueAtTime(Math.max(40,slideFc),t+d);
+  const g=c.createGain(); this.env(g,t,vol||0.15,d);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t); },
+ blip(){ this.tone(620,0.06,"square",0.05,880); },
+ step(){ this.noise(0.05,0.04,900); },
+ proton(d){ if(this.muted)return; const c=this.ready(); if(!c)return; const t=c.currentTime;
+  const o=c.createOscillator(); o.type="sawtooth"; o.frequency.setValueAtTime(170,t);
+  o.frequency.linearRampToValueAtTime(230+Math.random()*90,t+d);
+  const l=c.createOscillator(); l.frequency.value=25; const lg=c.createGain(); lg.gain.value=55;
+  l.connect(lg); lg.connect(o.frequency);
+  const g=c.createGain(); this.env(g,t,0.08,d); o.connect(g); g.connect(c.destination);
+  o.start(t); l.start(t); o.stop(t+d+0.05); l.stop(t+d+0.05); },
+ hit(){ this.noise(0.16,0.18,2400,300); this.tone(300,0.14,"sawtooth",0.07,90); },
+ squelch(){ this.noise(0.24,0.16,700,180); this.tone(150,0.2,"sine",0.05,70); },
+ clank(){ this.tone(1350,0.05,"square",0.11,900); this.noise(0.12,0.13,3000,400);
+  setTimeout(()=>this.tone(210,0.24,"square",0.09,110),60); },
+ thud(){ this.noise(0.2,0.2,500,120); this.tone(90,0.18,"sine",0.14,45); },
+ neigh(){ if(this.muted)return; const c=this.ready(); if(!c)return; const t=c.currentTime;
+  const o=c.createOscillator(); o.type="sawtooth";
+  for(let i=0;i<6;i++)o.frequency.setValueAtTime(i%2?520:720,t+i*0.055);
+  const g=c.createGain(); this.env(g,t,0.07,0.38); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+0.45); },
+ win(){ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>this.tone(f,0.18,"triangle",0.11),i*130)); },
+ lose(){ [392,330,262,196].forEach((f,i)=>setTimeout(()=>this.tone(f,0.22,"sawtooth",0.09),i*180)); }
+};
+
+/* ===== board ===== */
+const W=12,H=10,CW=960,CH=600;
+const TW=62,TH=31,OX=300,OY=60; // fallback iso (only if art missing)
+const FLOOR={tl:[215,225],tr:[745,215],br:[915,580],bl:[45,580]};
+const SQUAD=[
+ {name:"Peter", role:"Face",     chip:"#e05a4a", x:4,y:9, perk:"taunt"},
+ {name:"Ray",   role:"Wrangler", chip:"#d68910", x:5,y:9, perk:"wrangle"},
+ {name:"Egon",  role:"Scientist",chip:"#5aa7e8", x:6,y:9, perk:"scan"},
+ {name:"Winston",role:"Trapper", chip:"#1e8449", x:7,y:9, perk:"traps"}
+];
+const FURN_DEF=[
+ {t:"buffet",x:5,y:1},{t:"buffet",x:6,y:1},{t:"buffet",x:7,y:1},
+ {t:"piano", x:0,y:4},{t:"piano", x:1,y:4},{t:"piano", x:0,y:5},{t:"piano", x:1,y:5},
+ {t:"table", x:1,y:2},{t:"table", x:10,y:2},{t:"table", x:1,y:7},{t:"table", x:10,y:7},
+ {t:"table", x:3,y:3},{t:"table", x:8,y:3},{t:"table", x:3,y:6},{t:"table", x:8,y:6},
+ {t:"bar",   x:11,y:3},{t:"bar",  x:11,y:4},{t:"bar",  x:11,y:5},
+ {t:"plant", x:2,y:0},{t:"plant", x:9,y:0},{t:"plant", x:2,y:9},{t:"plant", x:9,y:9}
+];
+const FURN_PRICE={table:250,buffet:400,piano:1800,bar:600,plant:150};
+const FURN_NAME={table:"round table",buffet:"buffet table",piano:"grand piano",bar:"the bar",plant:"potted palm"};
+const TRAP_STOCK={Peter:1,Ray:1,Egon:1,Winston:2};
+function trapChance(st){ return st<=25?1 : st<=40?0.75 : st<=50?0.5 : 0; }
