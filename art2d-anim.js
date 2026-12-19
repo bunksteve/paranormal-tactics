@@ -128,7 +128,7 @@ window.drawSlimer = function(g){
 
 window.drawTrap = function(t){
   if (!M || !allOk()){ artTrap(t); return; }
-  const pp = tileToPx(t.x, t.y);
+  const pp = tileToPx(t.x, t.y), sc = tileScale(t.y);
   const closed = M.lastTrap && M.lastTrap.x === t.x && M.lastTrap.y === t.y && M.ghost.caught;
   const im = closed ? IMGS['trapclosed'] : IMGS['trapopen'];
   if (!okImg(im)){ artTrap(t); return; }
