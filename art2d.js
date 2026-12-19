@@ -232,8 +232,7 @@ try {
     '.art2-port.art2-ghost{object-position:50% 18%}';
   document.head.appendChild(st);
 } catch(e){}
-window.renderHud = function(){
-  oldHud();
+window.__artInjectPortraits = function(){
   try {
     if (!M) return;
     const cards = document.querySelectorAll('.bcard');
@@ -250,4 +249,5 @@ window.renderHud = function(){
     }
   } catch(e){}
 };
+window.renderHud = function(){ oldHud(); window.__artInjectPortraits(); };
 })();
