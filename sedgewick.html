@@ -414,11 +414,11 @@ function update(dt){
  }
  const g=M.ghost; g.fx+=(g.x-g.fx)*0.2; g.fy+=(g.y-g.fy)*0.2;
  g.wob*=0.9; g.flash*=0.92;
- if(!g.caught&&Math.random()<0.3){ const [gx,gy]=tileToPx(g.x,g.y); fWisp(gx,gy-20); }
+ if(!g.caught&&!(window.huntOn&&window.huntOn())&&Math.random()<0.3){ const [gx,gy]=tileToPx(g.x,g.y); fWisp(gx,gy-20); }
  M.pony.fx+=(M.pony.x-M.pony.fx)*0.18; M.pony.fy+=(M.pony.y-M.pony.fy)*0.18; M.pony.hop*=0.86;
  if(Math.random()<0.006)AC.neigh();
  // buffet steam
- for(const f of M.furn){ if(f.t==="buffet"&&!f.broken&&Math.random()<0.02){ const [px,py]=tileToPx(f.x,f.y); fWisp(px,py-26); } }
+ for(const f of M.furn){ if(f.t==="buffet"&&!f.broken&&!(window.huntOn&&window.huntOn())&&Math.random()<0.02){ const [px,py]=tileToPx(f.x,f.y); fWisp(px,py-26); } }
  if(furnAt(g.x,g.y)){} // ghosts do not stand in furniture; safety no-op
  // particles
  for(const a of [FX.sparks,FX.wisps,FX.puffs]){

@@ -109,7 +109,8 @@ window.drawBusterF = function(b){
 function artSlimerSeep(g){
   const st = (M.hunt && M.hunt.stage) || 0;
   if (st >= 1){
-    const pp = tileToPx(g.fx, g.fy);
+    const hp = (M.hunt && M.hunt.hide) ? tileToPx(M.hunt.hide.x, M.hunt.hide.y) : tileToPx(g.fx, g.fy);
+    const pp = hp;
     const a = (0.05 + 0.03 * Math.sin(Date.now()/900)) * st;
     ctx.save(); ctx.globalAlpha = Math.max(0.03, a);
     ctx.fillStyle = '#5adc5a';
