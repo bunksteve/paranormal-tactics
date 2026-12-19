@@ -62,7 +62,7 @@ function streamOk(b){
 }
 
 window.drawBusterF = function(b){
-  if (!M || !allOk()){ artBuster(b); return; }
+  if (!M){ artBuster(b); return; }
   const pp = tileToPx(b.fx, b.fy), cx = pp[0], cy = pp[1];
   const sc = tileScale(b.y);
   const face = trackFace(b);
@@ -108,7 +108,7 @@ window.drawBusterF = function(b){
 
 const GT2 = { x:null, y:null, t:0 };
 window.drawSlimer = function(g){
-  if (!M || !allOk()){ artSlimer(g); return; }
+  if (!M){ artSlimer(g); return; }
   if (g.caught && Date.now() - g.dying > 900) return;
   const pp = tileToPx(g.fx, g.fy), cx = pp[0], cy = pp[1];
   const sc = tileScale(g.y)*1.15;
@@ -143,7 +143,7 @@ window.drawSlimer = function(g){
 };
 
 window.drawTrap = function(t){
-  if (!M || !allOk()){ artTrap(t); return; }
+  if (!M){ artTrap(t); return; }
   const pp = tileToPx(t.x, t.y), sc = tileScale(t.y);
   const closed = M.lastTrap && M.lastTrap.x === t.x && M.lastTrap.y === t.y && M.ghost.caught;
   const im = closed ? IMGS['trapclosed'] : IMGS['trapopen'];
