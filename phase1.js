@@ -48,6 +48,7 @@ function enterHunt(){
  log("🚶 <b>HUNT</b>: Move / PKE Scan (coarse, honest) / Inspect props (close, precise) / Observe (quiet evidence).");
  log("👻 He is hiding in one of the ordinary things. The chandelier is too obvious. He knows that.");
  M.mode="move";
+ renderHud();
  saveState();
  drawStatus("The hunt is on. Pick a buster. Something in this room is not furniture.");
 }
@@ -248,18 +249,7 @@ function revealGhost(reason){
 }
 
 /* ---------- render layer: hidden ghost + hunt overlay ---------- */
-window.drawSlimer=function(g){
- if(huntOn()){
-  // faint deniable seep under the hiding prop, grows with the clock
-  const st=M.hunt.stage;
-  if(st>=1){ const [cx,cy]=tileToPx(g.x,g.y);
-   const a=(0.05+0.03*Math.sin(Date.now()/900))*(st);
-   ctx.save(); ctx.globalAlpha=Math.max(0.03,a);
-   ctx.fillStyle="#5adc5a"; ctx.beginPath();
-   ctx.ellipse(cx,cy+6,26,9,0,0,7); ctx.fill(); ctx.restore(); }
-  return; }
- baseDrawSlimer(g);
-};
+window.drawSlimer=function(g){ baseDrawSlimer(g); }; // seep handled inside art2d-anim (hunt guard)
 window.paint=function(){ basePaint(); if(huntOn())drawHuntOverlay(); };
 function drawHuntOverlay(){
  if(!M||M.over)return;

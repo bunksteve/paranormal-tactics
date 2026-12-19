@@ -106,8 +106,20 @@ window.drawBusterF = function(b){
   }
 };
 
+function artSlimerSeep(g){
+  const st = (M.hunt && M.hunt.stage) || 0;
+  if (st >= 1){
+    const pp = tileToPx(g.fx, g.fy);
+    const a = (0.05 + 0.03 * Math.sin(Date.now()/900)) * st;
+    ctx.save(); ctx.globalAlpha = Math.max(0.03, a);
+    ctx.fillStyle = '#5adc5a';
+    ctx.beginPath(); ctx.ellipse(pp[0], pp[1] + 6, 26, 9, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+}
 const GT2 = { x:null, y:null, t:0 };
 window.drawSlimer = function(g){
+  if (M && M.hunt && !M.hunt.revealed){ artSlimerSeep(g); return; }
   if (!M){ artSlimer(g); return; }
   if (g.caught && Date.now() - g.dying > 900) return;
   const pp = tileToPx(g.fx, g.fy), cx = pp[0], cy = pp[1];
