@@ -96,7 +96,7 @@ cv.addEventListener('pointerdown',e=>{if(state==='trapped')return;const p=toGame
  sel.tx=Math.max(180,Math.min(1450,p.x));sel.ty=Math.max(470,Math.min(920,p.y));sel.moving=true;});
 function drawSprite(name,face,frame,x,y,h,flip){const im=imgs[name+'_'+face];if(!im.complete)return;
  const w=h*0.8;ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,1);
- ctx.drawImage(im,frame*192,0,192,240,-w/2,-h,w,h);ctx.restore();}
+ ctx.drawImage(im,frame*192,0,192,240,-w/2,-h+26,w,h);ctx.restore();}
 let last=performance.now();
 function loop(now){const dt=Math.min(50,now-last);last=now;
  ctx.fillStyle='#120e1c';ctx.fillRect(0,0,cv.width,cv.height);
