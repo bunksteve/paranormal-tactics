@@ -1,0 +1,15 @@
+SAMPLE TURN TRACE — Sedgewick Ballroom (Phase 1)
+Round 3, Disturbance: UNEASE. Squad hunting; Slimer hidden in serving cart (unknown to player).
+
+PLAYER PHASE
+- Egon (2 AP): PKE Scan (1 AP) -> reading 71, strong, west side. Move 3 tiles toward banquet tables (1 AP).
+- Ray (2 AP): Move 4 tiles to cover the stage steps (1 AP). Observe (commits remaining 1 AP) watching piano + serving cart.
+- Peter (2 AP): Inspect side table (1 AP) -> cold to touch, RESIDUAL energy. Move 2 tiles (1 AP).
+- Winston (2 AP): Move 4 tiles (1 AP). Deploy trap near dance floor center (1 AP). [Geometry being earned.]
+
+GHOST PHASE
+- Disturbance rises (inspections + proximity). Slimer relocates serving cart -> coat rack.
+- Trace: Ray, Observing, witnesses a serving tray shift. Evidence logged: "something moved near the cart."
+- No attack. Ghost telegraphs only.
+
+Round 4: player repositions based on evidence. Reveal later preserves all positions/AP exactly as arranged.

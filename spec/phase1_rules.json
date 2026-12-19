@@ -1,0 +1,37 @@
+{
+  "version": "1.0-locked-2026-12-19",
+  "authority": "Co-Writer Court Sessions VIII-IX, approved by Steve. HTML builds are behavior reference; this file wins conflicts.",
+  "mission": "Sedgewick Ballroom: hunt -> reveal -> wrangle -> trap -> invoice",
+  "camera": {"projection": "isometric", "elevation_deg": 35, "style": "painterly 2D backdrop/props + rigged 3D characters, warm key / cool fill / rim, Slimer emissive"},
+  "turn_structure": {"ap_per_buster": 2, "phases": ["player", "ghost"]},
+  "actions": {
+    "move": {"ap": 1, "tiles": 4},
+    "pke_scan": {"ap": 1, "info": "coarse proximity; ambient/residual/active; never arbitrary lies; rescan unchanged location = no new info"},
+    "inspect": {"ap": 1, "range": "adjacent prop"},
+    "observe": {"ap": "all remaining, min 1", "effect": "watch field of view until next player phase; witness evidence/movement; no reaction attack Phase 1"},
+    "proton_stream": {"ap": 1, "heat": "+1 individual"},
+    "deploy_trap": {"ap": 1},
+    "spring_trap": {"ap": 1},
+    "vent_pack": {"ap": 1, "heat": "-2"}
+  },
+  "heat": {"range": [0, 3], "individual": true, "at_max_cannot_fire": true, "shared_meter": false},
+  "hunt": {
+    "ghost_hidden_in": "1 of ~8 mundane props, never the big obvious item",
+    "residual_sources": "1-2, evidence not deception",
+    "disturbance": {"states": ["quiet", "unease", "activity"], "meter_visible": false,
+      "drivers": "player disturbance + ghost behavior, never fixed turn count",
+      "ghost_strength_escalation": false},
+    "ghost_relocation": {"allowed": true, "leaves_trace": true, "interceptable": true}
+  },
+  "reveal": {"preserve_geometry": true, "preserve_remaining_ap": true,
+    "free_reaction_shot": false, "bonus_positioning_round": false, "surprise_attack": false,
+    "ghost_telegraphs": true},
+  "combat": {"capture_not_kill": true, "wrangle_drag_trap": true,
+    "property_damage_tracked": true, "invoice": "fee - damage", "debrief": "Janine: Witnessed/Reconstructed/Confirmed"},
+  "permadeath": "rare/story-only; routine wipe = incapacitation/retrieval",
+  "ironman": "Ain't Afraid autosave",
+  "scope_out": ["new ghost families", "research tree", "payroll sim", "city map", "client patience penalties"],
+  "acceptance_test": "Transition Test: hunt positioning drives first combat decisions; one continuous tactical experience",
+  "handedness": {"all_right_handed_except": "Ray/Stantz left-handed"},
+  "sprite_spec": {"canvas": "512x640", "anchor": [0.5, 0.772], "baseline_y": 494}
+}
