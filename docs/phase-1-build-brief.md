@@ -40,3 +40,13 @@ Proves the full loop. Everything else is Phase 2+.
 Research trees, recruits, payroll sim, multi-room, other families, campaign. Phase 2 = the loop, Phase 3 = the epic.
 
 Thesis: GHOSTS CHEAT. SCIENCE CHEATS BACK. SOMEBODY HAS TO PAY FOR THE REFRIGERATOR. JANINE HAS TO MAKE PAYROLL. AND THE PLAYER SHOULD HAVE TO FIND THE DAMN GHOST BEFORE THEY CAN BILL SOMEBODY FOR CATCHING IT.
+
+## Session IX rulings — LOCKED by Steve, Dec 19, 2026
+- 2 AP per buster. Move (4 tiles)/Scan/Inspect/Stream/Deploy trap/Spring trap/Vent = 1 AP each.
+- Observe: requires ≥1 AP, consumes all remaining AP, watch until next player phase. No reaction attack Phase 1.
+- Rescanning unchanged location gives no new info.
+- Individual pack heat 0–3; stream +1; at 3 cannot fire; vent 1 AP removes 2. No shared heat. Test worst-case stalemate.
+- Disturbance: Quiet → Unease → Activity. Hidden meter, player disturbance + ghost behavior, never fixed turn count. Environment teaches.
+- Reveal: preserve squad geometry + remaining AP. No free reaction shot, no bonus round, no teleport, no surprise attack (Slimer telegraphs).
+- Scope protection: no new ghost families/research/payroll/city map in Phase 1.
+- Transition Test: Steve plays complete mission; does hunt positioning drive first combat decisions?
