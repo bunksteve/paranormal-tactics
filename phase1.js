@@ -173,7 +173,7 @@ window.endTurn=function(){
 function huntEndTurn(){
  M.busters.forEach(b=>{ b.ap=2; });
  M.hunt.round++; M.mode="move";
- M.hunt.heat=Math.min(100,M.hunt.heat+2);
+ M.hunt.heat=Math.min(100,M.hunt.heat+2+(new URLSearchParams(location.search).get("fast")?38:0));
  checkStage();
  if(huntOn()) drawStatus("Hunt round "+M.hunt.round+". "+selBuster().name+"'s move.");
  renderHud(); renderBtns(); saveState();
