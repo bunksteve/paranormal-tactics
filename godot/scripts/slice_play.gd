@@ -68,6 +68,11 @@ const COL_RESID := Color("#8a6adf")
 const COL_GOLD := Color("#e8b23a")
 const COL_GOOD := Color("#5adc5a")
 const COL_BAD := Color("#e05a4a")
+const COMM_FALLBACK := Color("#8a8a7a")
+const COMM_COLORS := {
+	"Peter": Color("#d95a4a"), "Ray": Color("#e0a23a"), "Egon": Color("#5a8de0"),
+	"Winston": Color("#3ab8a8"), "Janine": Color("#d95aa8"), "Slimer": Color("#7ad95a"),
+}
 const COL_PLAIN := Color("#c9bfa5")
 
 var rng := RandomNumberGenerator.new()
@@ -108,6 +113,12 @@ var mode_btns: Array = []
 var status_label: Label
 var log_bg: Panel
 var log_rtl: RichTextLabel
+var comm_chip: ColorRect
+var comm_letter: Label
+var comm_name: Label
+var comm_latest: RichTextLabel
+var bar_panel: Panel
+var status_ttl := 0.0
 var tip_bg: ColorRect
 var tip_label: Label
 var help_box: Control
@@ -1488,9 +1499,12 @@ func _start_shake(n: int) -> void:
 	shake_n = n
 	shake_amp = 0.045 * sqrt(float(n))
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if not playing:
 		return
+	if status_ttl > 0.0:
+		status_ttl = maxf(0.0, status_ttl - dt)
+		status_label.modulate.a = minf(status_label.modulate.a, maxf(0.0, status_ttl / 2.0))
 	# camera shake
 	if shake_n > 0:
 		shake_n -= 1
@@ -1692,37 +1706,72 @@ func _build_hud() -> void:
 	mission.add_child(mission_rtl)
 	# event log below the mission panel
 	log_bg = _mk_panel(Vector2(910, 244), Vector2(358, 202))
+	# XCOM-style comm header: portrait chip, speaker, latest report
+	comm_chip = ColorRect.new()
+	comm_chip.position = Vector2(10, 8)
+	comm_chip.size = Vector2(44, 44)
+	comm_chip.color = COMM_FALLBACK
+	comm_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_bg.add_child(comm_chip)
+	comm_letter = _mk_label(20, Color(0.07, 0.08, 0.12))
+	comm_letter.position = Vector2(10, 17)
+	comm_letter.size = Vector2(44, 26)
+	comm_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	log_bg.add_child(comm_letter)
+	comm_name = _mk_label(12, COL_GOLD)
+	comm_name.position = Vector2(62, 10)
+	comm_name.size = Vector2(286, 16)
+	log_bg.add_child(comm_name)
+	comm_latest = RichTextLabel.new()
+	comm_latest.bbcode_enabled = true
+	comm_latest.position = Vector2(62, 28)
+	comm_latest.size = Vector2(286, 30)
+	comm_latest.scroll_active = false
+	comm_latest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	comm_latest.add_theme_font_size_override("normal_font_size", 12)
+	comm_latest.add_theme_font_size_override("bold_font_size", 12)
+	comm_latest.add_theme_color_override("default_color", Color(0.95, 0.92, 0.8))
+	log_bg.add_child(comm_latest)
+	var comm_sep := ColorRect.new()
+	comm_sep.position = Vector2(10, 60)
+	comm_sep.size = Vector2(338, 1)
+	comm_sep.color = Color(0.45, 0.38, 0.18, 0.4)
+	comm_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_bg.add_child(comm_sep)
+	# history: everything stays here, scrollable (nothing fades away lost)
 	log_rtl = RichTextLabel.new()
 	log_rtl.bbcode_enabled = true
 	log_rtl.scroll_following = true
-	log_rtl.position = Vector2(10, 8)
-	log_rtl.size = Vector2(338, 186)
+	log_rtl.position = Vector2(10, 66)
+	log_rtl.size = Vector2(338, 126)
 	log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_rtl.add_theme_font_size_override("normal_font_size", 12)
-	log_rtl.add_theme_font_size_override("bold_font_size", 12)
-	log_rtl.add_theme_font_size_override("italics_font_size", 12)
+	log_rtl.add_theme_font_size_override("normal_font_size", 11)
+	log_rtl.add_theme_font_size_override("bold_font_size", 11)
+	log_rtl.add_theme_font_size_override("italics_font_size", 11)
 	log_rtl.add_theme_color_override("default_color", Color(0.88, 0.86, 0.78))
 	log_bg.add_child(log_rtl)
 	# objective line
 	status_label = _mk_label(14, Color(0.98, 0.96, 0.88))
-	status_label.position = Vector2(0, 608)
-	status_label.size = Vector2(1280, 20)
+	status_label.position = Vector2(280, 588)
+	status_label.size = Vector2(720, 20)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_label.clip_text = true
 	ui.add_child(status_label)
 	# action bar, bottom
-	var bar := _mk_panel(Vector2(206, 634), Vector2(868, 78))
+	var bar := _mk_panel(Vector2(206, 608), Vector2(868, 102))
 	mode_btns = []
 	for i in range(4):
-		var bt := _mk_btn("", Vector2(10 + i * 158, 6), Vector2(150, 34), Callable(self, "_on_mode_btn").bind(i + 1))
+		var bt := _mk_btn("", Vector2(10 + i * 158, 4), Vector2(150, 54), Callable(self, "_on_mode_btn").bind(i + 1))
 		bar.add_child(bt)
 		mode_btns.append(bt)
-	var ebtn := _mk_btn("E · END TURN\nnext phase", Vector2(648, 6), Vector2(150, 34), Callable(self, "_do_end_turn"))
+	var ebtn := _mk_btn("E · END TURN\nnext phase", Vector2(652, 4), Vector2(140, 54), Callable(self, "_do_end_turn"))
 	bar.add_child(ebtn)
+	bar_panel = bar
 	var row2 := [["P · SPRING TRAP", 10, 140, Callable(self, "_do_spring")], ["V · VENT HEAT", 158, 130, Callable(self, "_do_vent_btn")], ["T · TAUNT (PETER)", 296, 150, Callable(self, "_do_taunt_key")], ["K · PEEK", 454, 100, Callable(self, "_do_peek_btn")], ["TAB · CYCLE BUSTER", 562, 200, Callable(self, "_cycle_buster")]]
 	for r in row2:
-		var b2 := _mk_btn(r[0], Vector2(10 + r[1], 44), Vector2(r[2], 26), r[3])
+		var b2 := _mk_btn(r[0], Vector2(10 + r[1], 66), Vector2(r[2], 26), r[3])
 		bar.add_child(b2)
-	bar.add_child(_mk_btn("H · HELP", Vector2(782, 44), Vector2(76, 26), Callable(self, "_toggle_help")))
+	bar.add_child(_mk_btn("H · HELP", Vector2(782, 66), Vector2(76, 26), Callable(self, "_toggle_help")))
 	# prop tooltip under the cursor
 	tip_bg = ColorRect.new()
 	tip_bg.color = Color(0.05, 0.06, 0.09, 0.92)
@@ -1779,14 +1828,56 @@ func _build_hud() -> void:
 	overlay_rtl.add_theme_color_override("default_color", Color(0.16, 0.13, 0.09))
 	overlay_panel.add_child(overlay_rtl)
 
+func _comm_of(bb: String) -> Dictionary:
+	var name := ""
+	var rest := bb
+	var i := bb.find("[b]")
+	if i >= 0:
+		var j := bb.find("[/b]", i)
+		if j > i:
+			name = bb.substr(i + 3, j - i - 3)
+			rest = bb.substr(j + 4)
+	if name == "":
+		var k := bb.find(": ")
+		if k > 0:
+			var head := bb.substr(0, k)
+			var st := 0
+			while st < head.length() and head.unicode_at(st) > 122:
+				st += 1
+			name = head.substr(st).strip_edges()
+			rest = bb.substr(k + 2)
+	if name == "" or name == "The" or name == "It":
+		name = "SEDGEWICK"
+	var col: Color = COMM_FALLBACK
+	var low := name.to_lower()
+	if COMM_COLORS.has(low):
+		col = COMM_COLORS[low]
+		name = low.capitalize()
+	return {"name": name, "rest": rest, "col": col}
+
 func log_clear() -> void:
 	log_rtl.clear()
+	comm_name.text = ""
+	comm_latest.clear()
+	comm_chip.color = COMM_FALLBACK
+	comm_letter.text = ""
 
 func log_line(bb: String) -> void:
+	var c := _comm_of(bb)
+	comm_chip.color = c.col
+	comm_letter.text = c.name.substr(0, 1).to_upper()
+	comm_name.text = c.name.to_upper()
+	comm_latest.clear()
+	comm_latest.append_text(c.rest)
 	log_rtl.append_text(bb + "\n")
 
 func set_status(s: String) -> void:
+	if s.length() > 90:
+		log_line(s)
+		return
 	status_label.text = s
+	status_ttl = 4.0
+	status_label.modulate.a = 1.0
 
 func _toggle_help() -> void:
 	help_box.visible = not help_box.visible

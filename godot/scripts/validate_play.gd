@@ -178,5 +178,41 @@ func _run() -> void:
 		chk("round table" in parsed and not ("grand piano" in parsed), "inspect label matches the painted prop")
 	# HUD panels and action bar built
 	chk(play.hud != null and play.mode_btns.size() == 4 and play.mission_rtl != null, "HUD panels and action bar built")
+	# UI pass 4: comm window, bounded fading status line, bar breathing room
+	var logpnl: Panel = play.get("log_bg")
+	chk(logpnl != null and play.get("comm_chip") != null and play.get("comm_name") != null and play.get("comm_latest") != null, "comm window header present (chip, name, latest report)")
+	if logpnl != null:
+		var chip: ColorRect = play.get("comm_chip")
+		var hrtl: RichTextLabel = play.get("log_rtl")
+		chk(chip.position.x >= 0 and chip.position.y >= 0 and chip.position.x + chip.size.x <= logpnl.size.x and chip.position.y + chip.size.y <= logpnl.size.y, "portrait chip inside the comm panel")
+		chk(hrtl.position.y > chip.position.y + chip.size.y and hrtl.position.y + hrtl.size.y <= logpnl.size.y, "history sits under the comm header, inside the panel")
+	var stl: Label = play.get("status_label")
+	chk(stl.size.x == 720 and stl.position.x == 280 and stl.position.y == 588, "status line bounded off the left play area")
+	var big := "X".repeat(200)
+	play.set_status(big)
+	chk(play.status_label.text != big, "long report text routes to the comm window, not the board")
+	chk(play.log_rtl.get_parsed_text().contains("XXXXX"), "routed report lands in the comm history")
+	var barp: Panel = play.get("bar_panel")
+	chk(barp != null, "action bar tracked")
+	if barp != null:
+		var r1bottom := 0.0
+		var r2top := 99999.0
+		var eheight := 0.0
+		for ch2 in barp.get_children():
+			if ch2 is Button:
+				var bt: Button = ch2
+				if bt.position.y <= 40.0:
+					r1bottom = maxf(r1bottom, bt.position.y + bt.size.y)
+					if bt.text.begins_with("E · END TURN"):
+						eheight = bt.size.y
+				else:
+					r2top = minf(r2top, bt.position.y)
+		chk(eheight >= 50.0 and eheight <= 60.0, "action bar rows sized to their true two-line height (the old 32px row overhung row 2)")
+		chk(r2top - r1bottom >= 8.0, "clear gap between the bar rows (End button breathing room)")
+	play.set_status("fade test")
+	var a0: float = play.status_label.modulate.a
+	await create_timer(4.5).timeout
+	var a1: float = play.status_label.modulate.a
+	chk(a0 > 0.9 and a1 < 0.2, "status line fades out instead of sitting on the play")
 	print("RESULT %s (%d fails)" % ["OK" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)
