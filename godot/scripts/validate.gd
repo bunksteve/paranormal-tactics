@@ -8,6 +8,7 @@ var scene: Node
 
 func _initialize() -> void:
 	scene = (load("res://scenes/camtest.tscn") as PackedScene).instantiate()
+	scene.orbit_on = false # measure the static fit, not the sway
 	root.add_child(scene)
 
 func _process(_delta: float) -> bool:
@@ -74,10 +75,39 @@ func _checks() -> void:
 
 	# 5. idle rigs animate
 	var ap: AnimationPlayer = scene._find_anim(peter)
-	if ap and ap.current_animation == "Idle":
-		print("PASS peter Idle playing (%.2fs)" % ap.current_animation_position)
+	var looping := ap != null and ap.is_playing() and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_LINEAR
+	if looping:
+		print("PASS peter anim looped (%s, %.2fs)" % [ap.current_animation, ap.current_animation_position])
 	else:
 		fails += 1
-		print("FAIL peter Idle not playing")
+		print("FAIL peter anim not looping")
 
+	# framing: Slimer and the trap must sit fully inside the viewport
+	for label in [["slimer", scene.slimer], ["trap", scene.get_node("Trap")]]:
+		var box: AABB = scene._merged_aabb(label[1])
+		var ok := true
+		var worst := 0.0
+		for cx in [box.position.x, box.end.x]:
+			for cy in [box.position.y, box.end.y]:
+				for cz in [box.position.z, box.end.z]:
+					var q: Vector2 = _proj_xy(cam, Vector3(cx, cy, cz))
+					var dev: float = maxf(maxf(0.02 - q.x, q.x - 0.98), maxf(0.02 - q.y, q.y - 0.98))
+					worst = maxf(worst, dev)
+					if dev > 0.0:
+						ok = false
+		if ok:
+			print("PASS %s fully in frame" % label[0]); fails = fails + 0
+		else:
+			print("FAIL %s off-frame (worst overflow %.3f)" % [label[0], worst]); fails = fails + 1
 	print("RESULT %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
+
+# horizontal+vertical projection through the camera's real basis, viewport fractions
+func _proj_xy(cam: Camera3D, wp: Vector3) -> Vector2:
+	var xf: Transform3D = cam.global_transform.affine_inverse()
+	var local: Vector3 = xf * wp
+	var depth: float = -local.z
+	if depth <= 0.001:
+		return Vector2(-1, -1)
+	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
+	var aspect: float = 512.0 / 640.0
+	return Vector2(0.5 + 0.5 * (local.x / depth) / (half_v * aspect), 0.5 - 0.5 * (local.y / depth) / half_v)
