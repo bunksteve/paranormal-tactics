@@ -12,7 +12,7 @@ func _initialize() -> void:
 
 func _process(_d: float) -> bool:
 	frames += 1
-	if frames < 6:
+	if frames < 75:
 		return false
 	var fails := 0
 	var cam: Camera3D = scene.get_node("Camera3D")
@@ -33,11 +33,18 @@ func _process(_d: float) -> bool:
 		print("PASS peter feet at y=%.3f" % paabb.position.y)
 	else:
 		print("FAIL peter feet at y=%.3f (floating or sunk)" % paabb.position.y); fails += 1
-	if absf(saabb.position.y) < 0.06:
-		print("PASS slimer feet at y=%.3f" % saabb.position.y)
+	if absf(saabb.position.y - scene.SLIMER_HOVER) < 0.04:
+		print("PASS slimer hover at y=%.3f" % saabb.position.y)
 	else:
-		print("FAIL slimer feet at y=%.3f (floating or sunk)" % saabb.position.y); fails += 1
+		print("FAIL slimer hover at y=%.3f (floating or sunk)" % saabb.position.y); fails += 1
 
+	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
+		var prop: Sprite3D = scene.get_node(prop_name)
+		var pbottom: float = prop.position.y + prop.get_aabb().position.y
+		if absf(pbottom) < 0.01:
+			print("PASS %s grounded at y=%.3f" % [prop_name, pbottom])
+		else:
+			print("FAIL %s base at y=%.3f (floating or sunk)" % [prop_name, pbottom]); fails += 1
 	var feet := paabb.get_center(); feet.y = paabb.position.y
 	var head := paabb.get_center(); head.y = paabb.end.y
 	var feet_frac: float = scene._project_frac(cam, feet)
@@ -47,10 +54,10 @@ func _process(_d: float) -> bool:
 		print("PASS feet composition %.3f (2D baseline 0.772)" % feet_frac)
 	else:
 		print("FAIL feet composition %.3f (want ~0.772)" % feet_frac); fails += 1
-	if hfrac > 0.45 and hfrac < 0.65:
+	if hfrac > 0.34 and hfrac < 0.50:
 		print("PASS on-screen buster height %.3f of frame" % hfrac)
 	else:
-		print("FAIL on-screen buster height %.3f (want 0.45-0.65)" % hfrac); fails += 1
+		print("FAIL on-screen buster height %.3f (want ~0.42 wide shot)" % hfrac); fails += 1
 
 	var ap: AnimationPlayer = scene._find_anim(peter)
 	var looping := ap != null and ap.is_playing() and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_LINEAR

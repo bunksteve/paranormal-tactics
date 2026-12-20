@@ -59,11 +59,11 @@ func _checks() -> void:
 	else:
 		fails += 1
 		print("FAIL feet composition %.3f (want ~0.772)" % feet_frac)
-	if hfrac > 0.45 and hfrac < 0.65:
+	if hfrac > 0.34 and hfrac < 0.50:
 		print("PASS on-screen buster height %.3f of frame" % hfrac)
 	else:
 		fails += 1
-		print("FAIL on-screen buster height %.3f (want 0.45-0.65)" % hfrac)
+		print("FAIL on-screen buster height %.3f (want ~0.42 wide shot)" % hfrac)
 
 	# 4. cast + trap placeholder all present
 	var trap: Node3D = scene.get_node("Trap")

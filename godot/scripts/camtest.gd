@@ -6,7 +6,7 @@ extends Node3D
 const PITCH_DEG := 35.0      # Court-locked camera elevation
 const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0   # feet land where the 2D baseline sits
-const HEIGHT_FRAC := 0.55         # buster on-screen height vs viewport height
+const HEIGHT_FRAC := 0.42         # buster on-screen height vs viewport height (wide shot, Steve Dec 20)
 const SLIMER_SCALE := 0.8         # Steve: Slimer reads a touch big; tune here
 
 var peter: Node3D

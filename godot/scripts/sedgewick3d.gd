@@ -7,12 +7,13 @@ extends Node3D
 const PITCH_DEG := 35.0      # Court-locked camera elevation
 const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0
-const HEIGHT_FRAC := 0.55
+const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
+const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
 const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
 # 3D slice runs 16:9 landscape (Steve's call, Dec 20): the portrait canvas was
 # inherited from the 2D slice and never fit a real screen. The vertical
-# composition constants (feet 0.772, height ~0.55) carry over unchanged.
+# composition: feet 0.772 carries over; on-screen height re-aimed ~0.42 (wide shot) per Steve.
 const ASPECT := 1600.0 / 900.0
 # The backdrop texture is Dunc's wall band: a repeating paneled wall with wood
 # wainscot and no painted floor, so its base line meets the 3D parquet exactly
@@ -22,9 +23,14 @@ const WALL_BAND_H_OVER_W := 768.0 / 1792.0
 
 var peter: Node3D
 var slimer: Node3D
+var slimer_shadow: MeshInstance3D
 
 func _ready() -> void:
 	_spawn_cast()
+	for key in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
+		var prop: Sprite3D = get_node(key)
+		_ground_sprite(prop)
+		_add_contact_shadow(prop.position, 1.45 if key != "PropPalm" else 0.95, 0.9 if key != "PropPalm" else 0.6)
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-55, -25, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -39,6 +45,16 @@ func _ready() -> void:
 		ap2.speed_scale = 0.5 # Slimer's walk reads as a hover bob; slow it
 	_play_looped(ap2)
 
+	# Hover settling: the walk clip drops the rig root the frame it starts, so
+	# let the pose settle, then lift Slimer until his lowest point holds
+	# SLIMER_HOVER clear of the parquet at every phase of the cycle.
+	for i in range(60):
+		await get_tree().process_frame
+		var wmin: float = _merged_aabb(slimer).position.y
+		if wmin < SLIMER_HOVER:
+			slimer.position.y += SLIMER_HOVER - wmin
+	print("[sedgewick3d] hover: y=%.3f min=%.3f" % [slimer.position.y, _merged_aabb(slimer).position.y])
+
 func _spawn_cast() -> void:
 	peter = (load("res://models/peter.glb") as PackedScene).instantiate()
 	add_child(peter)
@@ -47,10 +63,31 @@ func _spawn_cast() -> void:
 	slimer.scale = Vector3.ONE * SLIMER_SCALE
 	slimer.position = Vector3(0.8, 0, -1.3)
 	add_child(slimer)
-	_ground(slimer)
+	_ground(slimer, SLIMER_HOVER)
+	slimer_shadow = _add_contact_shadow(slimer.position, 1.0, 0.7)
 
-func _ground(n: Node3D) -> void:
-	n.position.y -= _merged_aabb(n).position.y
+func _ground(n: Node3D, lift := 0.0) -> void:
+	n.position.y = -_merged_aabb(n).position.y + lift
+
+# Flat billboards (Dunc's element PNGs) ground by their own quad AABB; a soft
+# contact-shadow blob sits under each so nothing reads as floating.
+func _ground_sprite(s: Sprite3D) -> void:
+	s.position.y = -s.get_aabb().position.y
+
+func _add_contact_shadow(pos: Vector3, w: float, d: float) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(w, d)
+	m.mesh = pm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = load("res://assets/ballroom/contact-shadow.png")
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position = Vector3(pos.x, 0.004, pos.z)
+	add_child(m)
+	return m
 
 func _fit_camera() -> void:
 	var cam: Camera3D = $Camera3D
@@ -125,7 +162,7 @@ func _place_supports(cam: Camera3D) -> void:
 	for f in [0.58, 0.45, 0.3, 0.15, 0.0]:
 		sx = clampf(f * (depth_at.call(sz) * half_v * aspect - sw), 0.0, 99.0)
 		slimer.position = Vector3(sx, slimer.position.y, sz)
-		_ground(slimer)
+		_ground(slimer, SLIMER_HOVER)
 		if _aabb_inside(cam, _merged_aabb(slimer)):
 			break
 	for step in range(3):
@@ -134,7 +171,8 @@ func _place_supports(cam: Camera3D) -> void:
 		sz -= 0.35
 		sx = clampf(0.3 * (depth_at.call(sz) * half_v * aspect - sw), 0.0, 99.0)
 		slimer.position = Vector3(sx, slimer.position.y, sz)
-		_ground(slimer)
+		_ground(slimer, SLIMER_HOVER)
+	slimer_shadow.position = Vector3(slimer.position.x, 0.004, slimer.position.z)
 	var tz := 0.30
 	var d2: float = depth_at.call(tz)
 	var hw2: float = d2 * half_v * aspect
