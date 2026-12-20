@@ -1,0 +1,18 @@
+; Engine configuration file — Paranormal Tactics, Phase 1 slice
+config_version=5
+
+[application]
+
+config/name="Paranormal Tactics — Sedgewick Slice"
+run/main_scene="res://scenes/camtest.tscn"
+config/features=PackedStringArray("4.8")
+
+[display]
+
+window/size/viewport_width=512
+window/size/viewport_height=640
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
