@@ -73,53 +73,35 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 		print("PASS %s on-screen buster height %.3f" % [label, hfrac])
 	else:
 		print("FAIL %s on-screen buster height %.3f (want %.2f)" % [label, hfrac, want_height]); fails += 1
-	# Composite back wall (painting + window sections; the band alone at the
-	# locked state) must cover the frame at the wall plane.
-	var bd: MeshInstance3D = scene.get_node("Backdrop")
+	# Hero screen must cover the whole frustum, sit behind the cast, and the
+	# floor must be the shadow catcher; no band or section magenta anywhere.
+	var screenn: MeshInstance3D = scene.get_node("Backdrop")
 	var half_v2: float = tan(deg_to_rad(cam.fov) * 0.5)
 	var cp2: Vector3 = cam.global_position
-	var top_dir2: Vector3 = cam.global_transform.basis * Vector3(0, half_v2, -1.0)
-	var side_dir2: Vector3 = cam.global_transform.basis * Vector3(half_v2 * scene.ASPECT, 0, -1.0)
-	var tz2: float = -scene.BACKDROP_Z
-	var hw2: float = absf(side_dir2.x * ((tz2 - cp2.z) / side_dir2.z))
-	var pm: QuadMesh = bd.mesh
-	var bandn: MeshInstance3D = scene.get_node("WallBand")
-	var balpha: float = bandn.material_override.albedo_color.a
-	var spans: Array = [[bd.global_position.x - pm.size.x * 0.5, bd.global_position.x + pm.size.x * 0.5]]
-	if bandn.visible:
-		var bm: QuadMesh = bandn.mesh
-		spans.append([bandn.global_position.x - bm.size.x * 0.5, bandn.global_position.x + bm.size.x * 0.5])
-	var nsec := 0
-	for i in range(8):
-		var secn: MeshInstance3D = scene.get_node_or_null("WallSection%d" % i)
-		if secn != null and secn.visible:
-			nsec += 1
-			var sm: QuadMesh = secn.mesh
-			spans.append([secn.global_position.x - sm.size.x * 0.5, secn.global_position.x + sm.size.x * 0.5])
-	var cover_ok := true
-	for fx in [-0.98, -0.5, 0.0, 0.5, 0.98]:
-		var xs: float = fx * hw2
-		var hit := false
-		for sp in spans:
-			if xs >= sp[0] and xs <= sp[1]:
-				hit = true
-				break
-		cover_ok = cover_ok and hit
-	var top_reach: bool = scene._project_frac(cam, bd.global_position + Vector3(0, pm.size.y * 0.5, 0)) <= 0.02
-	if cover_ok and top_reach:
-		print("PASS %s composite wall covers the frame (painting + %d sections, band alpha %.2f)" % [label, nsec, balpha])
+	var paabb2: AABB = scene._merged_aabb(scene.peter)
+	var d_cast2: float = (paabb2.get_center() - cp2).length()
+	var d2: float = d_cast2 + scene.SCREEN_SETBACK
+	var sm: QuadMesh = screenn.mesh
+	var hh2: float = d2 * half_v2
+	var hw2: float = hh2 * scene.ASPECT
+	var cover_ok: bool = sm.size.x >= hw2 * 2.0 * 0.999 and sm.size.y >= hh2 * 2.0 * 0.999
+	var behind_ok: bool = (screenn.global_position - cp2).length() > d_cast2
+	var fmat: Material = scene.get_node("Floor").material_override
+	var catcher_ok: bool = fmat is ShaderMaterial and "shadow_to_opacity" in (fmat as ShaderMaterial).shader.code
+	var no_sections: bool = scene.get_node_or_null("WallSection0") == null
+	var no_band: bool = scene.get_node_or_null("WallBand") == null
+	if cover_ok and behind_ok:
+		print("PASS %s hero screen covers the frame (%.1f x %.1f at %.1f behind the cast)" % [label, sm.size.x, sm.size.y, d2 - d_cast2])
 	else:
-		print("FAIL %s composite wall coverage gap (painting + %d sections, band alpha %.2f)" % [label, nsec, balpha]); fails += 1
-	if label == "locked":
-		if bandn.visible and balpha >= 0.99:
-			print("PASS locked wall band present for the tight shot")
-		else:
-			print("FAIL locked wall band missing (alpha %.2f)" % balpha); fails += 1
+		print("FAIL %s hero screen gap (size %s, d %.1f)" % [label, sm.size, d2]); fails += 1
+	if catcher_ok:
+		print("PASS %s floor is an invisible shadow catcher" % label)
 	else:
-		if balpha <= 0.02:
-			print("PASS pull dissolves the wall band into the full ballroom")
-		else:
-			print("FAIL pull band still visible (alpha %.2f)" % balpha); fails += 1
+		print("FAIL %s floor is not a shadow catcher" % label); fails += 1
+	if label == "pull" and no_sections and no_band:
+		print("PASS pull final frame carries no band or section magenta")
+	elif label == "pull":
+		print("FAIL pull final frame still has band/section nodes"); fails += 1
 	var in_frame: Array = [["peter", paabb], ["slimer", scene._merged_aabb(scene.slimer)]]
 	var trap: Node = scene.get_node_or_null("Trap")
 	if trap:

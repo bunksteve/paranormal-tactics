@@ -21,21 +21,20 @@ const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
 # inherited from the 2D slice and never fit a real screen. The vertical
 # composition: feet 0.772 carries over; on-screen height re-aimed ~0.42 (wide shot) per Steve.
 const ASPECT := 1600.0 / 900.0
-# Steve's Dec 20 ~1:35 AM ruling: Dunc's painting IS the environment - the
-# band round had reduced the ballroom to a floor tile and a wall strip. The
-# painting is back as the room: uv-cropped to trim its vignette borders so
-# the painted herringbone runs into the 3D parquet at the seam, window
-# sections flank it at native aspect, and the near wall band fades out over
-# the pull so the reveal opens into the full ballroom.
-const WALL_BAND_H_OVER_W := 768.0 / 1792.0
+# Steve's Dec 20 ~1:44 AM ruling: "backdrop as hero, floor invisible except
+# shadows, scale matched to the painting, magenta nowhere near the final
+# frame." Dunc's painting is a camera-facing hero screen covering the whole
+# frustum behind the cast; the 3D floor is an invisible shadow catcher.
 const BACKDROP_TEX := "res://assets/ballroom/ballroom-backdrop-v1.jpg"
-const PAINTING_CROP_U0 := 0.05   # painted vignette trim: left 5%
-const PAINTING_CROP_U1 := 0.95   # right 5%
-const PAINTING_CROP_V1 := 0.92   # bottom 8% dark border
-const PAINTING_W_OVER_H := (1936.0 * (PAINTING_CROP_U1 - PAINTING_CROP_U0)) / (1200.0 * PAINTING_CROP_V1)
-const SECTION_W_OVER_H := 978.0 / 1193.0
-const BAND_FADE_START := 43.0    # wall band alpha 1 at or below this pull pitch
-const BAND_FADE_END := 50.0      # ...and 0 at or above this one
+# The painting displays at native aspect on the camera-facing screen, windowed
+# to trim its vignette edges (u 5..95%) and centered on the wall/floor
+# junction (v 5.6..94.4%: stage, windows, tables and painted floor all in).
+const PAINTING_U0 := 0.05
+const PAINTING_U1 := 0.95
+const PAINTING_V0 := 0.056
+const PAINTING_V1 := 0.944
+const SCREEN_SETBACK := 2.0      # screen sits this far behind the cast's mid
+const SCREEN_MARGIN := 1.05      # screen covers the frustum plus this margin
 
 var peter: Node3D
 var slimer: Node3D
@@ -47,34 +46,18 @@ func _ready() -> void:
 	# doubled it are retired; the scene file keeps them for a one-line restore.
 	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
 		get_node(prop_name).visible = false
-	# The near wall band moves onto its own node with an alpha channel so the
-	# pull can dissolve it and open the room into the painting.
-	var band := MeshInstance3D.new()
-	band.name = "WallBand"
-	band.mesh = QuadMesh.new()
-	var bmat := StandardMaterial3D.new()
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.albedo_texture = load("res://assets/ballroom/ballroom-wall-band.png")
-	band.material_override = bmat
-	add_child(band)
-	# Window sections flank the painting at native aspect; placed per frame.
-	for i in range(8):
-		var sec := MeshInstance3D.new()
-		sec.name = "WallSection%d" % i
-		sec.mesh = QuadMesh.new()
-		var smat := StandardMaterial3D.new()
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smat.albedo_texture = load("res://assets/ballroom/wall-window-section.png")
-		sec.material_override = smat
-		add_child(sec)
-	# The backdrop quad carries Dunc's full-room painting again, uv-cropped
-	# so the painted herringbone runs into the 3D parquet at the seam.
-	var paint: MeshInstance3D = $Backdrop
-	var pmat: StandardMaterial3D = paint.get_surface_override_material(0)
+	# The backdrop quad becomes Dunc's painting on a camera-facing screen:
+	# sized and aimed per frame in _place_backdrop, uv-windowed once here.
+	var screen: MeshInstance3D = $Backdrop
+	var pmat: StandardMaterial3D = screen.get_surface_override_material(0)
 	pmat.albedo_texture = load(BACKDROP_TEX)
-	pmat.uv1_scale = Vector3(PAINTING_CROP_U1 - PAINTING_CROP_U0, PAINTING_CROP_V1, 1.0)
-	pmat.uv1_offset = Vector3(PAINTING_CROP_U0, 0.0, 0.0)
+	pmat.uv1_scale = Vector3(PAINTING_U1 - PAINTING_U0, PAINTING_V1 - PAINTING_V0, 1.0)
+	pmat.uv1_offset = Vector3(PAINTING_U0, PAINTING_V0, 0.0)
+	# The 3D floor goes invisible except for the shadows it catches, so the
+	# cast grounds directly onto the painted floor.
+	var catcher := ShaderMaterial.new()
+	catcher.shader = load("res://shaders/shadow_catcher.gdshader")
+	$Floor.material_override = catcher
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-55, -25, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -196,59 +179,27 @@ func _apply_cam(cam: Camera3D, s: float, t: float, p: float) -> void:
 	cam.global_position = Vector3(0, s * sin(p), s * cos(p))
 	cam.look_at(cam.global_position + Vector3(0, -sin(t), -cos(t)), Vector3.UP)
 
-# Dunc's painting is the room: the full-ballroom plate sized and placed from
-# the fitted camera at native aspect, uv-cropped so the painted floor runs
-# into the 3D parquet at the seam; window sections flank it; the near wall
-# band fades out as the pull opens the framing (Steve, Dec 20).
+# Dunc's painting is the frame: a camera-facing screen at native aspect,
+# sized to cover the whole frustum plus margin, parked just behind the cast.
+# No wall band, no sections, no magenta anywhere near the final frame.
 func _place_backdrop(cam: Camera3D) -> void:
-	var half_v := tan(deg_to_rad(cam.fov) * 0.5)
+	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
 	var cp: Vector3 = cam.global_position
-	var basis: Basis = cam.global_transform.basis
-	var top_dir: Vector3 = basis * Vector3(0, half_v, -1.0)
-	var side_dir: Vector3 = basis * Vector3(half_v * (1600.0 / 900.0), 0, -1.0)
-	var tz := -BACKDROP_Z
-	if top_dir.z >= -1e-4 or side_dir.z >= -1e-4:
-		return
-	var t1 := (tz - cp.z) / top_dir.z
-	var t2 := (tz - cp.z) / side_dir.z
-	var y_top: float = maxf(cp.y + top_dir.y * t1, 0.05)
-	var half_w: float = absf(side_dir.x * t2)
-	var h: float = y_top + 0.2
-	var w: float = half_w * 2.0 * 1.05
-	var pitch: float = get_meta("cam_pitch", PITCH_DEG)
-	var alpha: float = clampf((BAND_FADE_END - pitch) / (BAND_FADE_END - BAND_FADE_START), 0.0, 1.0)
-	# center painting at native aspect, bottom edge on the parquet seam
-	var paint: MeshInstance3D = $Backdrop
-	var pmesh := paint.mesh as QuadMesh
-	var pw: float = minf(h * PAINTING_W_OVER_H, w)
-	pmesh.size = Vector2(pw, h)
-	paint.position = Vector3(0.0, h * 0.5, tz)
-	# window sections flank the painting, bottoms on the parquet seam
-	var sec_w: float = h * SECTION_W_OVER_H
-	var n: int = ceili((w * 0.5 - pw * 0.5) / sec_w)
-	for i in range(8):
-		var sec: MeshInstance3D = get_node("WallSection%d" % i)
-		var k: int = i % 4
-		var side: float = -1.0 if i < 4 else 1.0
-		sec.visible = alpha < 0.999 and k < n
-		if sec.visible:
-			var smesh := sec.mesh as QuadMesh
-			smesh.size = Vector2(sec_w, h)
-			sec.position = Vector3(side * (pw * 0.5 + sec_w * (float(k) + 0.5)), h * 0.5, tz + 0.02)
-	# near wall band: full at the locked shot, dissolved by mid-pull
-	var band: MeshInstance3D = $WallBand
-	var bmat: StandardMaterial3D = band.material_override
-	bmat.albedo_color.a = alpha
-	band.visible = alpha > 0.01
-	if band.visible:
-		var bmesh := band.mesh as QuadMesh
-		var bh: float = maxf(h, w * WALL_BAND_H_OVER_W) # keep the band at its painted aspect
-		bmesh.size = Vector2(w, bh)
-		band.position = Vector3(0.0, bh * 0.5, tz + 0.04)
-		bmat.uv1_scale = Vector3(clampf(roundf(w / 5.4), 1.0, 6.0), 1.0, 1.0) # band repeats: real-world panel width at any pull depth
-		bmat.uv1_offset = Vector3(0, 0, 0)
+	var dir: Vector3 = -cam.global_transform.basis.z
+	var paabb: AABB = _merged_aabb(peter)
+	var d_cast: float = (paabb.get_center() - cp).length()
+	var d: float = d_cast + SCREEN_SETBACK
+	var screen: MeshInstance3D = $Backdrop
+	var mesh := screen.mesh as QuadMesh
+	var hh: float = d * half_v * SCREEN_MARGIN
+	var hw: float = hh * (1600.0 / 900.0)
+	mesh.size = Vector2(hw * 2.0, hh * 2.0)
+	var t: float = deg_to_rad(get_meta("cam_aim_deg", 0.0))
+	screen.global_position = cp + dir * d
+	# face the camera exactly: +z column = -dir, y column = UP orthogonalized
+	screen.global_transform.basis = Basis(Vector3(1, 0, 0), Vector3(0, cos(t), -sin(t)), Vector3(0, sin(t), cos(t)))
 	if _backdrop_prints:
-		print("[sedgewick3d] backdrop: painting %.2f x %.2f, %d sections/side, band alpha %.2f" % [pw, h, n, alpha])
+		print("[sedgewick3d] screen: %.1f x %.1f, %.1f behind the cast, aim %.1f deg" % [hw * 2.0, hh * 2.0, SCREEN_SETBACK, rad_to_deg(t)])
 
 # Park Slimer and the trap inside the fitted frustum; placement survives any
 # rig scale because the frame half-width is computed at each support's depth.
