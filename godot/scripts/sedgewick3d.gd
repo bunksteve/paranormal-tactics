@@ -216,6 +216,20 @@ func _place_backdrop(cam: Camera3D) -> void:
 	mesh.size = Vector2(hw * 2.0, hh * 2.0)
 	var t: float = deg_to_rad(get_meta("cam_aim_deg", 0.0))
 	screen.global_position = cp + dir * d
+	# Backdrop parallax: a screen glued to the frustum reads as the cast
+	# deflating in front of a frozen painting (Steve, Dec 20 PM). Instead the
+	# window breathes open to the painting's full edges as the framing pulls
+	# back (the room recedes ~12%) and slides down the texture, so the
+	# wall/floor line rises in frame like a real wall under a tilting camera.
+	# At the locked 35-degree framing this is exactly the approved trim.
+	var e: float = clampf((get_meta("cam_pitch", PITCH_DEG) - PITCH_DEG) / (PULL_PITCH_DEG - PITCH_DEG), 0.0, 1.0)
+	var u0: float = lerpf(PAINTING_U0, 0.0, e)
+	var u1: float = lerpf(PAINTING_U1, 1.0, e)
+	var v0: float = lerpf(PAINTING_V0, 0.0, e)
+	var v1: float = lerpf(PAINTING_V1, 1.0, e)
+	var pm2: StandardMaterial3D = screen.get_surface_override_material(0)
+	pm2.uv1_scale = Vector3(u1 - u0, v1 - v0, 1.0)
+	pm2.uv1_offset = Vector3(u0, v0, 0.0)
 	# face the camera exactly: +z column = -dir, y column = UP orthogonalized
 	screen.global_transform.basis = Basis(Vector3(1, 0, 0), Vector3(0, cos(t), -sin(t)), Vector3(0, sin(t), cos(t)))
 	_apply_cast_pitch(cam)
