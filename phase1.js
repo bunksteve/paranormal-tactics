@@ -39,7 +39,7 @@ function enterHunt(){
  M.hunt={round:1,revealed:false,heat:0,stage:0,
   hide:{x:hide[0],y:hide[1]},
   residual:[{x:RESIDUAL_MAIN[0],y:RESIDUAL_MAIN[1]},{x:res2[0],y:res2[1]}],
-  traces:[],relocations:0,scans:0,inspects:0,observes:0,
+  traces:[],relocations:0,scans:0,inspects:0,observes:0,dry:0,intel:false,flared:false,
   residualFound:0,anomalies:0,tracesFound:0,foundVia:"",log:[]};
  logClear();
  log("📞 Janine: 'Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.'");
@@ -120,6 +120,7 @@ window.tapTile=function(t){
    if(!M.hunt.residualFound){ M.hunt.log.push({tag:"reconstructed",text:"First residual read at ("+t.x+","+t.y+")."}); } if(!rescan)M.hunt.residualFound++; }
   else if(tr) reading="RESIDUAL — <b>fresh slime</b>. A trail. It moves.";
   else reading="AMBIENT — catering dust and one dead battery.";
+  if(!rescan&&(d<=2||res||tr))M.hunt.intel=true; // fruitless-turn ladder: only real reads reset it
   log("🔬 <b>"+b.name+"</b> scans ("+t.x+","+t.y+"): "+reading);
   fFloat(px,py-34,reading.split(" ")[0],"#5aa7e8");
   drawStatus("Scan logged: "+reading.replace(/<[^>]*>/g,""));
@@ -136,7 +137,7 @@ window.tapTile=function(t){
   if(M.hunt.residual.some(r=>r.x===f.x&&r.y===f.y)){
    fFloat(px,py-30,"RESIDUE","#8a6adf");
    log("🔎 <b>"+b.name+"</b> inspects the "+FURN_NAME[f.t]+": slime residue, dried at the edges. <b>Something fed here. It isn't here now.</b>");
-   M.hunt.residualFound++; }
+   M.hunt.residualFound++; M.hunt.intel=true; }
   else { fFloat(px,py-30,"clear","#c9bfa5");
    log("🔎 <b>"+b.name+"</b> inspects the "+FURN_NAME[f.t]+": dust, crumbs, one stain that turns out to be marinara. Nothing."); }
   drawStatus("Inspected. Nothing under it — this time.");
@@ -152,11 +153,11 @@ window.tapTile=function(t){
     const [px,py]=tileToPx(t.x,t.y); fFloat(px,py-34,"IT MOVED","#8a6adf",true); AC.tone(180,0.5,"sine",0.05,120);
     log("👀 <b>"+b.name+"</b> watches: the "+FURN_NAME[f.t]+" nearby... <b>something under it shifted. Deniable. Barely.</b>");
     M.hunt.log.push({tag:"witnessed",text:b.name+" saw the "+FURN_NAME[f.t]+" move ("+M.hunt.round+")."});
-    drawStatus("You saw it. Something is under that."); }
+    drawStatus("You saw it. Something is under that."); M.hunt.intel=true; }
    else { log("👀 <b>"+b.name+"</b> watches: the room breathes. Or the vents do."); drawStatus("Nothing definite. Keep watching."); } }
   else { const tr=M.hunt.traces.find(tr2=>dist(tr2,t)<=1);
    if(tr){ log("👀 <b>"+b.name+"</b> watches: a slime trail, still wet — it heads <b>"+compassWord(tr.dx,tr.dy)+"</b>.");
-    M.hunt.tracesFound++; drawStatus("Trail evidence. Follow it."); }
+    M.hunt.tracesFound++; M.hunt.intel=true; drawStatus("Trail evidence. Follow it."); }
    else { log("👀 <b>"+b.name+"</b> watches: stillness. The kind you don't trust."); drawStatus("Quiet. Too quiet."); } }
   renderHud(); saveState(); return; }
 };
@@ -170,7 +171,9 @@ function huntEndTurn(){
  M.busters.forEach(b=>{ b.ap=2; });
  M.hunt.round++; M.mode="move";
  M.hunt.heat=Math.min(100,M.hunt.heat+(new URLSearchParams(location.search).get("fast")?38:0)); // Session IX: no fixed turn count — investigation + ghost behavior only
+ dryTick();
  checkStage();
+ flareTick();
  if(huntOn()) drawStatus("Hunt round "+M.hunt.round+". "+selBuster().name+"'s move.");
  renderHud(); renderBtns(); saveState();
 }
@@ -190,6 +193,26 @@ function checkStage(){
    if(M.hunt.relocations<2) relocateGhost(); }
   else if(st===3){ revealGhost("manifested"); }
  }
+}
+function dryTick(){ // Steve's Dec 19 ruling: fruitless turns must escalate the room's activity
+ const h=M.hunt; if(h.revealed)return;
+ if(h.intel){ h.dry=0; h.intel=false; return; }
+ h.intel=false; h.dry++;
+ const bump=h.dry>=3?6:h.dry===2?4:2;
+ h.heat=Math.min(100,h.heat+bump); // the ghost's own restlessness feeds the hidden clock
+ if(h.dry===1){ M.shake=2; AC.thud(); log("🟡 Somewhere behind the stage curtain, a single glass rings once, and stops."); }
+ else if(h.dry===2){ M.shake=3; AC.noise(0.35,0.1,240,80); log("🟠 The buffet doors swing on their own. Once. Then they hang still, like something is listening back."); }
+ else { M.shake=4; AC.noise(0.5,0.14,180,70); const lines=[
+   "🟠 Every wall sconce leans its flame the same direction, against the draft.",
+   "🟠 The parquet creaks in one long slow wave, floorboard by floorboard, toward the far wall.",
+   "🟠 The chandelier sheds a fine rain of dust. It falls in a perfectly straight line.",
+   "🟠 A cold tide rolls across the parquet, and the piano's lid lifts a finger's width."];
+  log(lines[(h.dry-3)%lines.length]); }
+}
+function flareTick(){ // pre-reveal telegraph: the reveal reads as the room's escalation, never a pop
+ const h=M.hunt; if(h.revealed||h.flared||h.heat<80)return;
+ h.flared=true; M.shake=6; AC.noise(0.6,0.16,120,60);
+ log("🔴 The whole room holds its breath. Every glass hums one low note. He's about to give himself up.");
 }
 function relocateGhost(){
  const opts=HIDE_CANDIDATES.filter(c=>!(c[0]===M.hunt.hide.x&&c[1]===M.hunt.hide.y)
