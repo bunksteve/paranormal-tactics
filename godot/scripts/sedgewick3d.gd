@@ -119,6 +119,10 @@ func _spawn_cast() -> void:
 	add_child(peter)
 	peter.rotation_order = EULER_ORDER_XYZ  # lean-back composes in world space, after yaw
 	_ground(peter)
+	# The shadow-catcher floor can't receive the shadow-map pass (transparent
+	# surfaces take no shadows in the compatibility renderer), so Peter grounds
+	# with the same soft contact blob Slimer carries (Steve's Dec 20 ~2 AM note).
+	_add_contact_shadow(peter.position + Vector3(0, 0, 0.12), 1.0, 0.7)
 	slimer = (load("res://models/slimer.glb") as PackedScene).instantiate()
 	slimer.rotation_order = EULER_ORDER_XYZ
 	slimer.scale = Vector3.ONE * SLIMER_SCALE
