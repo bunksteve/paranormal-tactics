@@ -9,7 +9,7 @@ const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
-var CHAR_PITCH_FACTOR := 0.6  # lean-back fraction of the camera depression so faces and packs read, not crowns (Steve Dec 20 ~1:48 AM); T cycles it live for the second-opinion session
+var CHAR_PITCH_FACTOR := 0.8  # lean-back fraction of the camera depression so faces and packs read, not crowns (Steve Dec 20 ~1:48 AM); T cycles it live for the second-opinion session
 const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
 const PULL_PITCH_DEG := 55.0   # reveal target: XCOM-style back-iso (Steve's Dec 20 ref shot)
 const PULL_HEIGHT_FRAC := 0.125  # Steve Dec 20 ~1:48 AM: "scale could come up a touch" (was 0.10)  # busters ~10% of frame, per the ref
@@ -38,8 +38,10 @@ const SCREEN_SETBACK := 2.0      # screen sits this far behind the cast's mid
 const SCREEN_MARGIN := 1.05      # screen covers the frustum plus this margin
 
 var peter: Node3D
+var peter_shadow: MeshInstance3D
 var slimer: Node3D
 var slimer_shadow: MeshInstance3D
+var framing_anchor: Node3D   # node the camera fit and backdrop park behind (the play slice re-aims it at the active buster)
 
 func _ready() -> void:
 	_spawn_cast()
@@ -106,6 +108,10 @@ func _ready() -> void:
 	_place_backdrop(cam)
 	_place_supports(cam)
 	print("[sedgewick3d] pull done: pitch=%.0f hfrac=%.2f feet=%.2f" % [PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC])
+	# Hand the scene to the playable slice (never headless: the gates own that run)
+	var play: Node = get_node_or_null("Play")
+	if play and DisplayServer.get_name() != "headless":
+		play.call("begin_play", self)
 	# The walk clip keeps owning the inner rig root, so keep the outer hover
 	# honest for the scene's whole life, not just the opening settle.
 	while is_inside_tree():
@@ -122,7 +128,7 @@ func _spawn_cast() -> void:
 	# The shadow-catcher floor can't receive the shadow-map pass (transparent
 	# surfaces take no shadows in the compatibility renderer), so Peter grounds
 	# with the same soft contact blob Slimer carries (Steve's Dec 20 ~2 AM note).
-	_add_contact_shadow(peter.position + Vector3(0, 0, 0.12), 1.0, 0.7)
+	peter_shadow = _add_contact_shadow(peter.position + Vector3(0, 0, 0.12), 1.0, 0.7)
 	slimer = (load("res://models/slimer.glb") as PackedScene).instantiate()
 	slimer.rotation_order = EULER_ORDER_XYZ
 	slimer.scale = Vector3.ONE * SLIMER_SCALE
@@ -130,6 +136,7 @@ func _spawn_cast() -> void:
 	add_child(slimer)
 	_ground(slimer, SLIMER_HOVER)
 	slimer_shadow = _add_contact_shadow(slimer.position + Vector3(0, 0, 0.16), 1.25, 0.9)
+	framing_anchor = peter
 
 func _ground(n: Node3D, lift := 0.0) -> void:
 	n.position.y = -_merged_aabb(n).position.y + lift
@@ -165,8 +172,9 @@ func _fit_camera() -> void:
 
 # Self-calibrating solve for any pitch/height/feet targets; the camera pull
 # drives these per frame during the reveal.
-func _solve_fit(cam: Camera3D, pitch_deg: float, height_frac: float, feet_frac: float) -> void:
-	var aabb := _merged_aabb(peter)
+func _solve_fit(cam: Camera3D, pitch_deg: float, height_frac: float, feet_frac: float, target: Node3D = null) -> void:
+	var tgt: Node3D = target if target != null else framing_anchor
+	var aabb := _merged_aabb(tgt)
 	var h: float = maxf(aabb.size.y, 0.1)
 	var p := deg_to_rad(pitch_deg)
 	var T := tan(deg_to_rad(cam.fov) * 0.5)
@@ -174,8 +182,8 @@ func _solve_fit(cam: Camera3D, pitch_deg: float, height_frac: float, feet_frac: 
 	var t: float = p - atan((feet_frac - 0.5) * 2.0 * T)
 	for i in range(10):
 		_apply_cam(cam, s, t, p)
-		var ff := _project_frac(cam, _aim_point(peter, false))
-		var hf := _project_frac(cam, _aim_point(peter, true))
+		var ff := _project_frac(cam, _aim_point(tgt, false))
+		var hf := _project_frac(cam, _aim_point(tgt, true))
 		var e_f: float = ff - feet_frac
 		var e_h: float = (ff - hf) - height_frac
 		if absf(e_f) < 0.002 and absf(e_h) < 0.004:
@@ -198,7 +206,7 @@ func _place_backdrop(cam: Camera3D) -> void:
 	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
 	var cp: Vector3 = cam.global_position
 	var dir: Vector3 = -cam.global_transform.basis.z
-	var paabb: AABB = _merged_aabb(peter)
+	var paabb: AABB = _merged_aabb(framing_anchor)
 	var d_cast: float = (paabb.get_center() - cp).length()
 	var d: float = d_cast + SCREEN_SETBACK
 	var screen: MeshInstance3D = $Backdrop
@@ -240,6 +248,10 @@ func _apply_cast_pitch(cam: Camera3D) -> void:
 # Park Slimer and the trap inside the fitted frustum; placement survives any
 # rig scale because the frame half-width is computed at each support's depth.
 func _place_supports(cam: Camera3D) -> void:
+	# The play slice owns Slimer and the trap tiles once it begins; scene
+	# placement would fight the grid positions, so it stands down.
+	if get_meta("play_owned", false):
+		return
 	var half_v := tan(deg_to_rad(cam.fov) * 0.5)
 	var aspect := 1600.0 / 900.0
 	var depth_at := func(z: float) -> float:

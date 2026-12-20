@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" path="res://assets/ballroom/ballroom-wall-band.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/ballroom/banquet-table.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/ballroom/potted-palm.png" id="5"]
+[ext_resource type="Script" path="res://scripts/slice_play.gd" id="6"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -82,3 +83,6 @@ texture = ExtResource("5")
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=227525777]
 fov = 40.0
+
+[node name="Play" type="Node3D" parent="."]
+script = ExtResource("6")
