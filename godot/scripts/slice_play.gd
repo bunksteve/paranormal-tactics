@@ -509,11 +509,6 @@ func _reset_game() -> void:
 	_refresh_traces()
 	peek_on = false
 	log_clear()
-	log_line("📞 Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"")
-	log_line("📞 Client brief: <i>\"The ballroom's been acting strange. Noises after closing. Somebody says the buffet moved.\"</i>")
-	log_line("🔬 Egon: \"Something is in here with us. Class V, probably. Find it before it finds us.\"")
-	log_line("🚶 <b>HUNT</b>: Move / PKE Scan (coarse, honest) / Inspect props (close, precise) / Observe (quiet evidence).")
-	log_line("👻 He is hiding in one of the ordinary things. The chandelier is too obvious. He knows that.")
 	G.mode_action = "move"
 	refresh_hud()
 	set_status("The hunt is on. Pick a buster. Something in this room is not furniture.")
@@ -554,9 +549,9 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 		b.ap -= 1
 		if not G.weakness:
 			G.weakness = true
-			log_line("🔬 <b>%s</b> scans Slimer up close: Class V free-roamer. Appetite: bottomless. Weakness logged <b>(+5 stream drain)</b>." % b.name)
+			log_line("🔬 [b]%s[/b] scans Slimer up close: Class V free-roamer. Appetite: bottomless. Weakness logged [b](+5 stream drain)[/b]." % b.name)
 		else:
-			log_line("🔬 <b>%s</b> scans: weakness already on the meter." % b.name)
+			log_line("🔬 [b]%s[/b] scans: weakness already on the meter." % b.name)
 		ev.append({"kind": "float", "text": "WEAKNESS", "col": COL_SCAN, "tile": {"x": G.ghost.x, "y": G.ghost.y}})
 		return ev
 	if tdist(b, t) > 3 or not los(b, t):
@@ -598,7 +593,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 		reading = "AMBIENT — catering dust and one dead battery."
 	if not rescan and (d <= 2 or res or tr):
 		G.hunt.intel = true
-	log_line("🔬 <b>%s</b> scans (%d,%d): %s" % [b.name, tx, ty, reading])
+	log_line("🔬 [b]%s[/b] scans (%d,%d): %s" % [b.name, tx, ty, reading])
 	var word: String = reading.split(" ")[0]
 	var col := COL_SCAN
 	if res:
@@ -633,10 +628,10 @@ func apply_inspect(bi: int, tx: int, ty: int) -> Array:
 	if res:
 		G.hunt.residual_found += 1
 		G.hunt.intel = true
-		log_line("🔎 <b>%s</b> inspects the %s: slime residue, dried at the edges. <b>Something fed here. It isn't here now.</b>" % [b.name, f.label])
+		log_line("🔎 [b]%s[/b] inspects the %s: slime residue, dried at the edges. [b]Something fed here. It isn't here now.[/b]" % [b.name, f.label])
 		ev.append({"kind": "float", "text": "RESIDUE", "col": COL_RESID, "tile": {"x": tx, "y": ty}})
 	else:
-		log_line("🔎 <b>%s</b> inspects the %s: dust, crumbs, one stain that turns out to be marinara. Nothing." % [b.name, f.label])
+		log_line("🔎 [b]%s[/b] inspects the %s: dust, crumbs, one stain that turns out to be marinara. Nothing." % [b.name, f.label])
 		ev.append({"kind": "float", "text": "clear", "col": COL_PLAIN, "tile": {"x": tx, "y": ty}})
 	ev.append({"kind": "status", "text": "Inspected. Nothing under it — this time."})
 	return ev
@@ -660,14 +655,14 @@ func apply_observe(bi: int, tx: int, ty: int) -> Array:
 			G.hunt.anomalies += 1
 			var f := furn_at(G.hunt.hide.x, G.hunt.hide.y)
 			var lbl: String = f.label if not f.is_empty() else "prop"
-			log_line("👀 <b>%s</b> watches: the %s nearby... <b>something under it shifted. Deniable. Barely.</b>" % [b.name, lbl])
+			log_line("👀 [b]%s[/b] watches: the %s nearby... [b]something under it shifted. Deniable. Barely.[/b]" % [b.name, lbl])
 			G.debrief.append({"tag": "witnessed", "text": "%s saw the %s move (round %d)." % [b.name, lbl, G.hunt.round]})
 			G.hunt.intel = true
 			ev.append({"kind": "float", "text": "IT MOVED", "col": COL_RESID, "tile": t, "big": true})
 			ev.append({"kind": "status", "text": "You saw it. Something is under that."})
 			ev.append({"kind": "shake", "n": 2})
 		else:
-			log_line("👀 <b>%s</b> watches: the room breathes. Or the vents do." % b.name)
+			log_line("👀 [b]%s[/b] watches: the room breathes. Or the vents do." % b.name)
 			ev.append({"kind": "status", "text": "Nothing definite. Keep watching."})
 	else:
 		var found := {}
@@ -675,12 +670,12 @@ func apply_observe(bi: int, tx: int, ty: int) -> Array:
 			if tdist(tr2, t) <= 1:
 				found = tr2
 		if not found.is_empty():
-			log_line("👀 <b>%s</b> watches: a slime trail, still wet — it heads <b>%s</b>." % [b.name, compass_word(found.dx, found.dy)])
+			log_line("👀 [b]%s[/b] watches: a slime trail, still wet — it heads [b]%s[/b]." % [b.name, compass_word(found.dx, found.dy)])
 			G.hunt.traces_found += 1
 			G.hunt.intel = true
 			ev.append({"kind": "status", "text": "Trail evidence. Follow it."})
 		else:
-			log_line("👀 <b>%s</b> watches: stillness. The kind you don't trust." % b.name)
+			log_line("👀 [b]%s[/b] watches: stillness. The kind you don't trust." % b.name)
 			ev.append({"kind": "status", "text": "Quiet. Too quiet."})
 	return ev
 
@@ -702,17 +697,17 @@ func apply_stream(bi: int) -> Array:
 	var crossed: bool = G.fired >= 2
 	if crossed and not G.crossed:
 		G.crossed = true
-		log_line("⚡ Don't cross the streams! <i>(They crossed the streams. +10 drain.)</i>")
+		log_line("⚡ Don't cross the streams! [i](They crossed the streams. +10 drain.)[/i]")
 	var drain: int = 25 + (10 if crossed else 0) + (5 if G.weakness else 0) + (5 if b.name == "Ray" else 0)
 	G.ghost.stam = maxi(0, G.ghost.stam - drain)
 	G.ghost.streamed_turn = true
-	log_line("⚡ <b>%s</b> streams Slimer — −%d stamina%s%s." % [b.name, drain, " (crossed!)" if crossed else "", " (weakness known)" if G.weakness else ""])
+	log_line("⚡ [b]%s[/b] streams Slimer — −%d stamina%s%s." % [b.name, drain, " (crossed!)" if crossed else "", " (weakness known)" if G.weakness else ""])
 	ev.append({"kind": "stream", "bi": bi, "drain": drain})
 	ev.append({"kind": "float", "text": "-%d" % drain, "col": Color("#ffb347"), "tile": {"x": G.ghost.x, "y": G.ghost.y}})
 	var wrangled: bool = G.ghost.stam <= 50
 	if wrangled and not G.ghost.wrangle_seen:
 		G.ghost.wrangle_seen = true
-		log_line("🟠 <b>He's wrangleable!</b> Streams now drag him — walk him onto a trap.")
+		log_line("🟠 [b]He's wrangleable![/b] Streams now drag him — walk him onto a trap.")
 		ev.append({"kind": "float", "text": "WRANGLEABLE!", "col": COL_GOLD, "tile": {"x": G.ghost.x, "y": G.ghost.y}, "big": true})
 	if wrangled:
 		var steps := 2 if b.name == "Ray" else 1
@@ -746,7 +741,7 @@ func apply_stream(bi: int) -> Array:
 			f2.broken = true
 			var amt: int = int(round(f2.price * 0.6 / 10.0)) * 10
 			G.bills.append({"label": "Stream scorch: " + f2.label, "amt": amt})
-			log_line("🔥 The stream licks the %s on the way past — scorched. <b>$%d</b>." % [f2.label, amt])
+			log_line("🔥 The stream licks the %s on the way past — scorched. [b]$%d[/b]." % [f2.label, amt])
 			ev.append({"kind": "scorch", "tile": {"x": f2.tiles[0][0], "y": f2.tiles[0][1]}, "dark": false})
 			ev.append({"kind": "float", "text": "$%d" % amt, "col": COL_GOLD, "tile": {"x": f2.tiles[0][0], "y": f2.tiles[0][1]}})
 	return ev
@@ -784,7 +779,7 @@ func apply_trap(bi: int, tx: int, ty: int) -> Array:
 	b.ap -= 1
 	b.traps -= 1
 	G.traps.append({"x": tx, "y": ty, "owner": b.name})
-	log_line("▣ <b>%s</b> deploys a trap. %d left in his hands." % [b.name, b.traps])
+	log_line("▣ [b]%s[/b] deploys a trap. %d left in his hands." % [b.name, b.traps])
 	ev.append({"kind": "trap", "tile": {"x": tx, "y": ty}})
 	return ev
 
@@ -820,17 +815,17 @@ func apply_spring() -> Array:
 	actor.ap -= 1
 	var p := _trap_chance(g.stam)
 	var roll := rng.randf()
-	log_line("🪤 <b>%s</b> springs the trap! (%d%%)" % [actor.name, int(round(p * 100))])
+	log_line("🪤 [b]%s[/b] springs the trap! (%d%%)" % [actor.name, int(round(p * 100))])
 	ev.append({"kind": "float", "text": "%d%%" % int(round(p * 100)), "col": COL_GOLD, "tile": {"x": g.x, "y": g.y}})
 	ev.append({"kind": "shake", "n": 8})
 	if roll <= p:
 		g.caught = true
 		G.mode = "over"
-		log_line("🪤 <b>TRAP SPRUNG — Slimer contained!</b> The ballroom exhales. Somewhere, a cake is safe.")
+		log_line("🪤 [b]TRAP SPRUNG — Slimer contained![/b] The ballroom exhales. Somewhere, a cake is safe.")
 		ev.append({"kind": "win"})
 	else:
 		g.stam = mini(100, g.stam + 10)
-		log_line("🫢 It slipped the spring! <b>Winston</b>: 'Too greedy. Drain him under 40 and it's a sure thing.'")
+		log_line("🫢 It slipped the spring! [b]Winston[/b]: 'Too greedy. Drain him under 40 and it's a sure thing.'")
 		ev.append({"kind": "float", "text": "ESCAPED!", "col": COL_BAD, "tile": {"x": g.x, "y": g.y}, "big": true})
 		for s in range(2):
 			var best := {}
@@ -861,7 +856,7 @@ func apply_spring() -> Array:
 		if not victim.is_empty():
 			victim.broken = true
 			G.bills.append({"label": "Trap backlash: " + victim.label, "amt": victim.price})
-			log_line("💥 The backlash takes out the %s. <b>$%d</b>." % [victim.label, victim.price])
+			log_line("💥 The backlash takes out the %s. [b]$%d[/b]." % [victim.label, victim.price])
 			ev.append({"kind": "scorch", "tile": {"x": victim.tiles[0][0], "y": victim.tiles[0][1]}, "dark": true})
 			ev.append({"kind": "float", "text": "$%d" % victim.price, "col": COL_GOLD, "tile": {"x": victim.tiles[0][0], "y": victim.tiles[0][1]}})
 		ev.append({"kind": "status", "text": "He's angry and re-wrangleable. Keep him off the buffet."})
@@ -878,7 +873,7 @@ func apply_vent(bi: int) -> Array:
 		return ev
 	b.ap -= 1
 	b.heat = maxi(0, b.heat - 2)
-	log_line("🌡️ <b>%s</b> vents the pack. Heat sheds to %d/3." % [b.name, b.heat])
+	log_line("🌡️ [b]%s[/b] vents the pack. Heat sheds to %d/3." % [b.name, b.heat])
 	ev.append({"kind": "status", "text": "Vented. The pack runs cool."})
 	return ev
 
@@ -897,7 +892,7 @@ func apply_taunt() -> Array:
 	b.ap -= 1
 	G.taunt = true
 	G.taunt_used = true
-	log_line("🎯 <b>Peter</b> taunts Slimer. It locks onto him next round. 'Venkman, you idiot.' 'Charming, huh?'")
+	log_line("🎯 [b]Peter[/b] taunts Slimer. It locks onto him next round. 'Venkman, you idiot.' 'Charming, huh?'")
 	return ev
 
 # ---------------------------------------------------------------- turns
@@ -935,12 +930,12 @@ func apply_ghost_turn() -> Array:
 		var target: Dictionary = G.busters[0] if G.taunt else _nearest_buster(g)
 		if G.taunt:
 			G.taunt = false
-			log_line("🎯 Slimer barrels at <b>Peter</b>. 'Yeah! You want some of this?!'")
+			log_line("🎯 Slimer barrels at [b]Peter[/b]. 'Yeah! You want some of this?!'")
 		if tdist(g, target) <= 1:
 			target.slimed = true
 			ev.append({"kind": "splat", "tile": {"x": target.x, "y": target.y}})
 			ev.append({"kind": "float", "text": "SLIMED!", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}, "big": true})
-			log_line("🟢 <b>%s got slimed.</b> −1 AP next round. '+1 AP for a towel.'" % target.name)
+			log_line("🟢 [b]%s got slimed.[/b] −1 AP next round. '+1 AP for a towel.'" % target.name)
 			ev.append({"kind": "shake", "n": 5})
 		var near_buffet := false
 		for f in G.furn:
@@ -950,11 +945,11 @@ func apply_ghost_turn() -> Array:
 						near_buffet = true
 		if near_buffet and not was_streamed and g.stam < 100:
 			g.stam = mini(100, g.stam + 15)
-			log_line("🍽️ Slimer inhaled another tray of hors d'oeuvres. <b>+15 stamina.</b> The caterer has stopped making eye contact.")
+			log_line("🍽️ Slimer inhaled another tray of hors d'oeuvres. [b]+15 stamina.[/b] The caterer has stopped making eye contact.")
 			ev.append({"kind": "float", "text": "+15", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}})
 		elif not was_streamed and g.stam < 100:
 			g.stam = mini(100, g.stam + 10)
-			log_line("👻 Unwrangled, Slimer steadies himself. <b>+10 stamina.</b>")
+			log_line("👻 Unwrangled, Slimer steadies himself. [b]+10 stamina.[/b]")
 			ev.append({"kind": "float", "text": "+10", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}})
 		for f in G.furn:
 			if f.broken:
@@ -965,7 +960,7 @@ func apply_ghost_turn() -> Array:
 			if dmin <= 1 and rng.randf() < 0.2:
 				f.broken = true
 				G.bills.append({"label": "Rampage damage: " + f.label, "amt": f.price})
-				log_line("💥 Slimer plows into the %s. <b>$%d</b>." % [f.label, f.price])
+				log_line("💥 Slimer plows into the %s. [b]$%d[/b]." % [f.label, f.price])
 				ev.append({"kind": "scorch", "tile": {"x": f.tiles[0][0], "y": f.tiles[0][1]}, "dark": true})
 				ev.append({"kind": "float", "text": "$%d" % f.price, "col": COL_GOLD, "tile": {"x": f.tiles[0][0], "y": f.tiles[0][1]}})
 				ev.append({"kind": "shake", "n": 6})
@@ -1003,10 +998,10 @@ func apply_reveal(reason: String) -> Array:
 	var f := furn_at(G.hunt.hide.x, G.hunt.hide.y)
 	var lbl: String = f.label if not f.is_empty() else "prop"
 	if reason == "manifested":
-		log_line("👻 <b>REVEAL.</b> It stops hiding. It never liked hiding anyway. <b>Slimer.</b> Class V free-roamer, mouth first.")
+		log_line("👻 [b]REVEAL.[/b] It stops hiding. It never liked hiding anyway. [b]Slimer.[/b] Class V free-roamer, mouth first.")
 	else:
-		log_line("👻 <b>REVEAL.</b> There it is — the %s. <b>Slimer.</b> Class V free-roamer, mouth first." % lbl)
-	log_line("🧭 The squad holds its ground — <b>positioning carries into combat.</b> Round 1 begins.")
+		log_line("👻 [b]REVEAL.[/b] There it is — the %s. [b]Slimer.[/b] Class V free-roamer, mouth first." % lbl)
+	log_line("🧭 The squad holds its ground — [b]positioning carries into combat.[/b] Round 1 begins.")
 	log_line("🧾 Winston: 'This one goes on the invoice either way. Count the tables.'")
 	G.debrief.append({"tag": "confirmed", "text": "Ghost revealed by %s on hunt round %d, at (%d,%d)." % ["manifestation (Disturbance Clock filled)" if reason == "manifested" else "close inspection", G.hunt.round, G.ghost.x, G.ghost.y]})
 	G.debrief.append({"tag": "confirmed", "text": "%d relocation%s on record; %d residual, %d anomaly, %d trail read%s." % [G.hunt.relocations, "" if G.hunt.relocations == 1 else "s", G.hunt.residual_found, G.hunt.anomalies, G.hunt.traces_found, "" if G.hunt.traces_found == 1 else "s"]})
@@ -1568,7 +1563,7 @@ func _mk_label(size: int, col := Color.WHITE) -> Label:
 func _mk_panel(pos: Vector2, size: Vector2, gold_header := false) -> Panel:
 	var pnl := Panel.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.045, 0.075, 0.82)
+	sb.bg_color = Color(0.03, 0.045, 0.075, 0.92)
 	sb.set_corner_radius_all(6)
 	sb.border_width_top = 1
 	sb.border_width_bottom = 1
@@ -1595,7 +1590,7 @@ func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 	b.position = pos
 	b.size = size
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 10)
+	b.add_theme_font_size_override("font_size", 11)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.09, 0.12, 0.18, 0.92)
 	sb.set_corner_radius_all(4)
@@ -1613,14 +1608,13 @@ func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
 	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.95, 0.75))
 	b.pressed.connect(cb)
-	hud.add_child(b)
 	return b
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	root.add_child(hud)
 	# squad panel, top-left
-	var squad := _mk_panel(Vector2(12, 10), Vector2(250, 166))
+	var squad := _mk_panel(Vector2(12, 10), Vector2(256, 178))
 	squad_hdr = _mk_label(12, COL_GOLD)
 	squad_hdr.position = Vector2(12, 7)
 	squad.add_child(squad_hdr)
@@ -1628,15 +1622,15 @@ func _build_hud() -> void:
 		var rtl := RichTextLabel.new()
 		rtl.bbcode_enabled = true
 		rtl.scroll_active = false
-		rtl.position = Vector2(12, 28 + i * 27)
-		rtl.size = Vector2(226, 26)
+		rtl.position = Vector2(12, 30 + i * 29)
+		rtl.size = Vector2(230, 28)
 		rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rtl.add_theme_font_size_override("normal_font_size", 12)
-		rtl.add_theme_font_size_override("bold_font_size", 12)
+		rtl.add_theme_font_size_override("normal_font_size", 13)
+		rtl.add_theme_font_size_override("bold_font_size", 13)
 		squad.add_child(rtl)
 		squad_rtls.append(rtl)
 	squad_det = _mk_label(11, Color(0.85, 0.8, 0.68))
-	squad_det.position = Vector2(12, 142)
+	squad_det.position = Vector2(12, 152)
 	squad.add_child(squad_det)
 	# clock / stamina box, top-center
 	var clockp := _mk_panel(Vector2(462, 10), Vector2(356, 74))
@@ -1670,7 +1664,7 @@ func _build_hud() -> void:
 	clock_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clockp.add_child(clock_sub)
 	# mission panel, top-right
-	var mission := _mk_panel(Vector2(910, 10), Vector2(358, 214), true)
+	var mission := _mk_panel(Vector2(910, 10), Vector2(358, 226), true)
 	var mh := _mk_label(11, Color(0.1, 0.08, 0.04))
 	mh.text = "MISSION: SEDGEWICK HOTEL · BALLROOM"
 	mh.position = Vector2(12, 3)
@@ -1680,24 +1674,24 @@ func _build_hud() -> void:
 	mission_rtl.bbcode_enabled = true
 	mission_rtl.scroll_active = false
 	mission_rtl.position = Vector2(12, 26)
-	mission_rtl.size = Vector2(334, 180)
+	mission_rtl.size = Vector2(334, 192)
 	mission_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mission_rtl.add_theme_font_size_override("normal_font_size", 11)
-	mission_rtl.add_theme_font_size_override("bold_font_size", 11)
-	mission_rtl.add_theme_font_size_override("italics_font_size", 11)
+	mission_rtl.add_theme_font_size_override("normal_font_size", 12)
+	mission_rtl.add_theme_font_size_override("bold_font_size", 12)
+	mission_rtl.add_theme_font_size_override("italics_font_size", 12)
 	mission_rtl.add_theme_color_override("default_color", Color(0.85, 0.82, 0.72))
 	mission.add_child(mission_rtl)
 	# event log below the mission panel
-	log_bg = _mk_panel(Vector2(910, 232), Vector2(358, 214))
+	log_bg = _mk_panel(Vector2(910, 244), Vector2(358, 202))
 	log_rtl = RichTextLabel.new()
 	log_rtl.bbcode_enabled = true
 	log_rtl.scroll_following = true
 	log_rtl.position = Vector2(10, 8)
-	log_rtl.size = Vector2(338, 198)
+	log_rtl.size = Vector2(338, 186)
 	log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_rtl.add_theme_font_size_override("normal_font_size", 11)
-	log_rtl.add_theme_font_size_override("bold_font_size", 11)
-	log_rtl.add_theme_font_size_override("italics_font_size", 11)
+	log_rtl.add_theme_font_size_override("normal_font_size", 12)
+	log_rtl.add_theme_font_size_override("bold_font_size", 12)
+	log_rtl.add_theme_font_size_override("italics_font_size", 12)
 	log_rtl.add_theme_color_override("default_color", Color(0.88, 0.86, 0.78))
 	log_bg.add_child(log_rtl)
 	# objective line
@@ -1719,6 +1713,7 @@ func _build_hud() -> void:
 	for r in row2:
 		var b2 := _mk_btn(r[0], Vector2(10 + r[1], 44), Vector2(r[2], 26), r[3])
 		bar.add_child(b2)
+	bar.add_child(_mk_btn("H · HELP", Vector2(782, 44), Vector2(76, 26), Callable(self, "_toggle_help")))
 	# prop tooltip under the cursor
 	tip_bg = ColorRect.new()
 	tip_bg.color = Color(0.05, 0.06, 0.09, 0.92)
@@ -1748,7 +1743,7 @@ func _build_hud() -> void:
 	help_rtl.add_theme_font_size_override("bold_font_size", 14)
 	help_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
 	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · K peek under the seep haze · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
-	hud.add_child(help_rtl)
+	help_box.add_child(help_rtl)
 	# end overlay
 	overlay_dim = ColorRect.new()
 	overlay_dim.color = Color(0, 0, 0, 0.6)
@@ -1783,6 +1778,9 @@ func log_line(bb: String) -> void:
 
 func set_status(s: String) -> void:
 	status_label.text = s
+
+func _toggle_help() -> void:
+	help_box.visible = not help_box.visible
 
 func refresh_hud() -> void:
 	squad_hdr.text = "SQUAD · ROUND %d" % (G.hunt.round if G.mode == "hunt" else G.round)
@@ -1823,7 +1821,7 @@ func refresh_hud() -> void:
 		hb2 += "▮"
 	for j in range(3 - s.heat):
 		hb2 += "▯"
-	var det := "PACK HEAT [color=#ff9a4a]%s[/color]" % hb2
+	var det := "PACK HEAT " + hb2
 	if s.slimed:
 		det += "  ·  SLIMED −1 AP"
 	if G.mode == "combat" and G.ghost.revealed and not G.ghost.caught:
@@ -1855,7 +1853,7 @@ func refresh_hud() -> void:
 	var o1 := "■" if G.hunt.scans > 0 else "□"
 	var o2 := "■" if G.hunt.inspects > 0 else "□"
 	var o3 := "■" if (G.hunt.intel or G.ghost.revealed) else "□"
-	mission_rtl.text = "[i][color=#8f9ab0]Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"[/color][/i]\n\n%s Scan for PKE signatures (Range 3)\n%s Inspect unusual props\n%s Locate the Class V hidden entity\n\n[b][color=#e8c747]THE INVOICE: $5,000[/color][/b]\n[color=#8a8672]Evidence %d/5 · %d team turns · damage $%d[/color]" % [o1, o2, o3, inv.evidence, inv.team_turns, inv.damage]
+	mission_rtl.text = "[i][color=#8f9ab0]Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"[/color][/i]\n\n%s Scan for PKE signatures (Range 3)\n%s Inspect unusual props\n%s Locate the Class V hidden entity\n[i][color=#9a917d]He's hiding in one of the ordinary things. The chandelier is too obvious.[/color][/i]\n\n[b][color=#e8c747]THE INVOICE: $5,000[/color][/b]\n[color=#8a8672]Evidence %d/5 · %d team turns · damage $%d[/color]" % [o1, o2, o3, inv.evidence, inv.team_turns, inv.damage]
 
 func _refresh_overlays() -> void:
 	for q in overlay_pool:
@@ -2027,7 +2025,7 @@ func _refresh_peek() -> void:
 		var w := tile_world(G.hunt.hide.x, G.hunt.hide.y)
 		peek_decal.position = w + Vector3(0, 0.005, 0)
 		(peek_decal.material_override as StandardMaterial3D).albedo_color = Color(0.9, 0.2, 0.5, 0.35)
-		log_line("👁️ <i>peek</i> — dev only: it's under the %s." % (furn_at(G.hunt.hide.x, G.hunt.hide.y).get("label", "prop")))
+		log_line("👁️ [i]peek[/i] — dev only: it's under the %s." % (furn_at(G.hunt.hide.x, G.hunt.hide.y).get("label", "prop")))
 
 # ---------------------------------------------------------------- overlays
 func _fmt(n: int) -> String:
@@ -2083,7 +2081,7 @@ func _show_invoice() -> void:
 		rows += "[color=%s]■ %s[/color]\n" % [col, d.text]
 	rows += "\n[color=#555]Witnessed = seen live · Reconstructed = evidence after the fact · Confirmed = on the record[/color]\n"
 	rows += "\n[b]R — run it back.[/b]"
-	log_line("🧾 <b>Invoice is out. Total: %s.</b> %s" % [_fmt(inv.total), quip])
+	log_line("🧾 [b]Invoice is out. Total: %s.[/b] %s" % [_fmt(inv.total), quip])
 	overlay_rtl.text = rows
 	overlay_dim.visible = true
 	overlay_panel.visible = true
@@ -2108,7 +2106,7 @@ func _write_best(v: int) -> void:
 		f.store_line(str(v))
 
 func _show_fail() -> void:
-	log_line("💀 <b>The whole squad got slimed.</b> The party's upstairs is still going. So is he.")
+	log_line("💀 [b]The whole squad got slimed.[/b] The party's upstairs is still going. So is he.")
 	overlay_rtl.text = "[b]THE BALLROOM WON.[/b]\n\nEvery last one of you is dripping. Slimer does a lap of honor around the chandelier and vanishes into the banquet hall.\n\nThe client will hear about this. Janine will make sure of it.\n\n[b]R — run it back.[/b]"
 	overlay_dim.visible = true
 	overlay_panel.visible = true
