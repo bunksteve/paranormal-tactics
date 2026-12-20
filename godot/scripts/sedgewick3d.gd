@@ -1,0 +1,197 @@
+extends Node3D
+# Sedgewick 3D transition test: the locked 35-degree camera rig with the
+# painterly ballroom backdrop behind a 3D parquet floor and the 3D cast on it.
+# The camera rig is the shared twin of camtest.gd (same self-calibrating fit).
+# 2D slice constants: canvas 512x640, character baseline y=494 (0.772 from top).
+
+const PITCH_DEG := 35.0      # Court-locked camera elevation
+const FOV_DEG := 40.0
+const FEET_FRAC := 494.0 / 640.0
+const HEIGHT_FRAC := 0.55
+const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
+const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
+
+var peter: Node3D
+var slimer: Node3D
+
+func _ready() -> void:
+	_spawn_cast()
+	var key: DirectionalLight3D = $KeyLight
+	key.rotation_degrees = Vector3(-55, -25, 0)
+	var fill: DirectionalLight3D = $FillLight
+	fill.rotation_degrees = Vector3(-45, 150, 0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_fit_camera()
+	_place_backdrop($Camera3D)
+	_play_looped(_find_anim(peter))
+	var ap2: AnimationPlayer = _find_anim(slimer)
+	if ap2:
+		ap2.speed_scale = 0.5 # Slimer's walk reads as a hover bob; slow it
+	_play_looped(ap2)
+
+func _spawn_cast() -> void:
+	peter = (load("res://models/peter.glb") as PackedScene).instantiate()
+	add_child(peter)
+	_ground(peter)
+	slimer = (load("res://models/slimer.glb") as PackedScene).instantiate()
+	slimer.scale = Vector3.ONE * SLIMER_SCALE
+	slimer.position = Vector3(0.8, 0, -1.3)
+	add_child(slimer)
+	_ground(slimer)
+
+func _ground(n: Node3D) -> void:
+	n.position.y -= _merged_aabb(n).position.y
+
+func _fit_camera() -> void:
+	var cam: Camera3D = $Camera3D
+	cam.fov = FOV_DEG
+	var aabb := _merged_aabb(peter)
+	var h: float = maxf(aabb.size.y, 0.1)
+	var p := deg_to_rad(PITCH_DEG)
+	var T := tan(deg_to_rad(FOV_DEG) * 0.5)
+	var s: float = h / (HEIGHT_FRAC * 2.0 * T)
+	var t: float = p - atan((FEET_FRAC - 0.5) * 2.0 * T)
+	for i in range(10):
+		_apply_cam(cam, s, t, p)
+		var ff := _project_frac(cam, _aim_point(peter, false))
+		var hf := _project_frac(cam, _aim_point(peter, true))
+		var e_f: float = ff - FEET_FRAC
+		var e_h: float = (ff - hf) - HEIGHT_FRAC
+		if absf(e_f) < 0.002 and absf(e_h) < 0.004:
+			break
+		s *= (ff - hf) / HEIGHT_FRAC
+		t += e_f * 2.0 * T * cos(p - t) * cos(p - t)
+	_apply_cam(cam, s, t, p)
+	_place_supports(cam)
+	var fff := _project_frac(cam, _aim_point(peter, false))
+	var hff := _project_frac(cam, _aim_point(peter, true))
+	set_meta("cam_slant", s)
+	set_meta("cam_aim_deg", rad_to_deg(t))
+	print("[sedgewick3d] fit: slant=%.3f aim=%.2fdeg feet_frac=%.3f hfrac=%.3f" % [s, rad_to_deg(t), fff, fff - hff])
+
+func _apply_cam(cam: Camera3D, s: float, t: float, p: float) -> void:
+	cam.global_position = Vector3(0, s * sin(p), s * cos(p))
+	cam.look_at(cam.global_position + Vector3(0, -sin(t), -cos(t)), Vector3.UP)
+
+# Painted backdrop sized and placed from the fitted camera so it covers the
+# whole frame above the parquet: bottom edge on the floor at -BACKDROP_Z.
+func _place_backdrop(cam: Camera3D) -> void:
+	var half_v := tan(deg_to_rad(cam.fov) * 0.5)
+	var cp: Vector3 = cam.global_position
+	var basis: Basis = cam.global_transform.basis
+	var top_dir: Vector3 = basis * Vector3(0, half_v, -1.0)
+	var side_dir: Vector3 = basis * Vector3(half_v * (512.0 / 640.0), 0, -1.0)
+	var tz := -BACKDROP_Z
+	if top_dir.z >= -1e-4 or side_dir.z >= -1e-4:
+		return
+	var t1 := (tz - cp.z) / top_dir.z
+	var t2 := (tz - cp.z) / side_dir.z
+	var y_top: float = maxf(cp.y + top_dir.y * t1, 0.05)
+	var half_w: float = absf(side_dir.x * t2)
+	var h: float = y_top + 0.2
+	var w: float = half_w * 2.0 * 1.05
+	var quad := $Backdrop.mesh as QuadMesh
+	quad.size = Vector2(w, h)
+	$Backdrop.position = Vector3(0, h * 0.5, tz)
+	print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])
+
+# Park Slimer and the trap inside the fitted frustum; placement survives any
+# rig scale because the frame half-width is computed at each support's depth.
+func _place_supports(cam: Camera3D) -> void:
+	var half_v := tan(deg_to_rad(cam.fov) * 0.5)
+	var aspect := 512.0 / 640.0
+	var depth_at := func(z: float) -> float:
+		var local: Vector3 = cam.global_transform.affine_inverse() * Vector3(0, 0, z)
+		return -local.z
+	var sz := -0.35
+	var sw: float = _merged_aabb(slimer).size.x * 0.5
+	var sx := 0.0
+	for f in [0.58, 0.45, 0.3, 0.15, 0.0]:
+		sx = clampf(f * (depth_at.call(sz) * half_v * aspect - sw), 0.0, 99.0)
+		slimer.position = Vector3(sx, slimer.position.y, sz)
+		_ground(slimer)
+		if _aabb_inside(cam, _merged_aabb(slimer)):
+			break
+	for step in range(3):
+		if _aabb_inside(cam, _merged_aabb(slimer)):
+			break
+		sz -= 0.35
+		sx = clampf(0.3 * (depth_at.call(sz) * half_v * aspect - sw), 0.0, 99.0)
+		slimer.position = Vector3(sx, slimer.position.y, sz)
+		_ground(slimer)
+	var tz := 0.30
+	var d2: float = depth_at.call(tz)
+	var hw2: float = d2 * half_v * aspect
+	var tx: float = -clampf(0.5 * (hw2 - 0.26), 0.0, hw2)
+	get_node("Trap").position = Vector3(tx, 0.06, tz)
+
+func _play_looped(ap: AnimationPlayer) -> void:
+	if ap == null:
+		return
+	var names := ap.get_animation_list()
+	if names.is_empty():
+		return
+	var pick: String = "Idle" if names.has("Idle") else names[0]
+	ap.get_animation(pick).loop_mode = Animation.LOOP_LINEAR
+	ap.play(pick)
+
+func _aim_point(n: Node3D, head: bool) -> Vector3:
+	var aabb := _merged_aabb(n)
+	var out: Vector3 = aabb.get_center()
+	out.y = aabb.end.y if head else aabb.position.y
+	return out
+
+func _project_frac(cam: Camera3D, wp: Vector3) -> float:
+	var local: Vector3 = cam.global_transform.affine_inverse() * wp
+	var depth: float = -local.z
+	if depth <= 0.001:
+		return -1.0
+	var y_ndc: float = (local.y / depth) / tan(deg_to_rad(cam.fov) * 0.5)
+	return 0.5 - 0.5 * y_ndc
+
+func _aabb_inside(cam: Camera3D, box: AABB) -> bool:
+	for cx in [box.position.x, box.end.x]:
+		for cy in [box.position.y, box.end.y]:
+			for cz in [box.position.z, box.end.z]:
+				var q := _project_xy(cam, Vector3(cx, cy, cz))
+				if q.x < 0.02 or q.x > 0.98 or q.y < 0.02 or q.y > 0.98:
+					return false
+	return true
+
+func _project_xy(cam: Camera3D, wp: Vector3) -> Vector2:
+	var local: Vector3 = cam.global_transform.affine_inverse() * wp
+	var depth: float = -local.z
+	if depth <= 0.001:
+		return Vector2(-1, -1)
+	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
+	var aspect: float = 512.0 / 640.0
+	return Vector2(0.5 + 0.5 * (local.x / depth) / (half_v * aspect), 0.5 - 0.5 * (local.y / depth) / half_v)
+
+func _merged_aabb(n: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			var box: AABB = mi.global_transform * mi.get_aabb()
+			if first:
+				out = box
+				first = false
+			else:
+				out = out.merge(box)
+		for c in cur.get_children():
+			stack.append(c)
+	return out
+
+func _find_anim(n: Node) -> AnimationPlayer:
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is AnimationPlayer:
+			return cur
+		for c in cur.get_children():
+			stack.append(c)
+	return null

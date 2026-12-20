@@ -1,0 +1,67 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/sedgewick3d.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ballroom/ballroom-parquet-floor-tile-1024.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ballroom/ballroom-backdrop-v1.jpg" id="3"]
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.03, 0.03, 0.045, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.16, 0.13, 0.15, 1)
+ambient_light_energy = 0.75
+
+[sub_resource type="StandardMaterial3D" id="parquet"]
+albedo_texture = ExtResource("2")
+uv1_scale = Vector3(20, 20, 1)
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="floor"]
+size = Vector2(40, 40)
+
+[sub_resource type="StandardMaterial3D" id="backdropmat"]
+albedo_texture = ExtResource("3")
+shading_mode = 0
+roughness = 1.0
+
+[sub_resource type="QuadMesh" id="backdropquad"]
+size = Vector2(4, 2)
+
+[sub_resource type="BoxMesh" id="trapbody"]
+size = Vector3(0.52, 0.12, 0.34)
+
+[sub_resource type="StandardMaterial3D" id="gold"]
+albedo_color = Color(0.72, 0.55, 0.18, 1)
+metallic = 0.8
+roughness = 0.35
+
+[node name="Sedgewick3D" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnv" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("floor")
+surface_material_override/0 = SubResource("parquet")
+
+[node name="Backdrop" type="MeshInstance3D" parent="."]
+mesh = SubResource("backdropquad")
+surface_material_override/0 = SubResource("backdropmat")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+light_color = Color(0.6, 0.7, 1, 1)
+light_energy = 0.4
+
+[node name="Trap" type="MeshInstance3D" parent="."]
+position = Vector3(1.1, 0.06, 0.7)
+mesh = SubResource("trapbody")
+surface_material_override/0 = SubResource("gold")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+fov = 40.0

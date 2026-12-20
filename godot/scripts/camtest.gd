@@ -7,6 +7,7 @@ const PITCH_DEG := 35.0      # Court-locked camera elevation
 const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0   # feet land where the 2D baseline sits
 const HEIGHT_FRAC := 0.55         # buster on-screen height vs viewport height
+const SLIMER_SCALE := 0.8         # Steve: Slimer reads a touch big; tune here
 
 var peter: Node3D
 var slimer: Node3D
@@ -31,6 +32,7 @@ func _spawn_cast() -> void:
 	add_child(peter)
 	_ground(peter) # feet-at-zero discipline, measured not assumed
 	slimer = (load("res://models/slimer.glb") as PackedScene).instantiate()
+	slimer.scale = Vector3.ONE * SLIMER_SCALE
 	slimer.position = Vector3(0.8, 0, -1.3)
 	add_child(slimer)
 	_ground(slimer)
