@@ -10,8 +10,8 @@ const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
 const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
-const PULL_PITCH_DEG := 48.0   # reveal target: iso-ish read (Steve's XCOM ask); steeper clips the wall props' tops
-const PULL_HEIGHT_FRAC := 0.22
+const PULL_PITCH_DEG := 55.0   # reveal target: XCOM-style back-iso (Steve's Dec 20 ref shot)
+const PULL_HEIGHT_FRAC := 0.10  # busters ~10% of frame, per the ref
 const PULL_FEET_FRAC := 0.64   # seats the composition low so the wall props stay framed
 const PULL_HOLD_FRAMES := 25   # hold the locked shot ~0.4s before pulling
 const PULL_FRAMES := 270       # ~4.5s ease at 60fps
@@ -37,6 +37,25 @@ func _ready() -> void:
 		var prop: Sprite3D = get_node(key)
 		_ground_sprite(prop)
 		_add_contact_shadow(prop.position + Vector3(0, 0, 0.16), 1.8 if key != "PropPalm" else 1.2, 1.15 if key != "PropPalm" else 0.75)
+	# Wide-read fill (Steve, Dec 20): the XCOM-style end state needs the room
+	# to exist past the three scene props. Clones of Dunc's element PNGs,
+	# grounded and shadowed the same way; the stage piano is his unused
+	# candidate piece, getting its first in-scene look.
+	var piano_ps: float = 0.95 / float((load("res://assets/ballroom/stage-piano.png") as Texture2D).get_height())
+	for spec in [["banquet-table.png", 0.0008, Vector3(-3.6, 0, -1.4), "PropBanquetL2", 1.8, 1.15],
+			["banquet-table.png", 0.0008, Vector3(3.6, 0, -1.4), "PropBanquetR2", 1.8, 1.15],
+			["banquet-table.png", 0.0008, Vector3(-3.2, 0, 0.9), "PropBanquetF1", 1.8, 1.15],
+			["banquet-table.png", 0.0008, Vector3(3.4, 0, 1.1), "PropBanquetF2", 1.8, 1.15],
+			["potted-palm.png", 0.0006, Vector3(-4.6, 0, -2.5), "PropPalm2", 1.2, 0.75],
+			["stage-piano.png", piano_ps, Vector3(-2.8, 0, -2.85), "PropPiano", 1.5, 1.0]]:
+		var spr := Sprite3D.new()
+		spr.texture = load("res://assets/ballroom/" + spec[0])
+		spr.pixel_size = spec[1]
+		spr.position = spec[2]
+		spr.name = spec[3]
+		add_child(spr)
+		_ground_sprite(spr)
+		_add_contact_shadow(spr.position + Vector3(0, 0, 0.16), spec[4], spec[5])
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-55, -25, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -181,7 +200,7 @@ func _place_backdrop(cam: Camera3D) -> void:
 	# full band, no crop: the band's own base line is the wall/floor seam
 	var bmat: StandardMaterial3D = $Backdrop.get_surface_override_material(0)
 	if bmat:
-		bmat.uv1_scale = Vector3(2.0, 1.0, 1.0) # band repeats: real-world panel width
+		bmat.uv1_scale = Vector3(clampf(roundf(w / 5.4), 1.0, 6.0), 1.0, 1.0) # band repeats: real-world panel width at any pull depth
 		bmat.uv1_offset = Vector3(0, 0, 0)
 	if _backdrop_prints:
 		print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])

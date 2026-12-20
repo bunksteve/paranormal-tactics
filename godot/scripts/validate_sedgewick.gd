@@ -27,7 +27,10 @@ func _pitch(cam: Camera3D) -> float:
 	var to_feet := -cam.global_position
 	return rad_to_deg(atan2(-to_feet.y, Vector2(to_feet.x, to_feet.z).length()))
 
-func _grounded_checks(fails: int, label: String) -> int:
+const PROPS_LOCKED := ["PropBanquetL", "PropBanquetR", "PropPalm"]
+const PROPS_PULL := ["PropBanquetL", "PropBanquetR", "PropPalm", "PropBanquetL2", "PropBanquetR2", "PropBanquetF1", "PropBanquetF2", "PropPalm2", "PropPiano"]
+
+func _grounded_checks(fails: int, label: String, props: Array) -> int:
 	var peter: Node3D = scene.peter
 	var slimer: Node3D = scene.slimer
 	var paabb: AABB = scene._merged_aabb(peter)
@@ -40,7 +43,7 @@ func _grounded_checks(fails: int, label: String) -> int:
 		print("PASS slimer hover at y=%.3f" % saabb.position.y)
 	else:
 		print("FAIL slimer hover at y=%.3f" % saabb.position.y); fails += 1
-	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
+	for prop_name in props:
 		var prop: Sprite3D = scene.get_node(prop_name)
 		var pbottom: float = prop.position.y + prop.get_aabb().position.y
 		if absf(pbottom) < 0.01:
@@ -49,7 +52,7 @@ func _grounded_checks(fails: int, label: String) -> int:
 			print("FAIL %s base at y=%.3f (floating or sunk)" % [prop_name, pbottom]); fails += 1
 	return fails
 
-func _framing_checks(fails: int, label: String, want_feet: float, want_height: float, tol: float, pitch_want: float, pitch_tol: float) -> int:
+func _framing_checks(fails: int, label: String, want_feet: float, want_height: float, tol: float, pitch_want: float, pitch_tol: float, props: Array) -> int:
 	var cam: Camera3D = scene.get_node("Camera3D")
 	var pitch := _pitch(cam)
 	if absf(pitch - pitch_want) < pitch_tol:
@@ -82,7 +85,7 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 	var trap: Node = scene.get_node_or_null("Trap")
 	if trap:
 		in_frame.append(["trap", scene._merged_aabb(trap)])
-	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
+	for prop_name in props:
 		var spr: Sprite3D = scene.get_node(prop_name)
 		var laabb: AABB = spr.get_aabb()
 		in_frame.append([prop_name, AABB(spr.global_position + laabb.position, laabb.size)])
@@ -95,19 +98,19 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 
 func _locked_checks() -> int:
 	var fails := 0
-	fails = _grounded_checks(fails, "locked")
+	fails = _grounded_checks(fails, "locked", PROPS_LOCKED)
 	var ap: AnimationPlayer = scene._find_anim(scene.peter)
 	if ap and ap.current_animation == "walk_loop_quaternius" and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_LINEAR:
 		print("PASS peter anim looped (%s)" % ap.current_animation)
 	else:
 		print("FAIL peter anim looped (current: %s)" % (ap.current_animation if ap else "none")); fails += 1
-	fails = _framing_checks(fails, "locked", 0.772, 0.42, 0.03, 35.0, 0.5)
+	fails = _framing_checks(fails, "locked", 0.772, 0.42, 0.03, 35.0, 0.5, PROPS_LOCKED)
 	print("RESULT LOCKED %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
 	return fails
 
 func _pull_checks() -> int:
 	var fails := 0
-	fails = _grounded_checks(fails, "pull")
-	fails = _framing_checks(fails, "pull", scene.PULL_FEET_FRAC, scene.PULL_HEIGHT_FRAC, 0.03, scene.PULL_PITCH_DEG, 1.0)
+	fails = _grounded_checks(fails, "pull", PROPS_PULL)
+	fails = _framing_checks(fails, "pull", scene.PULL_FEET_FRAC, scene.PULL_HEIGHT_FRAC, 0.03, scene.PULL_PITCH_DEG, 1.0, PROPS_PULL)
 	print("RESULT PULL %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
 	return fails
