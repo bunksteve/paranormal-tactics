@@ -10,6 +10,12 @@ const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
 const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
+const PULL_PITCH_DEG := 48.0   # reveal target: iso-ish read (Steve's XCOM ask); steeper clips the wall props' tops
+const PULL_HEIGHT_FRAC := 0.22
+const PULL_FEET_FRAC := 0.64   # seats the composition low so the wall props stay framed
+const PULL_HOLD_FRAMES := 25   # hold the locked shot ~0.4s before pulling
+const PULL_FRAMES := 270       # ~4.5s ease at 60fps
+var _backdrop_prints := true
 const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
 # 3D slice runs 16:9 landscape (Steve's call, Dec 20): the portrait canvas was
 # inherited from the 2D slice and never fit a real screen. The vertical
@@ -30,7 +36,7 @@ func _ready() -> void:
 	for key in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
 		var prop: Sprite3D = get_node(key)
 		_ground_sprite(prop)
-		_add_contact_shadow(prop.position, 1.45 if key != "PropPalm" else 0.95, 0.9 if key != "PropPalm" else 0.6)
+		_add_contact_shadow(prop.position + Vector3(0, 0, 0.16), 1.8 if key != "PropPalm" else 1.2, 1.15 if key != "PropPalm" else 0.75)
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-55, -25, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -55,6 +61,32 @@ func _ready() -> void:
 			slimer.position.y += SLIMER_HOVER - wmin
 	print("[sedgewick3d] hover: y=%.3f min=%.3f" % [slimer.position.y, _merged_aabb(slimer).position.y])
 
+	# Camera pull reveal (Steve approved Dec 20): hold the locked tight shot,
+	# then ease pitch up and back toward the iso framing as the transition
+	# hands off to the map. Auto-runs; the PULL_* consts are the targets.
+	var cam: Camera3D = $Camera3D
+	_backdrop_prints = false
+	for i in range(PULL_HOLD_FRAMES):
+		await get_tree().process_frame
+	for i in range(PULL_FRAMES):
+		await get_tree().process_frame
+		var u: float = float(i) / float(PULL_FRAMES - 1)
+		var e: float = u * u * (3.0 - 2.0 * u)
+		_solve_fit(cam, lerpf(PITCH_DEG, PULL_PITCH_DEG, e), lerpf(HEIGHT_FRAC, PULL_HEIGHT_FRAC, e), lerpf(FEET_FRAC, PULL_FEET_FRAC, e))
+		_place_backdrop(cam)
+		_place_supports(cam)
+	_solve_fit(cam, PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC)
+	_place_backdrop(cam)
+	_place_supports(cam)
+	print("[sedgewick3d] pull done: pitch=%.0f hfrac=%.2f feet=%.2f" % [PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC])
+	# The walk clip keeps owning the inner rig root, so keep the outer hover
+	# honest for the scene's whole life, not just the opening settle.
+	while is_inside_tree():
+		await get_tree().process_frame
+		var wmin: float = _merged_aabb(slimer).position.y
+		if wmin < SLIMER_HOVER:
+			slimer.position.y += SLIMER_HOVER - wmin
+
 func _spawn_cast() -> void:
 	peter = (load("res://models/peter.glb") as PackedScene).instantiate()
 	add_child(peter)
@@ -64,7 +96,7 @@ func _spawn_cast() -> void:
 	slimer.position = Vector3(0.8, 0, -1.3)
 	add_child(slimer)
 	_ground(slimer, SLIMER_HOVER)
-	slimer_shadow = _add_contact_shadow(slimer.position, 1.0, 0.7)
+	slimer_shadow = _add_contact_shadow(slimer.position + Vector3(0, 0, 0.16), 1.25, 0.9)
 
 func _ground(n: Node3D, lift := 0.0) -> void:
 	n.position.y = -_merged_aabb(n).position.y + lift
@@ -92,29 +124,34 @@ func _add_contact_shadow(pos: Vector3, w: float, d: float) -> MeshInstance3D:
 func _fit_camera() -> void:
 	var cam: Camera3D = $Camera3D
 	cam.fov = FOV_DEG
+	_solve_fit(cam, PITCH_DEG, HEIGHT_FRAC, FEET_FRAC)
+	_place_supports(cam)
+	var fff := _project_frac(cam, _aim_point(peter, false))
+	var hff := _project_frac(cam, _aim_point(peter, true))
+	print("[sedgewick3d] fit: slant=%.3f aim=%.2fdeg feet_frac=%.3f hfrac=%.3f" % [get_meta("cam_slant", 0.0), rad_to_deg(get_meta("cam_aim_deg", 0.0)), fff, fff - hff])
+
+# Self-calibrating solve for any pitch/height/feet targets; the camera pull
+# drives these per frame during the reveal.
+func _solve_fit(cam: Camera3D, pitch_deg: float, height_frac: float, feet_frac: float) -> void:
 	var aabb := _merged_aabb(peter)
 	var h: float = maxf(aabb.size.y, 0.1)
-	var p := deg_to_rad(PITCH_DEG)
-	var T := tan(deg_to_rad(FOV_DEG) * 0.5)
-	var s: float = h / (HEIGHT_FRAC * 2.0 * T)
-	var t: float = p - atan((FEET_FRAC - 0.5) * 2.0 * T)
+	var p := deg_to_rad(pitch_deg)
+	var T := tan(deg_to_rad(cam.fov) * 0.5)
+	var s: float = h / (height_frac * 2.0 * T)
+	var t: float = p - atan((feet_frac - 0.5) * 2.0 * T)
 	for i in range(10):
 		_apply_cam(cam, s, t, p)
 		var ff := _project_frac(cam, _aim_point(peter, false))
 		var hf := _project_frac(cam, _aim_point(peter, true))
-		var e_f: float = ff - FEET_FRAC
-		var e_h: float = (ff - hf) - HEIGHT_FRAC
+		var e_f: float = ff - feet_frac
+		var e_h: float = (ff - hf) - height_frac
 		if absf(e_f) < 0.002 and absf(e_h) < 0.004:
 			break
-		s *= (ff - hf) / HEIGHT_FRAC
+		s *= (ff - hf) / height_frac
 		t += e_f * 2.0 * T * cos(p - t) * cos(p - t)
 	_apply_cam(cam, s, t, p)
-	_place_supports(cam)
-	var fff := _project_frac(cam, _aim_point(peter, false))
-	var hff := _project_frac(cam, _aim_point(peter, true))
 	set_meta("cam_slant", s)
 	set_meta("cam_aim_deg", rad_to_deg(t))
-	print("[sedgewick3d] fit: slant=%.3f aim=%.2fdeg feet_frac=%.3f hfrac=%.3f" % [s, rad_to_deg(t), fff, fff - hff])
 
 func _apply_cam(cam: Camera3D, s: float, t: float, p: float) -> void:
 	cam.global_position = Vector3(0, s * sin(p), s * cos(p))
@@ -146,7 +183,8 @@ func _place_backdrop(cam: Camera3D) -> void:
 	if bmat:
 		bmat.uv1_scale = Vector3(2.0, 1.0, 1.0) # band repeats: real-world panel width
 		bmat.uv1_offset = Vector3(0, 0, 0)
-	print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])
+	if _backdrop_prints:
+		print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])
 
 # Park Slimer and the trap inside the fitted frustum; placement survives any
 # rig scale because the frame half-width is computed at each support's depth.
@@ -172,7 +210,7 @@ func _place_supports(cam: Camera3D) -> void:
 		sx = clampf(0.3 * (depth_at.call(sz) * half_v * aspect - sw), 0.0, 99.0)
 		slimer.position = Vector3(sx, slimer.position.y, sz)
 		_ground(slimer, SLIMER_HOVER)
-	slimer_shadow.position = Vector3(slimer.position.x, 0.004, slimer.position.z)
+	slimer_shadow.position = Vector3(slimer.position.x, 0.004, slimer.position.z + 0.16)
 	var tz := 0.30
 	var d2: float = depth_at.call(tz)
 	var hw2: float = d2 * half_v * aspect

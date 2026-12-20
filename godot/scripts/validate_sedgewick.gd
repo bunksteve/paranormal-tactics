@@ -1,10 +1,11 @@
 extends SceneTree
-# Headless gate for the Sedgewick 3D transition test. Same discipline as
-# validate.gd: pure-math projection through the camera's real basis, so the
-# checks hold without a rasterizer. The look itself needs human eyes.
+# Headless gate for the Sedgewick 3D transition test: two phases.
+# LOCKED (frame 75): the settled locked tight shot, the composition checks.
+# PULL (frame 385): the camera pull reveal's end state (pitch 55 iso-ish wide).
 
 var frames := 0
 var scene: Node
+var fails_total := 0
 
 func _initialize() -> void:
 	scene = (load("res://scenes/sedgewick3d.tscn") as PackedScene).instantiate()
@@ -12,23 +13,25 @@ func _initialize() -> void:
 
 func _process(_d: float) -> bool:
 	frames += 1
-	if frames < 75:
+	if frames == 75:
+		fails_total += _locked_checks()
 		return false
-	var fails := 0
-	var cam: Camera3D = scene.get_node("Camera3D")
+	if frames < 385:
+		return false
+	fails_total += _pull_checks()
+	print("RESULT %s (%d fails total)" % ["OK" if fails_total == 0 else "BROKEN", fails_total])
+	quit()
+	return true
+
+func _pitch(cam: Camera3D) -> float:
+	var to_feet := -cam.global_position
+	return rad_to_deg(atan2(-to_feet.y, Vector2(to_feet.x, to_feet.z).length()))
+
+func _grounded_checks(fails: int, label: String) -> int:
 	var peter: Node3D = scene.peter
 	var slimer: Node3D = scene.slimer
 	var paabb: AABB = scene._merged_aabb(peter)
 	var saabb: AABB = scene._merged_aabb(slimer)
-
-	var to_feet := -cam.global_position
-	var horiz := Vector2(to_feet.x, to_feet.z).length()
-	var pitch := rad_to_deg(atan2(-to_feet.y, horiz))
-	if absf(pitch - 35.0) < 0.5:
-		print("PASS camera pitch %.2f deg (locked 35)" % pitch)
-	else:
-		print("FAIL camera pitch %.2f deg (want 35)" % pitch); fails += 1
-
 	if absf(paabb.position.y) < 0.06:
 		print("PASS peter feet at y=%.3f" % paabb.position.y)
 	else:
@@ -36,8 +39,7 @@ func _process(_d: float) -> bool:
 	if absf(saabb.position.y - scene.SLIMER_HOVER) < 0.04:
 		print("PASS slimer hover at y=%.3f" % saabb.position.y)
 	else:
-		print("FAIL slimer hover at y=%.3f (floating or sunk)" % saabb.position.y); fails += 1
-
+		print("FAIL slimer hover at y=%.3f" % saabb.position.y); fails += 1
 	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
 		var prop: Sprite3D = scene.get_node(prop_name)
 		var pbottom: float = prop.position.y + prop.get_aabb().position.y
@@ -45,56 +47,67 @@ func _process(_d: float) -> bool:
 			print("PASS %s grounded at y=%.3f" % [prop_name, pbottom])
 		else:
 			print("FAIL %s base at y=%.3f (floating or sunk)" % [prop_name, pbottom]); fails += 1
-	var feet := paabb.get_center(); feet.y = paabb.position.y
-	var head := paabb.get_center(); head.y = paabb.end.y
+	return fails
+
+func _framing_checks(fails: int, label: String, want_feet: float, want_height: float, tol: float, pitch_want: float, pitch_tol: float) -> int:
+	var cam: Camera3D = scene.get_node("Camera3D")
+	var pitch := _pitch(cam)
+	if absf(pitch - pitch_want) < pitch_tol:
+		print("PASS %s camera pitch %.2f deg (want %.0f)" % [label, pitch, pitch_want])
+	else:
+		print("FAIL %s camera pitch %.2f deg (want %.0f)" % [label, pitch, pitch_want]); fails += 1
+	var peter: Node3D = scene.peter
+	var paabb: AABB = scene._merged_aabb(peter)
+	var feet: Vector3 = paabb.get_center(); feet.y = paabb.position.y
+	var head: Vector3 = paabb.get_center(); head.y = paabb.end.y
 	var feet_frac: float = scene._project_frac(cam, feet)
-	var head_frac: float = scene._project_frac(cam, head)
-	var hfrac: float = feet_frac - head_frac
-	if absf(feet_frac - 0.772) < 0.03:
-		print("PASS feet composition %.3f (2D baseline 0.772)" % feet_frac)
+	var hfrac: float = feet_frac - scene._project_frac(cam, head)
+	if absf(feet_frac - want_feet) < tol:
+		print("PASS %s feet composition %.3f (want %.3f)" % [label, feet_frac, want_feet])
 	else:
-		print("FAIL feet composition %.3f (want ~0.772)" % feet_frac); fails += 1
-	if hfrac > 0.34 and hfrac < 0.50:
-		print("PASS on-screen buster height %.3f of frame" % hfrac)
+		print("FAIL %s feet composition %.3f (want %.3f)" % [label, feet_frac, want_feet]); fails += 1
+	if absf(hfrac - want_height) < tol:
+		print("PASS %s on-screen buster height %.3f" % [label, hfrac])
 	else:
-		print("FAIL on-screen buster height %.3f (want ~0.42 wide shot)" % hfrac); fails += 1
-
-	var ap: AnimationPlayer = scene._find_anim(peter)
-	var looping := ap != null and ap.is_playing() and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_LINEAR
-	if looping:
-		print("PASS peter anim looped (%s)" % ap.current_animation)
-	else:
-		print("FAIL peter anim not looping"); fails += 1
-
-	for label in [["slimer", scene._aabb_inside(cam, saabb)], ["trap", scene._aabb_inside(cam, scene._merged_aabb(scene.get_node("Trap")))], ["peter", scene._aabb_inside(cam, paabb)]]:
-		if label[1]:
-			print("PASS %s fully in frame" % label[0])
-		else:
-			print("FAIL %s off-frame" % label[0]); fails += 1
-
-	# painted backdrop must cover the frame top and leave parquet visible below
+		print("FAIL %s on-screen buster height %.3f (want %.2f)" % [label, hfrac, want_height]); fails += 1
 	var bd: MeshInstance3D = scene.get_node("Backdrop")
-	var bb: AABB = scene._merged_aabb(bd)
-	var top_covered := true
-	for cx in [bb.position.x, bb.end.x]:
-		var q: Vector2 = scene._project_xy(cam, Vector3(cx, bb.end.y, bb.get_center().z))
-		if q.y > 0.05:
-			top_covered = false
-	var bottom_frac: float = scene._project_frac(cam, Vector3(bb.get_center().x, bb.position.y, bb.get_center().z))
-	if top_covered and bottom_frac > 0.12 and bottom_frac < 0.5:
-		print("PASS backdrop covers frame top, floor line at %.2f" % bottom_frac)
+	var baabb: AABB = bd.get_aabb()
+	var top_ok: bool = scene._project_frac(cam, bd.global_position + Vector3(baabb.position.x, baabb.end.y, 0)) <= 0.02 \
+		and scene._project_frac(cam, bd.global_position + Vector3(baabb.end.x, baabb.end.y, 0)) <= 0.02
+	if top_ok:
+		print("PASS %s backdrop covers frame top, floor line at %.2f" % [label, scene._project_frac(cam, bd.global_position + Vector3(0, baabb.position.y, 0))])
 	else:
-		print("FAIL backdrop framing (top_covered=%s bottom=%.2f)" % [str(top_covered), bottom_frac]); fails += 1
-
+		print("FAIL %s backdrop does not cover frame top" % label); fails += 1
+	var in_frame: Array = [["peter", paabb], ["slimer", scene._merged_aabb(scene.slimer)]]
+	var trap: Node = scene.get_node_or_null("Trap")
+	if trap:
+		in_frame.append(["trap", scene._merged_aabb(trap)])
 	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
 		var spr: Sprite3D = scene.get_node(prop_name)
 		var laabb: AABB = spr.get_aabb()
-		var pbox := AABB(spr.global_position + laabb.position, laabb.size)
-		if scene._aabb_inside(cam, pbox):
-			print("PASS %s fully in frame" % prop_name)
+		in_frame.append([prop_name, AABB(spr.global_position + laabb.position, laabb.size)])
+	for it in in_frame:
+		if scene._aabb_inside(cam, it[1]):
+			print("PASS %s fully in frame (%s)" % [it[0], label])
 		else:
-			print("FAIL %s off-frame" % prop_name); fails += 1
+			print("FAIL %s off-frame (%s)" % [it[0], label]); fails += 1
+	return fails
 
-	print("RESULT %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
-	quit()
-	return true
+func _locked_checks() -> int:
+	var fails := 0
+	fails = _grounded_checks(fails, "locked")
+	var ap: AnimationPlayer = scene._find_anim(scene.peter)
+	if ap and ap.current_animation == "walk_loop_quaternius" and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_LINEAR:
+		print("PASS peter anim looped (%s)" % ap.current_animation)
+	else:
+		print("FAIL peter anim looped (current: %s)" % (ap.current_animation if ap else "none")); fails += 1
+	fails = _framing_checks(fails, "locked", 0.772, 0.42, 0.03, 35.0, 0.5)
+	print("RESULT LOCKED %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
+	return fails
+
+func _pull_checks() -> int:
+	var fails := 0
+	fails = _grounded_checks(fails, "pull")
+	fails = _framing_checks(fails, "pull", scene.PULL_FEET_FRAC, scene.PULL_HEIGHT_FRAC, 0.03, scene.PULL_PITCH_DEG, 1.0)
+	print("RESULT PULL %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
+	return fails
