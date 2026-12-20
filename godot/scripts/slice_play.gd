@@ -1,0 +1,1941 @@
+extends Node3D
+# =====================================================================
+# PLAYABLE PHASE 1 — the full loop on the approved 3D ballroom.
+# Hunt -> Reveal -> Wrangle -> Trap -> Invoice, per spec/phase1_rules.json
+# (v1.0-locked-2026-12-19: "HTML builds are behavior reference; this file
+# wins conflicts"). The web slice (phase1.js over sedgewick.html) is the
+# behavioral source; log lines, numbers and tells port from it. Combat
+# rides the approved hero-screen rig on one fixed tactical camera framing
+# the whole 12x10 board (Steve's XCOM-2 ref, Dec 20). The pony gag is
+# deferred: no pony asset in the scene yet, so his invoice row reads $0.
+# =====================================================================
+
+const W := 12
+const H := 10
+const TILE_W := 0.9
+const TILE_D := 0.48
+const Z_BACK := -2.6        # row 0 lands just in front of Dunc's screen
+const BOARD_Z := -0.45      # camera fit anchor sits mid-board
+
+const DIR4 := [[1,0],[-1,0],[0,1],[0,-1]]
+const DIR8 := [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]
+const HIDE_CANDIDATES := [[1,2],[10,2],[1,7],[10,7],[3,3],[8,3],[11,4],[9,0]]
+const RESIDUAL_MAIN := [5,1]   # the buffet: the client says it moved. Evidence, not a lie.
+
+const FURN_ITEMS := [
+	{"t":"table","label":"round table","price":250,"tiles":[[1,2]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[10,2]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[1,7]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[10,7]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[3,3]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[8,3]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[3,6]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[8,6]]},
+	{"t":"buffet","label":"buffet table","price":400,"tiles":[[5,1],[6,1],[7,1]]},
+	{"t":"piano","label":"grand piano","price":1800,"tiles":[[0,4],[1,4],[0,5],[1,5]]},
+	{"t":"bar","label":"the bar","price":600,"tiles":[[11,3],[11,4],[11,5]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[2,0]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[9,0]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[2,9]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[9,9]]},
+]
+
+const SQUAD := [
+	{"name":"Peter","role":"Face","x":4,"y":9,"model":"res://models/peter.glb"},
+	{"name":"Ray","role":"Wrangler","x":5,"y":9,"model":"res://models/ray.glb"},
+	{"name":"Egon","role":"Scientist","x":6,"y":9,"model":"res://models/egon.glb"},
+	{"name":"Winston","role":"Trapper","x":7,"y":9,"model":"res://models/winston.glb"},
+]
+const TRAP_STOCK := {"Peter":1, "Ray":1, "Egon":1, "Winston":2}
+
+const FEE := 5000
+const OVERHEAD := 1500
+const TAUNT_BONUS := 250
+const CLEAN_BONUS := 500
+
+const CLOCK_SCAN := 6
+const CLOCK_INSPECT := 12
+const CLOCK_OBSERVE := 3
+const CLOCK_RELOCATE := 8
+const STAGE_UNEASE := 40
+const STAGE_ACTIVITY := 70
+const STAGE_MANIFEST := 90
+const FLARE_AT := 80
+
+const COL_SCAN := Color("#5aa7e8")
+const COL_RESID := Color("#8a6adf")
+const COL_GOLD := Color("#e8b23a")
+const COL_GOOD := Color("#5adc5a")
+const COL_BAD := Color("#e05a4a")
+const COL_PLAIN := Color("#c9bfa5")
+
+var rng := RandomNumberGenerator.new()
+var root: Node3D
+var cam: Camera3D
+var playing := false
+var busy := false
+var peek_on := false
+var gen := 0
+var G := {}
+var cam_fit_tf := Transform3D()
+var shake_n := 0
+var shake_amp := 0.0
+
+var proxy: MeshInstance3D
+var ring: MeshInstance3D
+var beam_a: MeshInstance3D
+var beam_b: MeshInstance3D
+var spawned: Array = []
+var overlay_pool: Array = []
+var decal_pool: Array = []
+var decal_used := 0
+var trap_visuals: Array = []
+var seep_decal: MeshInstance3D
+var peek_decal: MeshInstance3D
+var floats: Array = []
+
+var hud: CanvasLayer
+var cards: VBoxContainer
+var pke_label: Label
+var status_label: Label
+var legend_label: Label
+var log_bg: ColorRect
+var log_rtl: RichTextLabel
+var stam_box: Control
+var stam_fill: ColorRect
+var help_box: Control
+var help_rtl: RichTextLabel
+var overlay_dim: ColorRect
+var overlay_panel: PanelContainer
+var overlay_rtl: RichTextLabel
+
+# ---------------------------------------------------------------- world
+func begin_play(root_node: Node3D, force := false) -> void:
+	if playing:
+		return
+	if not force and DisplayServer.get_name() == "headless":
+		return
+	root = root_node
+	playing = true
+	rng.randomize()
+	root.set_meta("play_owned", true)
+	cam = root.get_node("Camera3D")
+	_build_world()
+	_build_hud()
+	_reset_game()
+	cam_fit_tf = cam.global_transform
+
+func cast_nodes() -> Array:
+	if root == null:
+		return []
+	var out: Array = [root.peter]
+	for n in spawned:
+		out.append(n)
+	out.append(root.slimer)
+	return out
+
+func _build_world() -> void:
+	# Invisible fit target at mid-board: the fixed tactical camera frames the
+	# whole 12x10 floor with the busters reading ~12% of frame height.
+	proxy = MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.05, 1.0, 0.05)
+	proxy.mesh = pm
+	var pmat := StandardMaterial3D.new()
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.albedo_color = Color(1, 1, 1, 0.0)
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	proxy.material_override = pmat
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	proxy.position = Vector3(0, 0.5, BOARD_Z)
+	root.add_child(proxy)
+	# selection ring under the active buster
+	ring = MeshInstance3D.new()
+	var rc := CylinderMesh.new()
+	rc.top_radius = 0.34
+	rc.bottom_radius = 0.34
+	rc.height = 0.012
+	ring.mesh = rc
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.albedo_color = Color(0.91, 0.7, 0.23, 0.4)
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	# mode highlight tiles
+	for i in range(W * H):
+		var q := MeshInstance3D.new()
+		var pl := PlaneMesh.new()
+		pl.size = Vector2(TILE_W * 0.92, TILE_D * 0.92)
+		q.mesh = pl
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1, 1, 1, 0.14)
+		q.material_override = m
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		q.visible = false
+		root.add_child(q)
+		overlay_pool.append(q)
+	# slime/scorch/splat decals
+	var blob := _make_blob_texture()
+	for i in range(48):
+		var q2 := MeshInstance3D.new()
+		var pl2 := PlaneMesh.new()
+		pl2.size = Vector2(0.7, 0.34)
+		q2.mesh = pl2
+		var m2 := StandardMaterial3D.new()
+		m2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m2.albedo_texture = blob
+		q2.material_override = m2
+		q2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		q2.visible = false
+		root.add_child(q2)
+		decal_pool.append(q2)
+	seep_decal = _new_decal(0.9, 0.45)
+	peek_decal = _new_decal(0.8, 0.4)
+	# proton beam
+	beam_a = _new_beam(Color(1.0, 0.55, 0.2, 0.7))
+	beam_b = _new_beam(Color(1.0, 0.9, 0.7, 0.95))
+	# the squad: Peter is the scene's own spawn; the other three land here
+	spawned = []
+	for s in SQUAD:
+		if s.name == "Peter":
+			continue
+		var n: Node3D = (load(s.model) as PackedScene).instantiate()
+		n.rotation_order = EULER_ORDER_XYZ
+		root.add_child(n)
+		root._ground(n)
+		n.rotation.y = PI
+		var sh: MeshInstance3D = root._add_contact_shadow(n.position + Vector3(0, 0, 0.12), 1.0, 0.7)
+		n.set_meta("shadow", sh)
+		var ap: AnimationPlayer = root._find_anim(n)
+		if ap:
+			root._play_looped(ap)
+			ap.pause()
+		spawned.append(n)
+	root.get_node("Trap").visible = false
+	root.slimer.visible = false
+	root.framing_anchor = proxy
+
+func _new_decal(w: float, d: float) -> MeshInstance3D:
+	var q := MeshInstance3D.new()
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(w, d)
+	q.mesh = pl
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = _make_blob_texture()
+	q.material_override = m
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	q.visible = false
+	root.add_child(q)
+	return q
+
+func _new_beam(col: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.05, 0.05, 1.0)
+	m.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = col
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visible = false
+	root.add_child(m)
+	return m
+
+func _make_blob_texture() -> ImageTexture:
+	var img := Image.create(64, 32, false, Image.FORMAT_RGBA8)
+	for y in range(32):
+		for x in range(64):
+			var dx: float = (x - 31.5) / 30.0
+			var dy: float = (y - 15.5) / 14.0
+			var r: float = sqrt(dx * dx + dy * dy)
+			var a: float = clampf(1.0 - r, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a * a))
+	return ImageTexture.create_from_image(img)
+
+# ---------------------------------------------------------------- tiles
+func tile_world(tx: int, ty: int) -> Vector3:
+	return Vector3((tx - 5.5) * TILE_W, 0.0, Z_BACK + ty * TILE_D)
+
+func world_tile(wp: Vector3) -> Dictionary:
+	var tx := int(roundf(wp.x / TILE_W + 5.5))
+	var ty := int(roundf((wp.z - Z_BACK) / TILE_D))
+	if tx < 0 or ty < 0 or tx >= W or ty >= H:
+		return {}
+	return {"x": tx, "y": ty}
+
+func furn_at(tx: int, ty: int) -> Dictionary:
+	for f in G.furn:
+		for t in f.tiles:
+			if t[0] == tx and t[1] == ty:
+				return f
+	return {}
+
+func tdist(a: Dictionary, b: Dictionary) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+func los(a: Dictionary, b: Dictionary) -> bool:
+	var x0: int = a.x
+	var y0: int = a.y
+	var x1: int = b.x
+	var y1: int = b.y
+	var dx: int = absi(x1 - x0)
+	var dy: int = absi(y1 - y0)
+	var sx: int = 1 if x1 > x0 else -1
+	var sy: int = 1 if y1 > y0 else -1
+	var err: int = dx - dy
+	var x: int = x0
+	var y: int = y0
+	while x != x1 or y != y1:
+		var e2: int = err * 2
+		if e2 > -dy:
+			err -= dy
+			x += sx
+		if e2 < dx:
+			err += dx
+			y += sy
+		if x == x1 and y == y1:
+			break
+		if not furn_at(x, y).is_empty():
+			return false
+	return true
+
+func _buster_at(tx: int, ty: int, skip: String = "") -> Dictionary:
+	for b in G.busters:
+		if b.name == skip:
+			continue
+		if b.x == tx and b.y == ty:
+			return b
+	return {}
+
+func _walkable(tx: int, ty: int, skip: String = "") -> bool:
+	if tx < 0 or ty < 0 or tx >= W or ty >= H:
+		return false
+	if not furn_at(tx, ty).is_empty():
+		return false
+	if not _buster_at(tx, ty, skip).is_empty():
+		return false
+	if G.ghost.revealed and not G.ghost.caught and G.ghost.x == tx and G.ghost.y == ty:
+		return false
+	return true
+
+func bfs_path(start: Dictionary, goal: Dictionary, max_steps: int, mover: String = "") -> Array:
+	var sk := str(start.x) + "," + str(start.y)
+	var gk := str(goal.x) + "," + str(goal.y)
+	if sk == gk:
+		return []
+	if not _walkable(goal.x, goal.y, mover):
+		return []
+	var seen := {sk: ""}
+	var q: Array = [[start.x, start.y, 0]]
+	while not q.is_empty():
+		var cur: Array = q.pop_front()
+		for d in DIR4:
+			var nx: int = cur[0] + d[0]
+			var ny: int = cur[1] + d[1]
+			var nk := str(nx) + "," + str(ny)
+			if seen.has(nk) or not _walkable(nx, ny, mover):
+				continue
+			seen[nk] = str(cur[0]) + "," + str(cur[1])
+			if nx == goal.x and ny == goal.y:
+				var path: Array = []
+				var k: String = nk
+				while k != sk and k != "":
+					var pp := k.split(",")
+					path.push_front({"x": int(pp[0]), "y": int(pp[1])})
+					k = seen[k]
+				return path
+			if cur[2] + 1 < max_steps:
+				q.push_back([nx, ny, cur[2] + 1])
+	return []
+
+func _ghost_path(steps: int) -> Array:
+	var g: Dictionary = G.ghost
+	var target: Dictionary = G.busters[0] if G.taunt else _nearest_buster(g)
+	var full := bfs_path({"x": g.x, "y": g.y}, {"x": target.x, "y": target.y}, steps, "GHOST")
+	if not full.is_empty():
+		return full.slice(0, mini(steps, full.size()))
+	# unreachable: one greedy step toward the target
+	var best := {}
+	var bd := tdist(g, target)
+	for d in DIR4:
+		var nx: int = g.x + d[0]
+		var ny: int = g.y + d[1]
+		if not _walkable(nx, ny, "GHOST"):
+			continue
+		var nd := tdist({"x": nx, "y": ny}, target)
+		if nd < bd:
+			bd = nd
+			best = {"x": nx, "y": ny}
+	if best.is_empty():
+		return []
+	return [best]
+
+func _nearest_buster(g: Dictionary) -> Dictionary:
+	var best: Dictionary = G.busters[0]
+	var bd := tdist(g, best)
+	for b in G.busters:
+		var d := tdist(g, b)
+		if d < bd:
+			bd = d
+			best = b
+	return best
+
+func free_near(p: Dictionary) -> Dictionary:
+	var dirs := DIR8.duplicate()
+	for i in range(dirs.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: Array = dirs[i]
+		dirs[i] = dirs[j]
+		dirs[j] = tmp
+	for d in dirs:
+		var nx: int = p.x + d[0]
+		var ny: int = p.y + d[1]
+		if nx < 0 or ny < 0 or nx >= W or ny >= H:
+			continue
+		if not furn_at(nx, ny).is_empty() or not _buster_at(nx, ny).is_empty():
+			continue
+		return {"x": nx, "y": ny}
+	return {}
+
+func compass_word(dx: int, dy: int) -> String:
+	if dx == 0 and dy < 0:
+		return "north"
+	if dx == 0 and dy > 0:
+		return "south"
+	if dx > 0 and dy == 0:
+		return "east"
+	if dx < 0 and dy == 0:
+		return "west"
+	if dx > 0 and dy < 0:
+		return "north-east"
+	if dx < 0 and dy < 0:
+		return "north-west"
+	if dx > 0 and dy > 0:
+		return "south-east"
+	return "south-west"
+
+func _trap_chance(stam: int) -> float:
+	if stam <= 25:
+		return 1.0
+	if stam < 41:
+		return 0.75
+	if stam < 51:
+		return 0.5
+	return 0.0
+
+# ---------------------------------------------------------------- state
+func make_furn() -> Array:
+	var out: Array = []
+	for f in FURN_ITEMS:
+		out.append({"t": f.t, "label": f.label, "price": f.price, "tiles": f.tiles, "broken": false})
+	return out
+
+func _anim_of(n: Node3D) -> AnimationPlayer:
+	return root._find_anim(n)
+
+func _shadow_of(n: Node3D) -> MeshInstance3D:
+	if n == root.peter:
+		return root.peter_shadow
+	if n.has_meta("shadow"):
+		return n.get_meta("shadow")
+	return null
+
+func _place_buster(b: Dictionary, face_room := true) -> void:
+	var w := tile_world(b.x, b.y)
+	b.node.position.x = w.x
+	b.node.position.z = w.z
+	if face_room:
+		b.node.rotation.y = PI
+		root._place_backdrop(cam)
+	if b.shadow != null:
+		b.shadow.position.x = w.x
+		b.shadow.position.z = w.z + 0.12
+
+func _reset_game() -> void:
+	gen += 1
+	G = {
+		"mode": "hunt", "mode_action": "move", "round": 1, "sel": 0,
+		"busters": [],
+		"ghost": {"x": 0, "y": 0, "stam": 100, "revealed": false, "caught": false, "streamed_turn": false, "wrangle_seen": false},
+		"hunt": {"round": 1, "hide": {}, "residual": [], "traces": [], "relocations": 0, "scans": 0, "inspects": 0, "observes": 0, "dry": 0, "intel": false, "flared": false, "clock": 0, "stage": 0, "scan_log": {}, "residual_found": 0, "anomalies": 0, "traces_found": 0, "found_via": ""},
+		"traps": [], "bills": [], "furn": make_furn(),
+		"fired": 0, "crossed": false, "weakness": false, "taunt": false, "taunt_used": false,
+		"debrief": [],
+	}
+	var cand: Array = []
+	for c in HIDE_CANDIDATES:
+		cand.append(c)
+	var hi := rng.randi_range(0, cand.size() - 1)
+	var hide: Array = cand[hi]
+	cand.remove_at(hi)
+	var ri := rng.randi_range(0, cand.size() - 1)
+	var res2: Array = cand[ri]
+	G.hunt.hide = {"x": hide[0], "y": hide[1]}
+	G.hunt.residual = [{"x": RESIDUAL_MAIN[0], "y": RESIDUAL_MAIN[1]}, {"x": res2[0], "y": res2[1]}]
+	var nodes: Array = [root.peter]
+	for n in spawned:
+		nodes.append(n)
+	for i in SQUAD.size():
+		var s: Dictionary = SQUAD[i]
+		var n: Node3D = nodes[i]
+		var b := {"name": s.name, "role": s.role, "ap": 2, "heat": 0, "slimed": false, "traps": TRAP_STOCK[s.name], "x": s.x, "y": s.y, "node": n, "anim": _anim_of(n), "shadow": _shadow_of(n)}
+		G.busters.append(b)
+		_place_buster(b)
+	G.ghost.revealed = false
+	root.slimer.visible = false
+	_clear_decals()
+	_refresh_traps()
+	_refresh_traces()
+	peek_on = false
+	log_clear()
+	log_line("📞 Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"")
+	log_line("📞 Client brief: <i>\"The ballroom's been acting strange. Noises after closing. Somebody says the buffet moved.\"</i>")
+	log_line("🔬 Egon: \"Something is in here with us. Class V, probably. Find it before it finds us.\"")
+	log_line("🚶 <b>HUNT</b>: Move / PKE Scan (coarse, honest) / Inspect props (close, precise) / Observe (quiet evidence).")
+	log_line("👻 He is hiding in one of the ordinary things. The chandelier is too obvious. He knows that.")
+	G.mode_action = "move"
+	refresh_hud()
+	set_status("The hunt is on. Pick a buster. Something in this room is not furniture.")
+
+# ---------------------------------------------------------------- actions
+func _sel() -> Dictionary:
+	return G.busters[G.sel]
+
+func apply_move(bi: int, tx: int, ty: int) -> Array:
+	var ev: Array = []
+	if G.mode == "over":
+		return ev
+	var b: Dictionary = G.busters[bi]
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+		return ev
+	var path := bfs_path({"x": b.x, "y": b.y}, {"x": tx, "y": ty}, 4, b.name)
+	if path.is_empty():
+		ev.append({"kind": "status", "text": "No path there inside 4 steps."})
+		return ev
+	b.ap -= 1
+	b.x = path[path.size() - 1].x
+	b.y = path[path.size() - 1].y
+	ev.append({"kind": "move", "bi": bi, "path": path})
+	return ev
+
+func apply_scan(bi: int, tx: int, ty: int) -> Array:
+	var ev: Array = []
+	var b: Dictionary = G.busters[bi]
+	var t := {"x": tx, "y": ty}
+	if G.mode == "combat":
+		if tdist(b, G.ghost) > 3 or not los(b, G.ghost):
+			ev.append({"kind": "status", "text": "Scan reaches 3 tiles with a clear line."})
+			return ev
+		if b.ap <= 0:
+			ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+			return ev
+		b.ap -= 1
+		if not G.weakness:
+			G.weakness = true
+			log_line("🔬 <b>%s</b> scans Slimer up close: Class V free-roamer. Appetite: bottomless. Weakness logged <b>(+5 stream drain)</b>." % b.name)
+		else:
+			log_line("🔬 <b>%s</b> scans: weakness already on the meter." % b.name)
+		ev.append({"kind": "float", "text": "WEAKNESS", "col": COL_SCAN, "tile": {"x": G.ghost.x, "y": G.ghost.y}})
+		return ev
+	if tdist(b, t) > 3 or not los(b, t):
+		ev.append({"kind": "status", "text": "Scan reaches 3 tiles with a clear line."})
+		return ev
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+		return ev
+	b.ap -= 1
+	G.hunt.scans += 1
+	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_SCAN)
+	var sk := str(tx) + "," + str(ty)
+	var rescan: bool = G.hunt.scan_log.get(sk, -1) == G.hunt.relocations
+	G.hunt.scan_log[sk] = G.hunt.relocations
+	var d := tdist(t, G.hunt.hide)
+	var tr := false
+	for tr2 in G.hunt.traces:
+		if tdist(tr2, t) <= 1:
+			tr = true
+	var res := false
+	for r in G.hunt.residual:
+		if r.x == tx and r.y == ty:
+			res = true
+	var reading := ""
+	if rescan:
+		reading = "NOTHING NEW — the meter has read this spot already, and nothing here has moved since."
+	elif d <= 1:
+		reading = "ACTIVE — very close. The meter is singing."
+	elif d == 2:
+		reading = "ACTIVE — faint. Something in the room has a pulse."
+	elif res:
+		reading = "RESIDUAL — cold. Activity happened here, past tense."
+		if G.hunt.residual_found == 0:
+			G.debrief.append({"tag": "reconstructed", "text": "First residual read at (%d,%d)." % [tx, ty]})
+		G.hunt.residual_found += 1
+	elif tr:
+		reading = "RESIDUAL — fresh slime. A trail. It moves."
+	else:
+		reading = "AMBIENT — catering dust and one dead battery."
+	if not rescan and (d <= 2 or res or tr):
+		G.hunt.intel = true
+	log_line("🔬 <b>%s</b> scans (%d,%d): %s" % [b.name, tx, ty, reading])
+	var word: String = reading.split(" ")[0]
+	var col := COL_SCAN
+	if res:
+		col = COL_RESID
+	ev.append({"kind": "float", "text": word, "col": col, "tile": t})
+	ev.append({"kind": "status", "text": "Scan logged: " + reading})
+	return ev
+
+func apply_inspect(bi: int, tx: int, ty: int) -> Array:
+	var ev: Array = []
+	var b: Dictionary = G.busters[bi]
+	var f := furn_at(tx, ty)
+	if f.is_empty():
+		ev.append({"kind": "status", "text": "That's floor, not furniture."})
+		return ev
+	if tdist(b, {"x": tx, "y": ty}) > 1:
+		ev.append({"kind": "status", "text": "Too far to put your hands on it. Step next to it first."})
+		return ev
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+		return ev
+	b.ap -= 1
+	G.hunt.inspects += 1
+	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_INSPECT)
+	if tx == G.hunt.hide.x and ty == G.hunt.hide.y:
+		ev.append_array(apply_reveal("inspected"))
+		return ev
+	var res := false
+	for r in G.hunt.residual:
+		if r.x == tx and r.y == ty:
+			res = true
+	if res:
+		G.hunt.residual_found += 1
+		G.hunt.intel = true
+		log_line("🔎 <b>%s</b> inspects the %s: slime residue, dried at the edges. <b>Something fed here. It isn't here now.</b>" % [b.name, f.label])
+		ev.append({"kind": "float", "text": "RESIDUE", "col": COL_RESID, "tile": {"x": tx, "y": ty}})
+	else:
+		log_line("🔎 <b>%s</b> inspects the %s: dust, crumbs, one stain that turns out to be marinara. Nothing." % [b.name, f.label])
+		ev.append({"kind": "float", "text": "clear", "col": COL_PLAIN, "tile": {"x": tx, "y": ty}})
+	ev.append({"kind": "status", "text": "Inspected. Nothing under it — this time."})
+	return ev
+
+func apply_observe(bi: int, tx: int, ty: int) -> Array:
+	var ev: Array = []
+	var b: Dictionary = G.busters[bi]
+	var t := {"x": tx, "y": ty}
+	if tdist(b, t) > 4 or not los(b, t):
+		ev.append({"kind": "status", "text": "Observe reaches 4 tiles with a clear line."})
+		return ev
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+		return ev
+	b.ap = 0
+	G.hunt.observes += 1
+	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_OBSERVE)
+	var d := tdist(t, G.hunt.hide)
+	if d <= 2:
+		if rng.randf() < 0.65:
+			G.hunt.anomalies += 1
+			var f := furn_at(G.hunt.hide.x, G.hunt.hide.y)
+			var lbl: String = f.label if not f.is_empty() else "prop"
+			log_line("👀 <b>%s</b> watches: the %s nearby... <b>something under it shifted. Deniable. Barely.</b>" % [b.name, lbl])
+			G.debrief.append({"tag": "witnessed", "text": "%s saw the %s move (round %d)." % [b.name, lbl, G.hunt.round]})
+			G.hunt.intel = true
+			ev.append({"kind": "float", "text": "IT MOVED", "col": COL_RESID, "tile": t, "big": true})
+			ev.append({"kind": "status", "text": "You saw it. Something is under that."})
+			ev.append({"kind": "shake", "n": 2})
+		else:
+			log_line("👀 <b>%s</b> watches: the room breathes. Or the vents do." % b.name)
+			ev.append({"kind": "status", "text": "Nothing definite. Keep watching."})
+	else:
+		var found := {}
+		for tr2 in G.hunt.traces:
+			if tdist(tr2, t) <= 1:
+				found = tr2
+		if not found.is_empty():
+			log_line("👀 <b>%s</b> watches: a slime trail, still wet — it heads <b>%s</b>." % [b.name, compass_word(found.dx, found.dy)])
+			G.hunt.traces_found += 1
+			G.hunt.intel = true
+			ev.append({"kind": "status", "text": "Trail evidence. Follow it."})
+		else:
+			log_line("👀 <b>%s</b> watches: stillness. The kind you don't trust." % b.name)
+			ev.append({"kind": "status", "text": "Quiet. Too quiet."})
+	return ev
+
+func apply_stream(bi: int) -> Array:
+	var ev: Array = []
+	var b: Dictionary = G.busters[bi]
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+		return ev
+	if b.heat >= 3:
+		ev.append({"kind": "status", "text": "PACK HOT — vent first (V)."})
+		return ev
+	if tdist(b, G.ghost) > 5 or not los(b, G.ghost):
+		ev.append({"kind": "status", "text": "Stream reaches 5 tiles with a clear line."})
+		return ev
+	b.ap -= 1
+	b.heat += 1
+	G.fired += 1
+	var crossed: bool = G.fired >= 2
+	if crossed and not G.crossed:
+		G.crossed = true
+		log_line("⚡ Don't cross the streams! <i>(They crossed the streams. +10 drain.)</i>")
+	var drain: int = 25 + (10 if crossed else 0) + (5 if G.weakness else 0) + (5 if b.name == "Ray" else 0)
+	G.ghost.stam = maxi(0, G.ghost.stam - drain)
+	G.ghost.streamed_turn = true
+	log_line("⚡ <b>%s</b> streams Slimer — −%d stamina%s%s." % [b.name, drain, " (crossed!)" if crossed else "", " (weakness known)" if G.weakness else ""])
+	ev.append({"kind": "stream", "bi": bi, "drain": drain})
+	ev.append({"kind": "float", "text": "-%d" % drain, "col": Color("#ffb347"), "tile": {"x": G.ghost.x, "y": G.ghost.y}})
+	var wrangled: bool = G.ghost.stam <= 50
+	if wrangled and not G.ghost.wrangle_seen:
+		G.ghost.wrangle_seen = true
+		log_line("🟠 <b>He's wrangleable!</b> Streams now drag him — walk him onto a trap.")
+		ev.append({"kind": "float", "text": "WRANGLEABLE!", "col": COL_GOLD, "tile": {"x": G.ghost.x, "y": G.ghost.y}, "big": true})
+	if wrangled:
+		var steps := 2 if b.name == "Ray" else 1
+		for s in range(steps):
+			var best := {}
+			var bd := tdist(G.ghost, b)
+			for d in DIR4:
+				var nx: int = G.ghost.x + d[0]
+				var ny: int = G.ghost.y + d[1]
+				if not _walkable(nx, ny, "GHOST"):
+					continue
+				var nd := tdist({"x": nx, "y": ny}, b)
+				if nd < bd:
+					bd = nd
+					best = {"x": nx, "y": ny}
+			if not best.is_empty():
+				G.ghost.x = best.x
+				G.ghost.y = best.y
+				ev.append({"kind": "gmove", "path": [best]})
+	if rng.randf() < 0.35:
+		var cands: Array = []
+		for f in G.furn:
+			if f.broken:
+				continue
+			for t in f.tiles:
+				if tdist({"x": t[0], "y": t[1]}, G.ghost) <= 1:
+					cands.append(f)
+					break
+		if not cands.is_empty():
+			var f2: Dictionary = cands[rng.randi_range(0, cands.size() - 1)]
+			f2.broken = true
+			var amt: int = int(round(f2.price * 0.6 / 10.0)) * 10
+			G.bills.append({"label": "Stream scorch: " + f2.label, "amt": amt})
+			log_line("🔥 The stream licks the %s on the way past — scorched. <b>$%d</b>." % [f2.label, amt])
+			ev.append({"kind": "scorch", "tile": {"x": f2.tiles[0][0], "y": f2.tiles[0][1]}, "dark": false})
+			ev.append({"kind": "float", "text": "$%d" % amt, "col": COL_GOLD, "tile": {"x": f2.tiles[0][0], "y": f2.tiles[0][1]}})
+	return ev
+
+func apply_trap(bi: int, tx: int, ty: int) -> Array:
+	var ev: Array = []
+	var b: Dictionary = G.busters[bi]
+	if G.mode != "combat":
+		ev.append({"kind": "status", "text": "Traps come out when he shows himself."})
+		return ev
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+		return ev
+	if b.traps <= 0:
+		log_line("▣ No traps left in %s's hands. Winston carries two for a reason." % b.name)
+		ev.append({"kind": "status", "text": "No traps left in %s's hands." % b.name})
+		return ev
+	var adj := false
+	for d in DIR4:
+		if b.x + d[0] == tx and b.y + d[1] == ty:
+			adj = true
+	if not adj:
+		ev.append({"kind": "status", "text": "The trap goes on a clear tile right next to %s." % b.name})
+		return ev
+	if not furn_at(tx, ty).is_empty() or not _buster_at(tx, ty).is_empty():
+		ev.append({"kind": "status", "text": "That tile isn't clear."})
+		return ev
+	if G.ghost.revealed and G.ghost.x == tx and G.ghost.y == ty:
+		ev.append({"kind": "status", "text": "Not under his feet."})
+		return ev
+	for t in G.traps:
+		if t.x == tx and t.y == ty:
+			ev.append({"kind": "status", "text": "A trap is already there."})
+			return ev
+	b.ap -= 1
+	b.traps -= 1
+	G.traps.append({"x": tx, "y": ty, "owner": b.name})
+	log_line("▣ <b>%s</b> deploys a trap. %d left in his hands." % [b.name, b.traps])
+	ev.append({"kind": "trap", "tile": {"x": tx, "y": ty}})
+	return ev
+
+func apply_spring() -> Array:
+	var ev: Array = []
+	var g: Dictionary = G.ghost
+	var t := {}
+	var bd := 99
+	for tr in G.traps:
+		var d := tdist(tr, g)
+		if d <= 1 and d < bd:
+			bd = d
+			t = tr
+	if t.is_empty():
+		ev.append({"kind": "status", "text": "No armed trap next to him. Deploy one within a tile first (mode 4)."})
+		return ev
+	if g.stam > 50:
+		ev.append({"kind": "status", "text": "He's above 50 — the spring can't hold him. Drain him first."})
+		return ev
+	var actor: Dictionary = {}
+	for b in G.busters:
+		if b.ap > 0 and los(b, g):
+			actor = b
+			break
+	if actor.is_empty():
+		for b in G.busters:
+			if b.ap > 0:
+				actor = b
+				break
+	if actor.is_empty():
+		ev.append({"kind": "status", "text": "Nobody has an action left to spring."})
+		return ev
+	actor.ap -= 1
+	var p := _trap_chance(g.stam)
+	var roll := rng.randf()
+	log_line("🪤 <b>%s</b> springs the trap! (%d%%)" % [actor.name, int(round(p * 100))])
+	ev.append({"kind": "float", "text": "%d%%" % int(round(p * 100)), "col": COL_GOLD, "tile": {"x": g.x, "y": g.y}})
+	ev.append({"kind": "shake", "n": 8})
+	if roll <= p:
+		g.caught = true
+		G.mode = "over"
+		log_line("🪤 <b>TRAP SPRUNG — Slimer contained!</b> The ballroom exhales. Somewhere, a cake is safe.")
+		ev.append({"kind": "win"})
+	else:
+		g.stam = mini(100, g.stam + 10)
+		log_line("🫢 It slipped the spring! <b>Winston</b>: 'Too greedy. Drain him under 40 and it's a sure thing.'")
+		ev.append({"kind": "float", "text": "ESCAPED!", "col": COL_BAD, "tile": {"x": g.x, "y": g.y}, "big": true})
+		for s in range(2):
+			var best := {}
+			var bd2 := tdist(g, t)
+			for d in DIR4:
+				var nx: int = g.x + d[0]
+				var ny: int = g.y + d[1]
+				if not _walkable(nx, ny, "GHOST"):
+					continue
+				var nd := tdist({"x": nx, "y": ny}, t)
+				if nd > bd2:
+					bd2 = nd
+					best = {"x": nx, "y": ny}
+			if not best.is_empty():
+				g.x = best.x
+				g.y = best.y
+				ev.append({"kind": "gmove", "path": [best]})
+		var victim := {}
+		var vd := 99
+		for f in G.furn:
+			if f.broken:
+				continue
+			for tt in f.tiles:
+				var d3 := tdist({"x": tt[0], "y": tt[1]}, g)
+				if d3 <= 1 and d3 < vd:
+					vd = d3
+					victim = f
+		if not victim.is_empty():
+			victim.broken = true
+			G.bills.append({"label": "Trap backlash: " + victim.label, "amt": victim.price})
+			log_line("💥 The backlash takes out the %s. <b>$%d</b>." % [victim.label, victim.price])
+			ev.append({"kind": "scorch", "tile": {"x": victim.tiles[0][0], "y": victim.tiles[0][1]}, "dark": true})
+			ev.append({"kind": "float", "text": "$%d" % victim.price, "col": COL_GOLD, "tile": {"x": victim.tiles[0][0], "y": victim.tiles[0][1]}})
+		ev.append({"kind": "status", "text": "He's angry and re-wrangleable. Keep him off the buffet."})
+	return ev
+
+func apply_vent(bi: int) -> Array:
+	var ev: Array = []
+	var b: Dictionary = G.busters[bi]
+	if G.mode != "combat":
+		ev.append({"kind": "status", "text": "Nothing to vent yet — the pack is cold."})
+		return ev
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
+		return ev
+	b.ap -= 1
+	b.heat = maxi(0, b.heat - 2)
+	log_line("🌡️ <b>%s</b> vents the pack. Heat sheds to %d/3." % [b.name, b.heat])
+	ev.append({"kind": "status", "text": "Vented. The pack runs cool."})
+	return ev
+
+func apply_taunt() -> Array:
+	var ev: Array = []
+	var b: Dictionary = _sel()
+	if G.mode != "combat":
+		ev.append({"kind": "status", "text": "Save the charm for when he shows."})
+		return ev
+	if b.name != "Peter":
+		ev.append({"kind": "status", "text": "Only Peter can pull that off."})
+		return ev
+	if b.ap <= 0:
+		ev.append({"kind": "status", "text": "Peter is out of actions."})
+		return ev
+	b.ap -= 1
+	G.taunt = true
+	G.taunt_used = true
+	log_line("🎯 <b>Peter</b> taunts Slimer. It locks onto him next round. 'Venkman, you idiot.' 'Charming, huh?'")
+	return ev
+
+# ---------------------------------------------------------------- turns
+func apply_end_turn() -> Array:
+	var ev: Array = []
+	if G.mode == "over":
+		return ev
+	if G.mode == "hunt":
+		for b in G.busters:
+			b.ap = 2
+		G.round += 1
+		G.hunt.round += 1
+		G.mode_action = "move"
+		dry_tick(ev)
+		check_stage(ev)
+		flare_tick(ev)
+		if G.mode != "combat":
+			ev.append({"kind": "status", "text": "Hunt round %d. %s's move." % [G.hunt.round, _sel().name]})
+		refresh_hud()
+		return ev
+	return apply_ghost_turn()
+
+func apply_ghost_turn() -> Array:
+	var ev: Array = []
+	G.mode_action = "move"
+	var was_streamed: bool = G.ghost.streamed_turn
+	G.ghost.streamed_turn = false
+	var g: Dictionary = G.ghost
+	if not g.caught:
+		var path := _ghost_path(3)
+		if not path.is_empty():
+			g.x = path[path.size() - 1].x
+			g.y = path[path.size() - 1].y
+			ev.append({"kind": "gmove", "path": path})
+		var target: Dictionary = G.busters[0] if G.taunt else _nearest_buster(g)
+		if G.taunt:
+			G.taunt = false
+			log_line("🎯 Slimer barrels at <b>Peter</b>. 'Yeah! You want some of this?!'")
+		if tdist(g, target) <= 1:
+			target.slimed = true
+			ev.append({"kind": "splat", "tile": {"x": target.x, "y": target.y}})
+			ev.append({"kind": "float", "text": "SLIMED!", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}, "big": true})
+			log_line("🟢 <b>%s got slimed.</b> −1 AP next round. '+1 AP for a towel.'" % target.name)
+			ev.append({"kind": "shake", "n": 5})
+		var near_buffet := false
+		for f in G.furn:
+			if f.t == "buffet" and not f.broken:
+				for t in f.tiles:
+					if tdist({"x": t[0], "y": t[1]}, g) <= 1:
+						near_buffet = true
+		if near_buffet and not was_streamed and g.stam < 100:
+			g.stam = mini(100, g.stam + 15)
+			log_line("🍽️ Slimer inhaled another tray of hors d'oeuvres. <b>+15 stamina.</b> The caterer has stopped making eye contact.")
+			ev.append({"kind": "float", "text": "+15", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}})
+		elif not was_streamed and g.stam < 100:
+			g.stam = mini(100, g.stam + 10)
+			log_line("👻 Unwrangled, Slimer steadies himself. <b>+10 stamina.</b>")
+			ev.append({"kind": "float", "text": "+10", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}})
+		for f in G.furn:
+			if f.broken:
+				continue
+			var dmin := 99
+			for t in f.tiles:
+				dmin = mini(dmin, tdist({"x": t[0], "y": t[1]}, g))
+			if dmin <= 1 and rng.randf() < 0.2:
+				f.broken = true
+				G.bills.append({"label": "Rampage damage: " + f.label, "amt": f.price})
+				log_line("💥 Slimer plows into the %s. <b>$%d</b>." % [f.label, f.price])
+				ev.append({"kind": "scorch", "tile": {"x": f.tiles[0][0], "y": f.tiles[0][1]}, "dark": true})
+				ev.append({"kind": "float", "text": "$%d" % f.price, "col": COL_GOLD, "tile": {"x": f.tiles[0][0], "y": f.tiles[0][1]}})
+				ev.append({"kind": "shake", "n": 6})
+	var all_slime := true
+	for b in G.busters:
+		if not b.slimed:
+			all_slime = false
+	if all_slime:
+		G.mode = "over"
+		refresh_hud()
+		ev.append({"kind": "fail"})
+		return ev
+	G.round += 1
+	for b in G.busters:
+		b.ap = 1 if b.slimed else 2
+		b.slimed = false
+	refresh_hud()
+	ev.append({"kind": "status", "text": "Round %d. %s's move." % [G.round, _sel().name]})
+	return ev
+
+func apply_reveal(reason: String) -> Array:
+	var ev: Array = []
+	if G.ghost.revealed:
+		return ev
+	G.ghost.revealed = true
+	var spot := free_near(G.hunt.hide)
+	if spot.is_empty():
+		spot = {"x": G.hunt.hide.x, "y": G.hunt.hide.y}
+	G.ghost.x = spot.x
+	G.ghost.y = spot.y
+	G.round = 1
+	G.mode = "combat"
+	G.mode_action = "move"
+	G.hunt.found_via = reason
+	var f := furn_at(G.hunt.hide.x, G.hunt.hide.y)
+	var lbl: String = f.label if not f.is_empty() else "prop"
+	if reason == "manifested":
+		log_line("👻 <b>REVEAL.</b> It stops hiding. It never liked hiding anyway. <b>Slimer.</b> Class V free-roamer, mouth first.")
+	else:
+		log_line("👻 <b>REVEAL.</b> There it is — the %s. <b>Slimer.</b> Class V free-roamer, mouth first." % lbl)
+	log_line("🧭 The squad holds its ground — <b>positioning carries into combat.</b> Round 1 begins.")
+	log_line("🧾 Winston: 'This one goes on the invoice either way. Count the tables.'")
+	G.debrief.append({"tag": "confirmed", "text": "Ghost revealed by %s on hunt round %d, at (%d,%d)." % ["manifestation (Disturbance Clock filled)" if reason == "manifested" else "close inspection", G.hunt.round, G.ghost.x, G.ghost.y]})
+	G.debrief.append({"tag": "confirmed", "text": "%d relocation%s on record; %d residual, %d anomaly, %d trail read%s." % [G.hunt.relocations, "" if G.hunt.relocations == 1 else "s", G.hunt.residual_found, G.hunt.anomalies, G.hunt.traces_found, "" if G.hunt.traces_found == 1 else "s"]})
+	ev.append({"kind": "reveal"})
+	ev.append({"kind": "status", "text": "Combat. Stream, wrangle, drag, spring. The invoice is watching."})
+	refresh_hud()
+	return ev
+
+func check_stage(ev: Array) -> void:
+	var c: int = G.hunt.clock
+	var st: int = 3 if c >= STAGE_MANIFEST else (2 if c >= STAGE_ACTIVITY else (1 if c >= STAGE_UNEASE else 0))
+	if st <= G.hunt.stage:
+		return
+	G.hunt.stage = st
+	if st == 1:
+		log_line("🟡 The chandelier sways. Nobody touched it. A palm shivers in dead air.")
+		ev.append({"kind": "shake", "n": 3})
+	elif st == 2:
+		log_line("🟠 The lights gutter. Something heavy slides across the parquet, one long line.")
+		ev.append({"kind": "shake", "n": 5})
+		if G.hunt.relocations < 2:
+			relocate_ghost(ev)
+	else:
+		ev.append_array(apply_reveal("manifested"))
+
+func dry_tick(ev: Array) -> void:
+	if G.ghost.revealed:
+		return
+	var h: Dictionary = G.hunt
+	if h.intel:
+		h.dry = 0
+		h.intel = false
+		return
+	h.intel = false
+	h.dry += 1
+	var bump := 6 if h.dry >= 3 else (4 if h.dry == 2 else 2)
+	h.clock = mini(100, h.clock + bump)
+	if h.dry == 1:
+		log_line("🟡 Somewhere behind the stage curtain, a single glass rings once, and stops.")
+		ev.append({"kind": "shake", "n": 2})
+	elif h.dry == 2:
+		log_line("🟠 The buffet doors swing on their own. Once. Then they hang still, like something is listening back.")
+		ev.append({"kind": "shake", "n": 3})
+	else:
+		var lines := [
+			"🟠 Every wall sconce leans its flame the same direction, against the draft.",
+			"🟠 The parquet creaks in one long slow wave, floorboard by floorboard, toward the far wall.",
+			"🟠 The chandelier sheds a fine rain of dust. It falls in a perfectly straight line.",
+			"🟠 A cold tide rolls across the parquet, and the piano's lid lifts a finger's width.",
+		]
+		log_line(lines[(h.dry - 3) % lines.size()])
+		ev.append({"kind": "shake", "n": 4})
+
+func flare_tick(ev: Array) -> void:
+	var h: Dictionary = G.hunt
+	if G.ghost.revealed or h.flared or h.clock < FLARE_AT:
+		return
+	h.flared = true
+	log_line("🔴 The whole room holds its breath. Every glass hums one low note. He's about to give himself up.")
+	ev.append({"kind": "shake", "n": 6})
+
+func relocate_ghost(ev: Array) -> void:
+	var opts: Array = []
+	for c in HIDE_CANDIDATES:
+		if c[0] == G.hunt.hide.x and c[1] == G.hunt.hide.y:
+			continue
+		var is_res := false
+		for r in G.hunt.residual:
+			if r.x == c[0] and r.y == c[1]:
+				is_res = true
+		if not is_res:
+			opts.append(c)
+	if opts.is_empty():
+		return
+	var dest: Array = opts[rng.randi_range(0, opts.size() - 1)]
+	var start := free_near(G.hunt.hide)
+	var goal := free_near({"x": dest[0], "y": dest[1]})
+	if start.is_empty() or goal.is_empty():
+		return
+	var sk := str(start.x) + "," + str(start.y)
+	var seen := {sk: ""}
+	var q: Array = [[start.x, start.y, 0]]
+	var endk := ""
+	while not q.is_empty() and endk == "":
+		var cur: Array = q.pop_front()
+		if cur[0] == goal.x and cur[1] == goal.y:
+			endk = str(cur[0]) + "," + str(cur[1])
+			break
+		if cur[2] >= 9:
+			continue
+		for d in DIR8:
+			var nx: int = cur[0] + d[0]
+			var ny: int = cur[1] + d[1]
+			var nk := str(nx) + "," + str(ny)
+			if nx < 0 or ny < 0 or nx >= W or ny >= H or seen.has(nk) or not furn_at(nx, ny).is_empty() or not _buster_at(nx, ny).is_empty():
+				continue
+			seen[nk] = str(cur[0]) + "," + str(cur[1])
+			q.push_back([nx, ny, cur[2] + 1])
+	if endk == "":
+		return
+	var path: Array = []
+	var k: String = endk
+	while k != sk and k != "":
+		var pp := k.split(",")
+		var pk: String = seen[k]
+		if pk == "":
+			break
+		var ppp := pk.split(",")
+		path.push_front({"x": int(pp[0]), "y": int(pp[1]), "dx": int(pp[0]) - int(ppp[0]), "dy": int(pp[1]) - int(ppp[1])})
+		k = pk
+	G.hunt.hide = {"x": dest[0], "y": dest[1]}
+	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_RELOCATE)
+	G.hunt.traces = []
+	for i in range(path.size()):
+		if i >= 1 and i <= 6:
+			G.hunt.traces.append(path[i])
+	G.hunt.relocations += 1
+	ev.append({"kind": "relocated"})
+
+func compute_invoice() -> Dictionary:
+	var a: int = G.hunt.anomalies
+	var tl: int = G.hunt.traces_found
+	var rs: int = G.hunt.residual_found
+	var sc: int = G.hunt.scans
+	var ins: int = G.hunt.inspects
+	var obs: int = G.hunt.observes
+	var evidence := a + tl + rs
+	var team_turns := sc + ins + obs
+	var quality := ""
+	var fee_mult := 0.0
+	if evidence >= 5 and team_turns <= 12:
+		fee_mult = 1.0
+		quality = "tipped the ice, no fingerprints"
+	elif evidence >= 3 and team_turns <= 18:
+		fee_mult = 0.8
+		quality = "solid detective work, minor dust"
+	else:
+		fee_mult = 0.5
+		quality = "smashed the vase, got the ghost"
+	var fee := int(FEE * fee_mult)
+	var clean := CLEAN_BONUS if G.bills.is_empty() else 0
+	var damage: int = 0
+	for bill in G.bills:
+		damage += bill.amt
+	var taunt_bonus := TAUNT_BONUS if G.taunt_used else 0
+	var total := fee + clean + taunt_bonus + OVERHEAD - damage
+	return {"fee": fee, "clean": clean, "taunt": taunt_bonus, "damage": damage, "total": total, "quality": quality, "evidence": evidence, "team_turns": team_turns}
+
+# ---------------------------------------------------------------- input
+func _unhandled_input(event: InputEvent) -> void:
+	if not playing:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_TAB:
+				_cycle_buster()
+			KEY_1:
+				_set_mode(1)
+			KEY_2:
+				_set_mode(2)
+			KEY_3:
+				_set_mode(3)
+			KEY_4:
+				_set_mode(4)
+			KEY_E:
+				_do_end_turn()
+			KEY_P:
+				_do_spring()
+			KEY_V:
+				_do_simple("vent")
+			KEY_T:
+				_do_taunt_key()
+			KEY_H:
+				help_box.visible = not help_box.visible
+			KEY_K:
+				peek_on = not peek_on
+				_refresh_peek()
+			KEY_R:
+				if G.mode == "over":
+					_restart()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if busy or G.mode == "over":
+			return
+		var t := _tile_from_mouse(event.position)
+		if t.is_empty():
+			return
+		_click_tile(t)
+
+func _tile_from_mouse(mpos: Vector2) -> Dictionary:
+	var n := cam.project_ray_normal(mpos)
+	var o := cam.project_ray_origin(mpos)
+	if n.y >= -0.001:
+		return {}
+	var tt: float = -o.y / n.y
+	var wp: Vector3 = o + n * tt
+	var wt := world_tile(wp)
+	if wt.is_empty():
+		return {}
+	return wt
+
+func _cycle_buster() -> void:
+	if busy or G.mode == "over":
+		return
+	for i in range(1, G.busters.size() + 1):
+		var idx: int = (G.sel + i) % G.busters.size()
+		if G.busters[idx].ap > 0:
+			G.sel = idx
+			break
+	refresh_hud()
+	_refresh_overlays()
+
+func _set_mode(m: int) -> void:
+	if busy or G.mode == "over":
+		return
+	var key := ""
+	if G.mode == "hunt":
+		key = ["move", "scan", "inspect", "observe"][m - 1]
+	else:
+		key = ["move", "stream", "scan", "trap"][m - 1]
+	G.mode_action = key
+	refresh_hud()
+	_refresh_overlays()
+	match key:
+		"move":
+			set_status("Move — tap a glowing tile. 4 steps per action." if G.mode == "hunt" else "Move — tap a glowing tile. The ghost is faster.")
+		"scan":
+			set_status("PKE Scan — tap a tile or Slimer within 3, clear sight.")
+		"inspect":
+			set_status("Inspect — tap a prop next to the buster. Precise. Loud.")
+		"observe":
+			set_status("Observe — tap a tile within 4, clear sight. Quiet. Spends your whole turn.")
+		"stream":
+			set_status("Stream — tap Slimer. Range 5, clear line. Drains him and drags him.")
+		"trap":
+			set_status("Trap — a clear tile right next to the buster.")
+
+func _click_tile(t: Dictionary) -> void:
+	match G.mode_action:
+		"move":
+			_run_action(apply_move(G.sel, t.x, t.y))
+		"scan":
+			_run_action(apply_scan(G.sel, t.x, t.y))
+		"inspect":
+			_run_action(apply_inspect(G.sel, t.x, t.y))
+		"observe":
+			_run_action(apply_observe(G.sel, t.x, t.y))
+		"stream":
+			_run_action(apply_stream(G.sel))
+		"trap":
+			_run_action(apply_trap(G.sel, t.x, t.y))
+
+func _run_action(ev: Array) -> void:
+	if ev.is_empty():
+		return
+	_animate_events(ev)
+
+func _do_end_turn() -> void:
+	if busy or G.mode == "over":
+		return
+	var ev := apply_end_turn()
+	if ev.is_empty():
+		return
+	_animate_events(ev)
+
+func _do_spring() -> void:
+	if busy or G.mode == "over":
+		return
+	_run_action(apply_spring())
+
+func _do_simple(what: String) -> void:
+	if busy or G.mode == "over":
+		return
+	if what == "vent":
+		_run_action(apply_vent(G.sel))
+
+func _do_taunt_key() -> void:
+	if busy or G.mode == "over":
+		return
+	_run_action(apply_taunt())
+
+func _animate_events(ev: Array) -> void:
+	busy = true
+	var gen0 := gen
+	for e in ev:
+		if gen != gen0:
+			busy = false
+			return
+		match e.kind:
+			"status":
+				set_status(e.text)
+			"move":
+				await _anim_move(G.busters[e.bi], e.path, gen0)
+			"gmove":
+				await _anim_gmove(e.path, gen0)
+			"stream":
+				await _anim_stream(e, gen0)
+			"float":
+				_spawn_float(e.text, e.col, e.tile, e.get("big", false))
+			"scorch":
+				_add_decal(e.tile, Color(0.12, 0.1, 0.09, 0.8) if e.get("dark", false) else Color(0.16, 0.14, 0.12, 0.75))
+			"trap":
+				_add_trap_visual(e.tile)
+			"splat":
+				_add_decal(e.tile, Color(0.35, 0.75, 0.28, 0.75))
+			"reveal":
+				await _anim_reveal(gen0)
+			"shake":
+				_start_shake(e.n)
+			"win":
+				await get_tree().create_timer(1.1).timeout
+				_show_invoice()
+			"fail":
+				await get_tree().create_timer(0.8).timeout
+				_show_fail()
+	if gen != gen0:
+		busy = false
+		return
+	if G.mode != "over":
+		refresh_hud()
+		_refresh_traces()
+		_refresh_overlays()
+		if not busy_loop_ap():
+			await _ghost_phase()
+			return
+	busy = false
+
+func busy_loop_ap() -> bool:
+	for b in G.busters:
+		if b.ap > 0:
+			return true
+	return false
+
+func _ghost_phase() -> void:
+	var ev := apply_end_turn()
+	var gen0 := gen
+	for e in ev:
+		if gen != gen0:
+			busy = false
+			return
+		match e.kind:
+			"status":
+				set_status(e.text)
+			"gmove":
+				await _anim_gmove(e.path, gen0)
+			"float":
+				_spawn_float(e.text, e.col, e.tile, e.get("big", false))
+			"splat":
+				_add_decal(e.tile, Color(0.35, 0.75, 0.28, 0.75))
+			"scorch":
+				_add_decal(e.tile, Color(0.12, 0.1, 0.09, 0.8) if e.get("dark", false) else Color(0.16, 0.14, 0.12, 0.75))
+			"shake":
+				_start_shake(e.n)
+			"reveal":
+				await _anim_reveal(gen0)
+	if gen != gen0:
+		busy = false
+		return
+	if G.mode != "over":
+		refresh_hud()
+		_refresh_traces()
+		_refresh_overlays()
+	busy = false
+
+# ---------------------------------------------------------------- anims
+func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
+	var ap: AnimationPlayer = b.anim
+	for step in path:
+		if gen != gen0:
+			return
+		var from := Vector3(b.node.position.x, 0, b.node.position.z)
+		var to := tile_world(step.x, step.y)
+		var yaw := atan2(to.x - from.x, to.z - from.z) + PI
+		b.node.rotation.y = lerp_angle(b.node.rotation.y, yaw, 1.0)
+		root._place_backdrop(cam)
+		if ap:
+			ap.play(ap.get_animation_list()[0])
+		var t := 0.0
+		while t < 1.0:
+			var dt: float = get_process_delta_time()
+			t += dt / 0.16
+			b.node.position.x = lerpf(from.x, to.x, minf(t, 1.0))
+			b.node.position.z = lerpf(from.z, to.z, minf(t, 1.0))
+			await get_tree().process_frame
+			if gen != gen0:
+				return
+		b.node.position.x = to.x
+		b.node.position.z = to.z
+		b.shadow.position.x = to.x
+		b.shadow.position.z = to.z + 0.12
+	if ap:
+		ap.pause()
+	root._place_backdrop(cam)
+
+func _anim_gmove(path: Array, gen0: int) -> void:
+	var g: Dictionary = G.ghost
+	var gnode: Node3D = root.slimer
+	for step in path:
+		if gen != gen0:
+			return
+		var from := Vector3(gnode.position.x, gnode.position.y, gnode.position.z)
+		var to := tile_world(step.x, step.y)
+		to.y = from.y
+		var t := 0.0
+		while t < 1.0:
+			var dt: float = get_process_delta_time()
+			t += dt / 0.13
+			gnode.position = from.lerp(to, minf(t, 1.0))
+			await get_tree().process_frame
+			if gen != gen0:
+				return
+		gnode.position = to
+
+func _anim_stream(e: Dictionary, gen0: int) -> void:
+	var b: Dictionary = G.busters[e.bi]
+	var gnode: Node3D = root.slimer
+	var from: Vector3 = b.node.global_position + Vector3(0, 0.85, 0) + Vector3(cos(b.node.rotation.y), 0, -sin(b.node.rotation.y)) * 0.28
+	var to := gnode.global_position + Vector3(0, 0.45, 0)
+	beam_a.visible = true
+	beam_b.visible = true
+	var t := 0.0
+	while t < 1.0:
+		var dt: float = get_process_delta_time()
+		t += dt
+		var j := 0.012 * sin(t * 60.0)
+		_set_beam(beam_a, from, to, 0.055 + j)
+		_set_beam(beam_b, from, to, 0.022)
+		await get_tree().process_frame
+		if gen != gen0:
+			beam_a.visible = false
+			beam_b.visible = false
+			return
+	beam_a.visible = false
+	beam_b.visible = false
+
+func _set_beam(m: MeshInstance3D, a: Vector3, b: Vector3, w: float) -> void:
+	var dir := b - a
+	var len := dir.length()
+	if len < 0.01:
+		m.visible = false
+		return
+	var mesh := m.mesh as BoxMesh
+	mesh.size = Vector3(w, w, len)
+	m.global_position = (a + b) * 0.5
+	m.global_transform.basis = Basis.looking_at(dir, Vector3.UP)
+	m.visible = true
+
+func _anim_reveal(gen0: int) -> void:
+	var gnode: Node3D = root.slimer
+	var spot := tile_world(G.ghost.x, G.ghost.y)
+	gnode.visible = true
+	gnode.position.x = spot.x
+	gnode.position.z = spot.z
+	var t := 0.0
+	var base_scale: float = root.SLIMER_SCALE
+	while t < 1.0:
+		var dt: float = get_process_delta_time()
+		t += dt / 0.5
+		var s: float = base_scale * (0.2 + 0.8 * minf(t, 1.0) * minf(t, 1.0))
+		gnode.scale = Vector3(s, s, s)
+		await get_tree().process_frame
+		if gen != gen0:
+			return
+	gnode.scale = Vector3(base_scale, base_scale, base_scale)
+	_spawn_float("REVEALED!", COL_BAD, {"x": G.ghost.x, "y": G.ghost.y}, true)
+	_start_shake(6)
+
+func _start_shake(n: int) -> void:
+	shake_n = n
+	shake_amp = 0.045 * sqrt(float(n))
+
+func _process(_dt: float) -> void:
+	if not playing:
+		return
+	# camera shake
+	if shake_n > 0:
+		shake_n -= 1
+		if shake_n <= 0:
+			cam.global_transform = cam_fit_tf
+			root._place_backdrop(cam)
+		else:
+			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake_amp
+			cam.global_transform = Transform3D(cam_fit_tf.basis, cam_fit_tf.origin + off)
+	# selection ring
+	if G.has("busters") and G.busters.size() > 0 and G.mode != "over":
+		var b: Dictionary = _sel()
+		ring.visible = true
+		ring.global_position = tile_world(b.x, b.y) + Vector3(0, 0.008, 0)
+	else:
+		ring.visible = false
+
+func _spawn_float(text: String, col: Color, tile: Dictionary, big := false) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 64
+	l.pixel_size = 0.006 if not big else 0.009
+	l.modulate = col
+	l.outline_size = 20
+	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = false
+	root.add_child(l)
+	var w := tile_world(tile.x, tile.y)
+	l.position = w + Vector3(0, 1.2, 0)
+	floats.append(l)
+	var t := 0.0
+	while t < 1.0:
+		var dt: float = get_process_delta_time()
+		t += dt / 1.1
+		l.position.y = w.y + 1.2 + t * 0.55
+		l.modulate = Color(col.r, col.g, col.b, 1.0 - t)
+		l.outline_modulate = Color(0, 0, 0, 0.85 * (1.0 - t))
+		await get_tree().process_frame
+	l.queue_free()
+	floats.erase(l)
+
+# ---------------------------------------------------------------- hud
+func _mk_label(size: int, col := Color.WHITE) -> Label:
+	var l := Label.new()
+	var ls := LabelSettings.new()
+	ls.font_size = size
+	ls.font_color = col
+	ls.outline_size = 6
+	ls.outline_color = Color(0, 0, 0, 0.9)
+	l.label_settings = ls
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func _build_hud() -> void:
+	hud = CanvasLayer.new()
+	root.add_child(hud)
+	# buster cards, left
+	cards = VBoxContainer.new()
+	cards.position = Vector2(14, 14)
+	cards.add_theme_constant_override("separation", 4)
+	cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(cards)
+	for i in range(SQUAD.size() + 1):
+		cards.add_child(_mk_label(13, Color.WHITE))
+	# log, top-right
+	log_bg = ColorRect.new()
+	log_bg.color = Color(0.05, 0.05, 0.06, 0.55)
+	log_bg.position = Vector2(880, 14)
+	log_bg.size = Vector2(386, 252)
+	log_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(log_bg)
+	log_rtl = RichTextLabel.new()
+	log_rtl.bbcode_enabled = true
+	log_rtl.scroll_following = true
+	log_rtl.position = Vector2(886, 18)
+	log_rtl.size = Vector2(374, 244)
+	log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_rtl.add_theme_font_size_override("normal_font_size", 12)
+	log_rtl.add_theme_font_size_override("bold_font_size", 12)
+	log_rtl.add_theme_font_size_override("italics_font_size", 12)
+	log_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
+	hud.add_child(log_rtl)
+	# stamina bar, top-center (combat only)
+	stam_box = Control.new()
+	stam_box.position = Vector2(555, 16)
+	stam_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(stam_box)
+	var sl := _mk_label(12, COL_GOOD)
+	sl.text = "SLIMER"
+	sl.position = Vector2(0, -2)
+	stam_box.add_child(sl)
+	var sbg := ColorRect.new()
+	sbg.color = Color(0, 0, 0, 0.6)
+	sbg.position = Vector2(0, 14)
+	sbg.size = Vector2(220, 10)
+	sbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stam_box.add_child(sbg)
+	stam_fill = ColorRect.new()
+	stam_fill.color = COL_GOOD
+	stam_fill.position = Vector2(1, 15)
+	stam_fill.size = Vector2(218, 8)
+	stam_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stam_box.add_child(stam_fill)
+	stam_box.visible = false
+	# status + legend, bottom
+	status_label = _mk_label(15, Color.WHITE)
+	status_label.position = Vector2(0, 638)
+	status_label.size = Vector2(1280, 22)
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.add_child(status_label)
+	legend_label = _mk_label(11, Color(1, 1, 1, 0.55))
+	legend_label.text = "Tab buster  ·  1-4 modes  ·  E end turn  ·  P spring  ·  V vent  ·  T taunt (Peter)  ·  K peek  ·  H help  ·  R restart (after the invoice)"
+	legend_label.position = Vector2(0, 660)
+	legend_label.size = Vector2(1280, 18)
+	legend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.add_child(legend_label)
+	# help overlay
+	help_box = Control.new()
+	help_box.visible = false
+	help_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(help_box)
+	var hb := ColorRect.new()
+	hb.color = Color(0, 0, 0, 0.82)
+	hb.size = Vector2(1280, 720)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	help_box.add_child(hb)
+	help_rtl = RichTextLabel.new()
+	help_rtl.bbcode_enabled = true
+	help_rtl.position = Vector2(90, 60)
+	help_rtl.size = Vector2(1100, 620)
+	help_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	help_rtl.add_theme_font_size_override("normal_font_size", 14)
+	help_rtl.add_theme_font_size_override("bold_font_size", 14)
+	help_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (stand next to it — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 5, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · K peek under the seep haze · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
+	hud.add_child(help_rtl)
+	# end overlay
+	overlay_dim = ColorRect.new()
+	overlay_dim.color = Color(0, 0, 0, 0.6)
+	overlay_dim.size = Vector2(1280, 720)
+	overlay_dim.visible = false
+	overlay_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(overlay_dim)
+	overlay_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.965, 0.937, 0.859)
+	sb.set_content_margin_all(18)
+	sb.set_corner_radius_all(4)
+	overlay_panel.add_theme_stylebox_override("panel", sb)
+	overlay_panel.position = Vector2(240, 40)
+	overlay_panel.size = Vector2(800, 640)
+	overlay_panel.visible = false
+	overlay_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(overlay_panel)
+	overlay_rtl = RichTextLabel.new()
+	overlay_rtl.bbcode_enabled = true
+	overlay_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay_rtl.add_theme_font_size_override("normal_font_size", 14)
+	overlay_rtl.add_theme_font_size_override("bold_font_size", 14)
+	overlay_rtl.add_theme_color_override("default_color", Color(0.16, 0.13, 0.09))
+	overlay_panel.add_child(overlay_rtl)
+
+func log_clear() -> void:
+	log_rtl.clear()
+
+func log_line(bb: String) -> void:
+	log_rtl.append_text(bb + "\n")
+
+func set_status(s: String) -> void:
+	status_label.text = s
+
+func refresh_hud() -> void:
+	for i in range(SQUAD.size()):
+		var b: Dictionary = G.busters[i]
+		var mark := "▸" if i == G.sel else " "
+		var mode_word: String = ["MOVE", "SCAN", "INSPECT", "OBSERVE"][["move", "scan", "inspect", "observe"].find(G.mode_action)] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"][["move", "stream", "scan", "trap"].find(G.mode_action)]
+		var heat := ""
+		if b.heat >= 3:
+			heat = "  HOT!"
+		var heat_dots := ""
+		for j in range(b.heat):
+			heat_dots += "🔥"
+		var bar := ""
+		for j in range(b.ap):
+			bar += "▮"
+		for j in range(2 - b.ap):
+			bar += "▯"
+		cards.get_child(i).text = "%s %s · %s · AP %s  T:%d %s%s" % [mark, b.name, mode_word if i == G.sel else "", bar, b.traps, heat_dots, heat]
+		(cards.get_child(i) as Label).label_settings.font_color = Color(1, 0.85, 0.4) if i == G.sel else Color(0.85, 0.85, 0.85)
+	pke_label = cards.get_child(SQUAD.size())
+	if G.mode == "hunt":
+		pke_label.text = "PKE  ·  round %d  ·  ambient hum" % G.hunt.round
+	elif not G.ghost.revealed:
+		pke_label.text = "PKE  ·  spiking"
+	elif G.mode == "over" and G.ghost.caught:
+		pke_label.text = "PKE  ·  all clear"
+	else:
+		pke_label.text = "PKE  ·  CLASS V ACTIVE"
+	stam_box.visible = G.ghost.revealed and not G.ghost.caught
+	if stam_box.visible:
+		stam_fill.size.x = maxf(2.0, 218.0 * float(G.ghost.stam) / 100.0)
+		stam_fill.color = COL_GOOD if G.ghost.stam > 50 else (COL_GOLD if G.ghost.stam > 25 else COL_BAD)
+
+func _refresh_overlays() -> void:
+	for q in overlay_pool:
+		q.visible = false
+	if G.mode == "over" or G.mode_action == "":
+		return
+	var b: Dictionary = _sel()
+	var tiles: Dictionary = {}
+	if G.mode_action == "move":
+		for d in DIR4:
+			if _walkable(b.x + d[0], b.y + d[1], b.name):
+				tiles[str(b.x + d[0]) + "," + str(b.y + d[1])] = true
+		for dd in DIR8:
+			if absi(dd[0]) + absi(dd[1]) == 2 and _walkable(b.x + dd[0], b.y + dd[1], b.name):
+				if bfs_path({"x": b.x, "y": b.y}, {"x": b.x + dd[0], "y": b.y + dd[1]}, 4, b.name).size() <= 2:
+					tiles[str(b.x + dd[0]) + "," + str(b.y + dd[1])] = true
+		for d in DIR4:
+			if _walkable(b.x + d[0], b.y + d[1], b.name):
+				tiles[str(b.x + d[0]) + "," + str(b.y + d[1])] = true
+	elif G.mode_action == "scan":
+		if G.mode == "combat" and G.ghost.revealed and tdist(b, G.ghost) <= 3 and los(b, G.ghost):
+			tiles[str(G.ghost.x) + "," + str(G.ghost.y)] = true
+		for t in _scan_tiles(b):
+			tiles[t] = true
+	elif G.mode_action == "inspect":
+		for d in DIR8:
+			var nx: int = b.x + d[0]
+			var ny: int = b.y + d[1]
+			if not furn_at(nx, ny).is_empty():
+				tiles[str(nx) + "," + str(ny)] = true
+	elif G.mode_action == "observe":
+		for t in _observe_tiles(b):
+			tiles[t] = true
+	elif G.mode_action == "stream":
+		if G.ghost.revealed and tdist(b, G.ghost) <= 5 and los(b, G.ghost):
+			tiles[str(G.ghost.x) + "," + str(G.ghost.y)] = true
+	elif G.mode_action == "trap":
+		for d in DIR4:
+			var nx2: int = b.x + d[0]
+			var ny2: int = b.y + d[1]
+			if _walkable(nx2, ny2, b.name):
+				tiles[str(nx2) + "," + str(ny2)] = true
+	for t in _tile_list(tiles):
+		var idx: int = t.y * W + t.x
+		var q2: MeshInstance3D = overlay_pool[idx]
+		q2.visible = true
+		var col := Color(0.35, 0.65, 1.0, 0.18)
+		if G.mode_action == "scan":
+			col = Color(0.35, 0.65, 1.0, 0.22)
+		elif G.mode_action == "inspect":
+			col = Color(0.9, 0.7, 0.25, 0.22)
+		elif G.mode_action == "observe":
+			col = Color(0.55, 0.85, 0.6, 0.18)
+		elif G.mode_action == "stream":
+			col = Color(1.0, 0.35, 0.25, 0.3)
+		(q2.material_override as StandardMaterial3D).albedo_color = col
+
+func _scan_tiles(b: Dictionary) -> Array:
+	var out: Array = []
+	for dx in range(-3, 4):
+		for dy in range(-3, 4):
+			var nx: int = b.x + dx
+			var ny: int = b.y + dy
+			if nx < 0 or ny < 0 or nx >= W or ny >= H:
+				continue
+			if tdist({"x": b.x, "y": b.y}, {"x": nx, "y": ny}) > 3:
+				continue
+			if not los({"x": b.x, "y": b.y}, {"x": nx, "y": ny}):
+				continue
+			out.append(str(nx) + "," + str(ny))
+	return out
+
+func _observe_tiles(b: Dictionary) -> Array:
+	var out: Array = []
+	for dx in range(-4, 5):
+		for dy in range(-4, 5):
+			var nx: int = b.x + dx
+			var ny: int = b.y + dy
+			if nx < 0 or ny < 0 or nx >= W or ny >= H:
+				continue
+			if tdist({"x": b.x, "y": b.y}, {"x": nx, "y": ny}) > 4:
+				continue
+			if not los({"x": b.x, "y": b.y}, {"x": nx, "y": ny}):
+				continue
+			out.append(str(nx) + "," + str(ny))
+	return out
+
+func _tile_list(tiles: Dictionary) -> Array:
+	var out: Array = []
+	for k in tiles:
+		var pp: PackedStringArray = str(k).split(",")
+		out.append({"x": int(pp[0]), "y": int(pp[1])})
+	return out
+
+# ---------------------------------------------------------------- visuals
+func _clear_decals() -> void:
+	decal_used = 0
+	for q in decal_pool:
+		q.visible = false
+	seep_decal.visible = false
+	peek_decal.visible = false
+
+func _add_decal(tile: Dictionary, col: Color) -> void:
+	var q: MeshInstance3D = decal_pool[decal_used % decal_pool.size()]
+	decal_used += 1
+	var w := tile_world(tile.x, tile.y)
+	q.position = w + Vector3(0, 0.006, 0)
+	q.rotation.y = rng.randf_range(0, TAU)
+	(q.material_override as StandardMaterial3D).albedo_color = col
+	q.visible = true
+
+func _add_trap_visual(tile: Dictionary) -> void:
+	var g := MeshInstance3D.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.28
+	cy.bottom_radius = 0.28
+	cy.height = 0.05
+	g.mesh = cy
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color("#e8b23a")
+	g.material_override = m
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(g)
+	g.position = tile_world(tile.x, tile.y) + Vector3(0, 0.03, 0)
+	trap_visuals.append(g)
+
+func _refresh_traps() -> void:
+	for g in trap_visuals:
+		g.queue_free()
+	trap_visuals.clear()
+	if not G.has("traps"):
+		return
+	for t in G.traps:
+		_add_trap_visual({"x": t.x, "y": t.y})
+
+func _refresh_traces() -> void:
+	if not G.has("hunt"):
+		return
+	var h: Dictionary = G.hunt
+	# seep haze: centered on the real hide spot (the relocation trail is honest, the seep follows him)
+	if h.has("hide") and not h.hide.is_empty():
+		var hw := tile_world(h.hide.x, h.hide.y)
+		seep_decal.position = hw + Vector3(0, 0.004, 0)
+		(seep_decal.material_override as StandardMaterial3D).albedo_color = Color(0.55, 0.85, 0.9, 0.16)
+		seep_decal.visible = true
+	for i in range(48):
+		decal_pool[i].visible = i < decal_used
+	var k := 0
+	for tr in h.traces:
+		if k >= decal_pool.size():
+			break
+		var q: MeshInstance3D = decal_pool[k]
+		k += 1
+		var w := tile_world(tr.x, tr.y)
+		q.position = w + Vector3(0, 0.007, 0)
+		q.rotation.y = 0.0
+		(q.material_override as StandardMaterial3D).albedo_color = Color(0.25, 0.55, 0.22, 0.5)
+		q.visible = true
+
+func _refresh_peek() -> void:
+	peek_decal.visible = peek_on and not G.ghost.revealed
+	if peek_on:
+		var w := tile_world(G.hunt.hide.x, G.hunt.hide.y)
+		peek_decal.position = w + Vector3(0, 0.005, 0)
+		(peek_decal.material_override as StandardMaterial3D).albedo_color = Color(0.9, 0.2, 0.5, 0.35)
+		log_line("👁️ <i>peek</i> — dev only: it's under the %s." % (furn_at(G.hunt.hide.x, G.hunt.hide.y).get("label", "prop")))
+
+# ---------------------------------------------------------------- overlays
+func _fmt(n: int) -> String:
+	var neg := n < 0
+	var s := str(absi(n))
+	var out := ""
+	var c := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out
+		c += 1
+		if c % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-$" if neg else "$") + out
+
+func _show_invoice() -> void:
+	var inv := compute_invoice()
+	var best := _read_best()
+	if inv.total > best:
+		_write_best(inv.total)
+	var rows := ""
+	rows += "[b]GHOSTBUSTERS[/b]\n"
+	rows += "1230½ Goodwine Circle · New York, NY\n"
+	rows += "CLIENT: Sedgewick Hotel — ballroom job\n"
+	rows += "--------------------------------------\n"
+	rows += "Paranormal elimination, Class V free-roamer .... %s\n" % _fmt(inv.fee)
+	if inv.taunt > 0:
+		rows += "Peter's people-skills premium .... +%s\n" % _fmt_num(inv.taunt)
+	if inv.clean > 0:
+		rows += "Zero-damage bonus .... +%s\n" % _fmt_num(inv.clean)
+	for bill in G.bills:
+		rows += "%s .... −%s\n" % [bill.label, _fmt_num(bill.amt)]
+	rows += "Firehouse overhead (Janine's billing hours) .... −%s\n" % _fmt_num(OVERHEAD)
+	rows += "Party pony, returned unslimed .... $0 (good news)\n"
+	if inv.total > best:
+		rows += "[color=#7a5a20]NEW BEST PAYDAY[/color]\n"
+	rows += "\n[b]TOTAL (payday) .... %s[/b]\n" % _fmt(inv.total)
+	var quip := ""
+	if inv.damage > 800:
+		quip = "Egon: \"The structural report will not be kind.\""
+	elif inv.damage > 0:
+		quip = "Winston: \"The hotel's lawyers are already dialing.\""
+	else:
+		quip = "Peter: \"Not a scratch. Put THAT on the brochure.\""
+	rows += "\n%s\n" % quip
+	rows += "City PKE 10% → 17%. Success makes it worse.\n\n"
+	rows += "[b]JANINE'S DEBRIEF — FOR THE FILE[/b]\n"
+	for d in G.debrief:
+		var col := "#7a5a20"
+		if d.tag == "witnessed":
+			col = "#4a6a9a"
+		elif d.tag == "reconstructed":
+			col = "#6a5a8a"
+		rows += "[color=%s]■ %s[/color]\n" % [col, d.text]
+	rows += "\n[color=#555]Witnessed = seen live · Reconstructed = evidence after the fact · Confirmed = on the record[/color]\n"
+	rows += "\n[b]R — run it back.[/b]"
+	log_line("🧾 <b>Invoice is out. Total: %s.</b> %s" % [_fmt(inv.total), quip])
+	overlay_rtl.text = rows
+	overlay_dim.visible = true
+	overlay_panel.visible = true
+	set_status("Invoice delivered. R to run it back.")
+
+func _fmt_num(n: int) -> String:
+	return _fmt(absi(n)).substr(1)
+
+func _read_best() -> int:
+	var path := "user://sedgewick_best.txt"
+	if FileAccess.file_exists(path):
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f:
+			var s := f.get_line()
+			if s.is_valid_int():
+				return int(s)
+	return 0
+
+func _write_best(v: int) -> void:
+	var f := FileAccess.open("user://sedgewick_best.txt", FileAccess.WRITE)
+	if f:
+		f.store_line(str(v))
+
+func _show_fail() -> void:
+	log_line("💀 <b>The whole squad got slimed.</b> The party's upstairs is still going. So is he.")
+	overlay_rtl.text = "[b]THE BALLROOM WON.[/b]\n\nEvery last one of you is dripping. Slimer does a lap of honor around the chandelier and vanishes into the banquet hall.\n\nThe client will hear about this. Janine will make sure of it.\n\n[b]R — run it back.[/b]"
+	overlay_dim.visible = true
+	overlay_panel.visible = true
+	set_status("Slimed into next week. R to run it back.")
+
+func _restart() -> void:
+	gen += 1
+	overlay_dim.visible = false
+	overlay_panel.visible = false
+	help_box.visible = false
+	_clear_decals()
+	_refresh_traps()
+	beam_a.visible = false
+	beam_b.visible = false
+	root.slimer.visible = false
+	_reset_game()
+	cam.global_transform = cam_fit_tf
+	root._place_backdrop(cam)
+	busy = false

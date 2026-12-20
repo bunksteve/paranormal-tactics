@@ -233,7 +233,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		print("[sedgewick3d] lean factor -> %.1f" % CHAR_PITCH_FACTOR)
 		_apply_cast_pitch($Camera3D)
 func _apply_cast_pitch(cam: Camera3D) -> void:
-	for node: Node3D in [peter, slimer]:
+	for node: Node3D in _cast_nodes():
+
 		var mid: Vector3 = _merged_aabb(node).get_center()
 		var to_mid: Vector3 = mid - cam.global_position
 		var dep: float = rad_to_deg(atan2(-to_mid.y, Vector2(to_mid.x, to_mid.z).length()))
@@ -244,6 +245,17 @@ func _apply_cast_pitch(cam: Camera3D) -> void:
 		# back on the target from the measured world AABB (never _ground, which
 		# assumes a fresh spawn at y=0 and drifts when re-applied)
 		node.position.y += target - _merged_aabb(node).position.y
+
+# The lean pass covers the play slice's extra busters too, so Ray, Egon and
+# Winston lean with Peter and Slimer instead of popping out of the cast.
+func _cast_nodes() -> Array:
+	var out: Array = [peter, slimer]
+	var play: Node = get_node_or_null("Play")
+	if play and play.has_method("cast_nodes"):
+		for n: Node3D in play.call("cast_nodes"):
+			if not out.has(n):
+				out.append(n)
+	return out
 
 # Park Slimer and the trap inside the fitted frustum; placement survives any
 # rig scale because the frame half-width is computed at each support's depth.
