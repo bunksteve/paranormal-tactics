@@ -36,7 +36,7 @@ func _run() -> void:
 	var G: Dictionary = play.get("G")
 	chk(G.mode == "hunt" and G.mode_action == "move", "starts in hunt/move")
 	chk(G.busters.size() == 4, "four busters spawned")
-	chk(G.furn.size() == 15, "furniture catalog built")
+	chk(G.furn.size() == 11, "furniture catalog built (11 props; the piano is on the painted stage, off the board)")
 	chk(G.hunt.residual.size() == 2, "two residual reads seeded")
 	var hide: Dictionary = G.hunt.hide
 	var in_cand := false
@@ -48,7 +48,7 @@ func _run() -> void:
 	var ev: Array = play.apply_move(0, 4, 8)
 	chk(ev.size() > 0 and G.busters[0].ap == 1, "move consumed an AP")
 	chk(G.busters[0].x == 4 and G.busters[0].y == 8, "buster moved to (4,8)")
-	var ev2: Array = play.apply_move(0, 5, 1)
+	var ev2: Array = play.apply_move(0, 7, 1)
 	chk(ev2.size() == 1 and ev2[0].kind == "status", "move into the buffet refused")
 	var ev3: Array = play.apply_scan(0, 5, 5)
 	chk(G.busters[0].ap == 0, "second action spends the last AP")
@@ -72,7 +72,7 @@ func _run() -> void:
 			var b: Dictionary = G.busters[bi]
 			if b.ap > 0 and b.heat >= 3:
 				play.apply_vent(bi)
-			if b.ap > 0 and b.heat < 3 and play.tdist(b, G.ghost) <= 5 and play.los(b, G.ghost):
+			if b.ap > 0 and b.heat < 3 and play.tdist(b, G.ghost) <= play.STREAM_RANGE and play.los(b, G.ghost):
 				play.apply_stream(bi)
 				fired = true
 		if not fired:
@@ -121,5 +121,57 @@ func _run() -> void:
 			break
 		play.apply_end_turn()
 	chk(G2.mode == "combat" and G2.ghost.revealed, "Disturbance Clock fills and he manifests on his own")
+	# --- Steve's Dec 20 playtest fixes ---
+	# stream range: refused past the range, lands in range
+	var far_b: Dictionary = G2.busters[3]
+	var gpos: Dictionary = {"x": G2.ghost.x, "y": G2.ghost.y}
+	var g0: int = G2.ghost.stam
+	far_b.x = play.PLAY_MIN_X
+	far_b.y = play.PLAY_MIN_Y
+	far_b.ap = 2
+	far_b.heat = 0
+	var evf: Array = play.apply_stream(3)
+	chk(evf.size() == 1 and evf[0].kind == "status", "stream refused past range %d" % play.STREAM_RANGE)
+	var ng: Dictionary = play.free_near(gpos)
+	far_b.x = ng.x
+	far_b.y = ng.y
+	far_b.ap = 2
+	far_b.heat = 0
+	play.apply_stream(3)
+	chk(G2.ghost.stam <= g0 - 25, "close-range stream lands (−25 or better)")
+	# ghost stays inside the playable rect no matter how the room moves him
+	var inr := true
+	for r3 in range(30):
+		if G2.mode == "over":
+			break
+		play.apply_end_turn()
+		if G2.ghost.x < play.PLAY_MIN_X or G2.ghost.x > play.PLAY_MAX_X or G2.ghost.y < play.PLAY_MIN_Y or G2.ghost.y > play.PLAY_MAX_Y:
+			inr = false
+	chk(inr, "ghost stays inside the playable rect across 30 turns")
+	# inspect labels match the painted props: a table is a table, never the phantom piano
+	var tblf: Dictionary = {}
+	for f2 in G2.furn:
+		if f2.t == "table" and not (f2.tiles[0][0] == G2.hunt.hide.x and f2.tiles[0][1] == G2.hunt.hide.y):
+			tblf = f2
+			break
+	var es := {}
+	if not tblf.is_empty():
+		for d5 in play.DIR8:
+			var cand := {"x": tblf.tiles[0][0] + d5[0], "y": tblf.tiles[0][1] + d5[1]}
+			if play._walkable(cand.x, cand.y):
+				es = cand
+				break
+	if tblf.is_empty() or es.is_empty():
+		chk(true, "inspect-label check skipped (no staging tile)")
+	else:
+		var eb: Dictionary = G2.busters[2]
+		eb.x = es.x
+		eb.y = es.y
+		eb.ap = 2
+		play.apply_inspect(2, tblf.tiles[0][0], tblf.tiles[0][1])
+		var parsed: String = play.log_rtl.get_parsed_text()
+		chk("round table" in parsed and not ("grand piano" in parsed), "inspect label matches the painted prop")
+	# HUD panels and action bar built
+	chk(play.hud != null and play.mode_btns.size() == 4 and play.mission_rtl != null, "HUD panels and action bar built")
 	print("RESULT %s (%d fails)" % ["OK" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)

@@ -19,25 +19,26 @@ const BOARD_Z := -0.45      # camera fit anchor sits mid-board
 
 const DIR4 := [[1,0],[-1,0],[0,1],[0,-1]]
 const DIR8 := [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]
-const HIDE_CANDIDATES := [[1,2],[10,2],[1,7],[10,7],[3,3],[8,3],[11,4],[9,0]]
-const RESIDUAL_MAIN := [5,1]   # the buffet: the client says it moved. Evidence, not a lie.
+const HIDE_CANDIDATES := [[1,2],[1,5],[2,7],[9,2],[10,5],[9,7]]
+const RESIDUAL_MAIN := [6,1]   # the buffet: the client says it moved. Evidence, not a lie.
+const STREAM_RANGE := 7       # Steve Dec 20 playtest: range 5 felt rough
+const PLAY_MIN_X := 1         # the ghost never leaves the painted parquet
+const PLAY_MAX_X := 10
+const PLAY_MIN_Y := 1
+const PLAY_MAX_Y := 8
 
 const FURN_ITEMS := [
 	{"t":"table","label":"round table","price":250,"tiles":[[1,2]]},
-	{"t":"table","label":"round table","price":250,"tiles":[[10,2]]},
-	{"t":"table","label":"round table","price":250,"tiles":[[1,7]]},
-	{"t":"table","label":"round table","price":250,"tiles":[[10,7]]},
-	{"t":"table","label":"round table","price":250,"tiles":[[3,3]]},
-	{"t":"table","label":"round table","price":250,"tiles":[[8,3]]},
-	{"t":"table","label":"round table","price":250,"tiles":[[3,6]]},
-	{"t":"table","label":"round table","price":250,"tiles":[[8,6]]},
-	{"t":"buffet","label":"buffet table","price":400,"tiles":[[5,1],[6,1],[7,1]]},
-	{"t":"piano","label":"grand piano","price":1800,"tiles":[[0,4],[1,4],[0,5],[1,5]]},
-	{"t":"bar","label":"the bar","price":600,"tiles":[[11,3],[11,4],[11,5]]},
-	{"t":"plant","label":"potted palm","price":150,"tiles":[[2,0]]},
-	{"t":"plant","label":"potted palm","price":150,"tiles":[[9,0]]},
-	{"t":"plant","label":"potted palm","price":150,"tiles":[[2,9]]},
-	{"t":"plant","label":"potted palm","price":150,"tiles":[[9,9]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[1,5]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[2,7]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[9,2]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[10,5]]},
+	{"t":"table","label":"round table","price":250,"tiles":[[9,7]]},
+	{"t":"buffet","label":"buffet table","price":400,"tiles":[[6,1],[7,1],[8,1]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[1,3]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[10,3]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[2,8]]},
+	{"t":"plant","label":"potted palm","price":150,"tiles":[[9,8]]},
 ]
 
 const SQUAD := [
@@ -95,14 +96,19 @@ var peek_decal: MeshInstance3D
 var floats: Array = []
 
 var hud: CanvasLayer
-var cards: VBoxContainer
-var pke_label: Label
+var squad_hdr: Label
+var squad_det: Label
+var squad_rtls: Array = []
+var clock_lbl: Label
+var clock_sub: Label
+var clock_fill: ColorRect
+var mission_rtl: RichTextLabel
+var mode_btns: Array = []
 var status_label: Label
-var legend_label: Label
-var log_bg: ColorRect
+var log_bg: Panel
 var log_rtl: RichTextLabel
-var stam_box: Control
-var stam_fill: ColorRect
+var tip_bg: ColorRect
+var tip_label: Label
 var help_box: Control
 var help_rtl: RichTextLabel
 var overlay_dim: ColorRect
@@ -316,8 +322,13 @@ func _buster_at(tx: int, ty: int, skip: String = "") -> Dictionary:
 			return b
 	return {}
 
+func in_play(t: Dictionary) -> bool:
+	return t.x >= PLAY_MIN_X and t.x <= PLAY_MAX_X and t.y >= PLAY_MIN_Y and t.y <= PLAY_MAX_Y
+
 func _walkable(tx: int, ty: int, skip: String = "") -> bool:
 	if tx < 0 or ty < 0 or tx >= W or ty >= H:
+		return false
+	if skip == "GHOST" and not in_play({"x": tx, "y": ty}):
 		return false
 	if not furn_at(tx, ty).is_empty():
 		return false
@@ -396,14 +407,15 @@ func free_near(p: Dictionary) -> Dictionary:
 		var tmp: Array = dirs[i]
 		dirs[i] = dirs[j]
 		dirs[j] = tmp
-	for d in dirs:
-		var nx: int = p.x + d[0]
-		var ny: int = p.y + d[1]
-		if nx < 0 or ny < 0 or nx >= W or ny >= H:
-			continue
-		if not furn_at(nx, ny).is_empty() or not _buster_at(nx, ny).is_empty():
-			continue
-		return {"x": nx, "y": ny}
+	for ring in range(2):
+		for d in dirs:
+			var nx: int = p.x + d[0] * (ring + 1)
+			var ny: int = p.y + d[1] * (ring + 1)
+			if not in_play({"x": nx, "y": ny}):
+				continue
+			if not furn_at(nx, ny).is_empty() or not _buster_at(nx, ny).is_empty():
+				continue
+			return {"x": nx, "y": ny}
 	return {}
 
 func compass_word(dx: int, dy: int) -> String:
@@ -681,8 +693,8 @@ func apply_stream(bi: int) -> Array:
 	if b.heat >= 3:
 		ev.append({"kind": "status", "text": "PACK HOT — vent first (V)."})
 		return ev
-	if tdist(b, G.ghost) > 5 or not los(b, G.ghost):
-		ev.append({"kind": "status", "text": "Stream reaches 5 tiles with a clear line."})
+	if tdist(b, G.ghost) > STREAM_RANGE or not los(b, G.ghost):
+		ev.append({"kind": "status", "text": "Stream reaches %d tiles with a clear line." % STREAM_RANGE})
 		return ev
 	b.ap -= 1
 	b.heat += 1
@@ -1089,7 +1101,7 @@ func relocate_ghost(ev: Array) -> void:
 			var nx: int = cur[0] + d[0]
 			var ny: int = cur[1] + d[1]
 			var nk := str(nx) + "," + str(ny)
-			if nx < 0 or ny < 0 or nx >= W or ny >= H or seen.has(nk) or not furn_at(nx, ny).is_empty() or not _buster_at(nx, ny).is_empty():
+			if not in_play({"x": nx, "y": ny}) or seen.has(nk) or not furn_at(nx, ny).is_empty() or not _buster_at(nx, ny).is_empty():
 				continue
 			seen[nk] = str(cur[0]) + "," + str(cur[1])
 			q.push_back([nx, ny, cur[2] + 1])
@@ -1224,11 +1236,11 @@ func _set_mode(m: int) -> void:
 		"scan":
 			set_status("PKE Scan — tap a tile or Slimer within 3, clear sight.")
 		"inspect":
-			set_status("Inspect — tap a prop next to the buster. Precise. Loud.")
+			set_status("Inspect — gold tiles are props. Tap one next to the buster. Precise. Loud.")
 		"observe":
 			set_status("Observe — tap a tile within 4, clear sight. Quiet. Spends your whole turn.")
 		"stream":
-			set_status("Stream — tap Slimer. Range 5, clear line. Drains him and drags him.")
+			set_status("Stream — tap Slimer. Range %d, clear line. Drains him and drags him." % STREAM_RANGE)
 		"trap":
 			set_status("Trap — a clear tile right next to the buster.")
 
@@ -1275,6 +1287,18 @@ func _do_taunt_key() -> void:
 	if busy or G.mode == "over":
 		return
 	_run_action(apply_taunt())
+
+func _on_mode_btn(m: int) -> void:
+	_set_mode(m)
+
+func _do_vent_btn() -> void:
+	_do_simple("vent")
+
+func _do_peek_btn() -> void:
+	if busy or G.mode == "over":
+		return
+	peek_on = not peek_on
+	_refresh_peek()
 
 func _animate_events(ev: Array) -> void:
 	busy = true
@@ -1485,6 +1509,24 @@ func _process(_dt: float) -> void:
 		ring.global_position = tile_world(b.x, b.y) + Vector3(0, 0.008, 0)
 	else:
 		ring.visible = false
+	# prop tooltip under the cursor: what the board thinks you are pointing at
+	var show_tip := false
+	if G.has("busters") and G.busters.size() > 0 and G.mode != "over":
+		var mpos: Vector2 = get_viewport().get_mouse_position()
+		var ht := _tile_from_mouse(mpos)
+		var lbl := ""
+		if not ht.is_empty():
+			var hf := furn_at(ht.x, ht.y)
+			if not hf.is_empty():
+				lbl = hf.label
+		if lbl != "":
+			tip_label.text = lbl
+			tip_bg.position = mpos + Vector2(12, 18)
+			tip_label.position = mpos + Vector2(18, 21)
+			tip_bg.size = Vector2(24.0 + lbl.length() * 7.0, 20)
+			show_tip = true
+	tip_bg.visible = show_tip
+	tip_label.visible = show_tip
 
 func _spawn_float(text: String, col: Color, tile: Dictionary, big := false) -> void:
 	var l := Label3D.new()
@@ -1523,69 +1565,170 @@ func _mk_label(size: int, col := Color.WHITE) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+func _mk_panel(pos: Vector2, size: Vector2, gold_header := false) -> Panel:
+	var pnl := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.045, 0.075, 0.82)
+	sb.set_corner_radius_all(6)
+	sb.border_width_top = 1
+	sb.border_width_bottom = 1
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_color = Color(0.45, 0.38, 0.18, 0.5)
+	pnl.add_theme_stylebox_override("panel", sb)
+	pnl.position = pos
+	pnl.size = size
+	pnl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(pnl)
+	if gold_header:
+		var strip := ColorRect.new()
+		strip.color = Color(0.72, 0.57, 0.18, 1.0)
+		strip.position = Vector2(0, 0)
+		strip.size = Vector2(size.x, 22)
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pnl.add_child(strip)
+	return pnl
+
+func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.position = pos
+	b.size = size
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 10)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.12, 0.18, 0.92)
+	sb.set_corner_radius_all(4)
+	sb.border_width_top = 1
+	sb.border_width_bottom = 1
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_color = Color(0.55, 0.45, 0.2, 0.8)
+	b.add_theme_stylebox_override("normal", sb)
+	var sb2: StyleBoxFlat = sb.duplicate()
+	sb2.bg_color = Color(0.17, 0.21, 0.3, 0.95)
+	b.add_theme_stylebox_override("hover", sb2)
+	b.add_theme_stylebox_override("pressed", sb2)
+	b.add_theme_color_override("font_color", Color(0.91, 0.84, 0.62))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.95, 0.75))
+	b.pressed.connect(cb)
+	hud.add_child(b)
+	return b
+
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	root.add_child(hud)
-	# buster cards, left
-	cards = VBoxContainer.new()
-	cards.position = Vector2(14, 14)
-	cards.add_theme_constant_override("separation", 4)
-	cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(cards)
-	for i in range(SQUAD.size() + 1):
-		cards.add_child(_mk_label(13, Color.WHITE))
-	# log, top-right
-	log_bg = ColorRect.new()
-	log_bg.color = Color(0.05, 0.05, 0.06, 0.55)
-	log_bg.position = Vector2(880, 14)
-	log_bg.size = Vector2(386, 252)
-	log_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(log_bg)
+	# squad panel, top-left
+	var squad := _mk_panel(Vector2(12, 10), Vector2(250, 166))
+	squad_hdr = _mk_label(12, COL_GOLD)
+	squad_hdr.position = Vector2(12, 7)
+	squad.add_child(squad_hdr)
+	for i in range(SQUAD.size()):
+		var rtl := RichTextLabel.new()
+		rtl.bbcode_enabled = true
+		rtl.scroll_active = false
+		rtl.position = Vector2(12, 28 + i * 27)
+		rtl.size = Vector2(226, 26)
+		rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rtl.add_theme_font_size_override("normal_font_size", 12)
+		rtl.add_theme_font_size_override("bold_font_size", 12)
+		squad.add_child(rtl)
+		squad_rtls.append(rtl)
+	squad_det = _mk_label(11, Color(0.85, 0.8, 0.68))
+	squad_det.position = Vector2(12, 142)
+	squad.add_child(squad_det)
+	# clock / stamina box, top-center
+	var clockp := _mk_panel(Vector2(462, 10), Vector2(356, 74))
+	clock_lbl = _mk_label(13, Color(0.95, 0.92, 0.8))
+	clock_lbl.position = Vector2(0, 6)
+	clock_lbl.size = Vector2(356, 18)
+	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clockp.add_child(clock_lbl)
+	var cbg := ColorRect.new()
+	cbg.color = Color(0, 0, 0, 0.55)
+	cbg.position = Vector2(18, 30)
+	cbg.size = Vector2(320, 12)
+	cbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clockp.add_child(cbg)
+	clock_fill = ColorRect.new()
+	clock_fill.color = COL_GOOD
+	clock_fill.position = Vector2(19, 31)
+	clock_fill.size = Vector2(0, 10)
+	clock_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clockp.add_child(clock_fill)
+	for k in range(3):
+		var tick := ColorRect.new()
+		tick.color = Color(0.08, 0.08, 0.08, 0.9)
+		tick.position = Vector2(18.0 + 320.0 * [0.4, 0.7, 0.9][k], 30)
+		tick.size = Vector2(2, 12)
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clockp.add_child(tick)
+	clock_sub = _mk_label(10, Color(0.75, 0.72, 0.62))
+	clock_sub.position = Vector2(0, 48)
+	clock_sub.size = Vector2(356, 14)
+	clock_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clockp.add_child(clock_sub)
+	# mission panel, top-right
+	var mission := _mk_panel(Vector2(910, 10), Vector2(358, 214), true)
+	var mh := _mk_label(11, Color(0.1, 0.08, 0.04))
+	mh.text = "MISSION: SEDGEWICK HOTEL · BALLROOM"
+	mh.position = Vector2(12, 3)
+	mh.size = Vector2(334, 16)
+	mission.add_child(mh)
+	mission_rtl = RichTextLabel.new()
+	mission_rtl.bbcode_enabled = true
+	mission_rtl.scroll_active = false
+	mission_rtl.position = Vector2(12, 26)
+	mission_rtl.size = Vector2(334, 180)
+	mission_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mission_rtl.add_theme_font_size_override("normal_font_size", 11)
+	mission_rtl.add_theme_font_size_override("bold_font_size", 11)
+	mission_rtl.add_theme_font_size_override("italics_font_size", 11)
+	mission_rtl.add_theme_color_override("default_color", Color(0.85, 0.82, 0.72))
+	mission.add_child(mission_rtl)
+	# event log below the mission panel
+	log_bg = _mk_panel(Vector2(910, 232), Vector2(358, 214))
 	log_rtl = RichTextLabel.new()
 	log_rtl.bbcode_enabled = true
 	log_rtl.scroll_following = true
-	log_rtl.position = Vector2(886, 18)
-	log_rtl.size = Vector2(374, 244)
+	log_rtl.position = Vector2(10, 8)
+	log_rtl.size = Vector2(338, 198)
 	log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_rtl.add_theme_font_size_override("normal_font_size", 12)
-	log_rtl.add_theme_font_size_override("bold_font_size", 12)
-	log_rtl.add_theme_font_size_override("italics_font_size", 12)
-	log_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
-	hud.add_child(log_rtl)
-	# stamina bar, top-center (combat only)
-	stam_box = Control.new()
-	stam_box.position = Vector2(555, 16)
-	stam_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(stam_box)
-	var sl := _mk_label(12, COL_GOOD)
-	sl.text = "SLIMER"
-	sl.position = Vector2(0, -2)
-	stam_box.add_child(sl)
-	var sbg := ColorRect.new()
-	sbg.color = Color(0, 0, 0, 0.6)
-	sbg.position = Vector2(0, 14)
-	sbg.size = Vector2(220, 10)
-	sbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stam_box.add_child(sbg)
-	stam_fill = ColorRect.new()
-	stam_fill.color = COL_GOOD
-	stam_fill.position = Vector2(1, 15)
-	stam_fill.size = Vector2(218, 8)
-	stam_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stam_box.add_child(stam_fill)
-	stam_box.visible = false
-	# status + legend, bottom
-	status_label = _mk_label(15, Color.WHITE)
-	status_label.position = Vector2(0, 638)
-	status_label.size = Vector2(1280, 22)
+	log_rtl.add_theme_font_size_override("normal_font_size", 11)
+	log_rtl.add_theme_font_size_override("bold_font_size", 11)
+	log_rtl.add_theme_font_size_override("italics_font_size", 11)
+	log_rtl.add_theme_color_override("default_color", Color(0.88, 0.86, 0.78))
+	log_bg.add_child(log_rtl)
+	# objective line
+	status_label = _mk_label(14, Color(0.98, 0.96, 0.88))
+	status_label.position = Vector2(0, 608)
+	status_label.size = Vector2(1280, 20)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud.add_child(status_label)
-	legend_label = _mk_label(11, Color(1, 1, 1, 0.55))
-	legend_label.text = "Tab buster  ·  1-4 modes  ·  E end turn  ·  P spring  ·  V vent  ·  T taunt (Peter)  ·  K peek  ·  H help  ·  R restart (after the invoice)"
-	legend_label.position = Vector2(0, 660)
-	legend_label.size = Vector2(1280, 18)
-	legend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud.add_child(legend_label)
+	# action bar, bottom
+	var bar := _mk_panel(Vector2(206, 634), Vector2(868, 78))
+	mode_btns = []
+	for i in range(4):
+		var bt := _mk_btn("", Vector2(10 + i * 158, 6), Vector2(150, 34), Callable(self, "_on_mode_btn").bind(i + 1))
+		bar.add_child(bt)
+		mode_btns.append(bt)
+	var ebtn := _mk_btn("E · END TURN\nnext phase", Vector2(648, 6), Vector2(150, 34), Callable(self, "_do_end_turn"))
+	bar.add_child(ebtn)
+	var row2 := [["P · SPRING TRAP", 10, 140, Callable(self, "_do_spring")], ["V · VENT HEAT", 158, 130, Callable(self, "_do_vent_btn")], ["T · TAUNT (PETER)", 296, 150, Callable(self, "_do_taunt_key")], ["K · PEEK", 454, 100, Callable(self, "_do_peek_btn")], ["TAB · CYCLE BUSTER", 562, 200, Callable(self, "_cycle_buster")]]
+	for r in row2:
+		var b2 := _mk_btn(r[0], Vector2(10 + r[1], 44), Vector2(r[2], 26), r[3])
+		bar.add_child(b2)
+	# prop tooltip under the cursor
+	tip_bg = ColorRect.new()
+	tip_bg.color = Color(0.05, 0.06, 0.09, 0.92)
+	tip_bg.size = Vector2(120, 20)
+	tip_bg.visible = false
+	tip_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(tip_bg)
+	tip_label = _mk_label(11, COL_GOLD)
+	tip_label.visible = false
+	hud.add_child(tip_label)
 	# help overlay
 	help_box = Control.new()
 	help_box.visible = false
@@ -1604,7 +1747,7 @@ func _build_hud() -> void:
 	help_rtl.add_theme_font_size_override("normal_font_size", 14)
 	help_rtl.add_theme_font_size_override("bold_font_size", 14)
 	help_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
-	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (stand next to it — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 5, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · K peek under the seep haze · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · K peek under the seep haze · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
 	hud.add_child(help_rtl)
 	# end overlay
 	overlay_dim = ColorRect.new()
@@ -1642,36 +1785,77 @@ func set_status(s: String) -> void:
 	status_label.text = s
 
 func refresh_hud() -> void:
+	squad_hdr.text = "SQUAD · ROUND %d" % (G.hunt.round if G.mode == "hunt" else G.round)
+	var keys: Array = ["move", "scan", "inspect", "observe"] if G.mode == "hunt" else ["move", "stream", "scan", "trap"]
+	var names: Array = ["1 · MOVE", "2 · PKE SCAN", "3 · INSPECT", "4 · OBSERVE"] if G.mode == "hunt" else ["1 · MOVE", "2 · STREAM", "3 · SCAN", "4 · DEPLOY TRAP"]
+	var subs: Array = ["4 steps per AP", "Range 3, clear sight", "Gold tiles are props", "Range 4, quiet"] if G.mode == "hunt" else ["4 steps per AP", "Range %d, clear line" % STREAM_RANGE, "Lock the weakness", "Clear tile next to you"]
+	var midx: int = keys.find(G.mode_action)
+	for i in range(4):
+		mode_btns[i].text = names[i] + "\n" + subs[i]
+		mode_btns[i].modulate = Color(1.5, 1.32, 0.85) if i == midx else Color.WHITE
 	for i in range(SQUAD.size()):
 		var b: Dictionary = G.busters[i]
-		var mark := "▸" if i == G.sel else " "
-		var mode_word: String = ["MOVE", "SCAN", "INSPECT", "OBSERVE"][["move", "scan", "inspect", "observe"].find(G.mode_action)] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"][["move", "stream", "scan", "trap"].find(G.mode_action)]
-		var heat := ""
-		if b.heat >= 3:
-			heat = "  HOT!"
-		var heat_dots := ""
-		for j in range(b.heat):
-			heat_dots += "🔥"
+		var selr: bool = (i == G.sel)
 		var bar := ""
 		for j in range(b.ap):
 			bar += "▮"
 		for j in range(2 - b.ap):
 			bar += "▯"
-		cards.get_child(i).text = "%s %s · %s · AP %s  T:%d %s%s" % [mark, b.name, mode_word if i == G.sel else "", bar, b.traps, heat_dots, heat]
-		(cards.get_child(i) as Label).label_settings.font_color = Color(1, 0.85, 0.4) if i == G.sel else Color(0.85, 0.85, 0.85)
-	pke_label = cards.get_child(SQUAD.size())
+		var heat := ""
+		for j in range(b.heat):
+			heat += "🔥"
+		var mode_word := ""
+		if selr and G.mode != "over":
+			var nms: Array = ["MOVE", "SCAN", "INSPECT", "OBSERVE"] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"]
+			var kidx: int = keys.find(G.mode_action)
+			mode_word = nms[kidx] if kidx >= 0 else ""
+		var line := ("[color=#e8c747]▸ %s[/color]" % b.name) if selr else ("[color=#cfc7b0]%s[/color]" % b.name)
+		if mode_word != "":
+			line += "  [color=#9a917d]%s[/color]" % mode_word
+		line += "  [color=%s]%s[/color]" % ["#7fd48a" if b.ap > 0 else "#8a4a3a", bar]
+		line += "  [color=#8a8672]T%d[/color]" % b.traps
+		if heat != "":
+			line += "  %s" % heat
+		squad_rtls[i].text = line
+	var s: Dictionary = _sel()
+	var hb2 := ""
+	for j in range(s.heat):
+		hb2 += "▮"
+	for j in range(3 - s.heat):
+		hb2 += "▯"
+	var det := "PACK HEAT [color=#ff9a4a]%s[/color]" % hb2
+	if s.slimed:
+		det += "  ·  SLIMED −1 AP"
+	if G.mode == "combat" and G.ghost.revealed and not G.ghost.caught:
+		det += "  ·  SLIMER %d%%" % G.ghost.stam
+	squad_det.text = det
 	if G.mode == "hunt":
-		pke_label.text = "PKE  ·  round %d  ·  ambient hum" % G.hunt.round
-	elif not G.ghost.revealed:
-		pke_label.text = "PKE  ·  spiking"
-	elif G.mode == "over" and G.ghost.caught:
-		pke_label.text = "PKE  ·  all clear"
+		var ck: int = G.hunt.clock
+		var stage_word := "AMBIENT HUM"
+		if ck >= 90:
+			stage_word = "MANIFEST IMMINENT"
+		elif ck >= 70:
+			stage_word = "ACTIVE"
+		elif ck >= 40:
+			stage_word = "UNEASY"
+		clock_lbl.text = "ROUND %d · HUNT · %s" % [G.hunt.round, stage_word]
+		clock_sub.text = "THE CLOCK · %d / 100 PKE" % ck
+		clock_fill.size.x = 318.0 * float(ck) / 100.0
+		clock_fill.color = COL_GOOD if ck < 40 else (COL_GOLD if ck < 70 else COL_BAD)
+	elif G.mode == "combat":
+		clock_lbl.text = "ROUND %d · COMBAT" % G.round
+		clock_sub.text = "SLIMER · %d%% — spring under 50" % G.ghost.stam
+		clock_fill.size.x = 318.0 * float(G.ghost.stam) / 100.0
+		clock_fill.color = COL_GOOD if G.ghost.stam > 50 else (COL_GOLD if G.ghost.stam > 25 else COL_BAD)
 	else:
-		pke_label.text = "PKE  ·  CLASS V ACTIVE"
-	stam_box.visible = G.ghost.revealed and not G.ghost.caught
-	if stam_box.visible:
-		stam_fill.size.x = maxf(2.0, 218.0 * float(G.ghost.stam) / 100.0)
-		stam_fill.color = COL_GOOD if G.ghost.stam > 50 else (COL_GOLD if G.ghost.stam > 25 else COL_BAD)
+		clock_lbl.text = "CASE CLOSED" if G.ghost.caught else "THE BALLROOM WON"
+		clock_sub.text = ""
+		clock_fill.size.x = 0.0
+	var inv := compute_invoice()
+	var o1 := "■" if G.hunt.scans > 0 else "□"
+	var o2 := "■" if G.hunt.inspects > 0 else "□"
+	var o3 := "■" if (G.hunt.intel or G.ghost.revealed) else "□"
+	mission_rtl.text = "[i][color=#8f9ab0]Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"[/color][/i]\n\n%s Scan for PKE signatures (Range 3)\n%s Inspect unusual props\n%s Locate the Class V hidden entity\n\n[b][color=#e8c747]THE INVOICE: $5,000[/color][/b]\n[color=#8a8672]Evidence %d/5 · %d team turns · damage $%d[/color]" % [o1, o2, o3, inv.evidence, inv.team_turns, inv.damage]
 
 func _refresh_overlays() -> void:
 	for q in overlay_pool:
@@ -1680,6 +1864,7 @@ func _refresh_overlays() -> void:
 		return
 	var b: Dictionary = _sel()
 	var tiles: Dictionary = {}
+	var inspect_near := {}
 	if G.mode_action == "move":
 		for d in DIR4:
 			if _walkable(b.x + d[0], b.y + d[1], b.name):
@@ -1697,16 +1882,19 @@ func _refresh_overlays() -> void:
 		for t in _scan_tiles(b):
 			tiles[t] = true
 	elif G.mode_action == "inspect":
+		for f in G.furn:
+			for t in f.tiles:
+				tiles[str(t[0]) + "," + str(t[1])] = true
 		for d in DIR8:
 			var nx: int = b.x + d[0]
 			var ny: int = b.y + d[1]
 			if not furn_at(nx, ny).is_empty():
-				tiles[str(nx) + "," + str(ny)] = true
+				inspect_near[str(nx) + "," + str(ny)] = true
 	elif G.mode_action == "observe":
 		for t in _observe_tiles(b):
 			tiles[t] = true
 	elif G.mode_action == "stream":
-		if G.ghost.revealed and tdist(b, G.ghost) <= 5 and los(b, G.ghost):
+		if G.ghost.revealed and tdist(b, G.ghost) <= STREAM_RANGE and los(b, G.ghost):
 			tiles[str(G.ghost.x) + "," + str(G.ghost.y)] = true
 	elif G.mode_action == "trap":
 		for d in DIR4:
@@ -1718,11 +1906,12 @@ func _refresh_overlays() -> void:
 		var idx: int = t.y * W + t.x
 		var q2: MeshInstance3D = overlay_pool[idx]
 		q2.visible = true
+		var key := str(t.x) + "," + str(t.y)
 		var col := Color(0.35, 0.65, 1.0, 0.18)
 		if G.mode_action == "scan":
 			col = Color(0.35, 0.65, 1.0, 0.22)
 		elif G.mode_action == "inspect":
-			col = Color(0.9, 0.7, 0.25, 0.22)
+			col = Color(0.9, 0.7, 0.25, 0.32) if inspect_near.has(key) else Color(0.9, 0.7, 0.25, 0.10)
 		elif G.mode_action == "observe":
 			col = Color(0.55, 0.85, 0.6, 0.18)
 		elif G.mode_action == "stream":
