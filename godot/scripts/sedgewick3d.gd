@@ -10,10 +10,11 @@ const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.55
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
 const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
-# The backdrop is a full-room cutaway, so its own painted floor would double the
-# 3D floor at the seam. Crop it at the wall base (fraction of image height, tuned
-# by eye) so only walls/windows/stage show above the 3D parquet.
-const BACKDROP_CROP_FRAC := 0.45
+# The backdrop texture is Dunc's wall band: a repeating paneled wall with wood
+# wainscot and no painted floor, so its base line meets the 3D parquet exactly
+# at the seam. The full-room iso painting (ballroom-backdrop-v1) stays as
+# reference only; its diagonal painted floor can never meet a 3D floor line.
+const WALL_BAND_H_OVER_W := 768.0 / 1792.0
 
 var peter: Node3D
 var slimer: Node3D
@@ -95,14 +96,14 @@ func _place_backdrop(cam: Camera3D) -> void:
 	var half_w: float = absf(side_dir.x * t2)
 	var h: float = y_top + 0.2
 	var w: float = half_w * 2.0 * 1.05
+	h = maxf(h, w * WALL_BAND_H_OVER_W) # keep the band at its painted aspect
 	var quad := $Backdrop.mesh as QuadMesh
 	quad.size = Vector2(w, h)
 	$Backdrop.position = Vector3(0, h * 0.5, tz)
-	# map the quad onto the image's top band only: painted wall base lands on
-	# the seam, the 3D parquet takes the floor from there
+	# full band, no crop: the band's own base line is the wall/floor seam
 	var bmat: StandardMaterial3D = $Backdrop.get_surface_override_material(0)
 	if bmat:
-		bmat.uv1_scale = Vector3(1.0, BACKDROP_CROP_FRAC, 1.0)
+		bmat.uv1_scale = Vector3(1.0, 1.0, 1.0)
 		bmat.uv1_offset = Vector3(0, 0, 0)
 	print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])
 

@@ -2,7 +2,9 @@
 
 [ext_resource type="Script" uid="uid://jccvmwwe7bi6" path="res://scripts/sedgewick3d.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://dsctv314ljru5" path="res://assets/ballroom/ballroom-parquet-floor-tile-1024.png" id="2"]
-[ext_resource type="Texture2D" uid="uid://ctn2i0akjtdpv" path="res://assets/ballroom/ballroom-backdrop-v1.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ballroom/ballroom-wall-band.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ballroom/banquet-table.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ballroom/potted-palm.png" id="5"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -62,6 +64,21 @@ light_energy = 0.4
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 0.06, 0.7)
 mesh = SubResource("trapbody")
 surface_material_override/0 = SubResource("gold")
+
+[node name="PropBanquetL" type="Sprite3D" parent="."]
+position = Vector3(-0.58, 0.478, -2.4)
+pixel_size = 0.0008
+texture = ExtResource("4")
+
+[node name="PropBanquetR" type="Sprite3D" parent="."]
+position = Vector3(0.58, 0.478, -2.4)
+pixel_size = 0.0008
+texture = ExtResource("4")
+
+[node name="PropPalm" type="Sprite3D" parent="."]
+position = Vector3(0.5, 0.491, -2.8)
+pixel_size = 0.0006
+texture = ExtResource("5")
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=227525777]
 fov = 40.0

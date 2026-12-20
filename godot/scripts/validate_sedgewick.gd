@@ -79,6 +79,15 @@ func _process(_d: float) -> bool:
 	else:
 		print("FAIL backdrop framing (top_covered=%s bottom=%.2f)" % [str(top_covered), bottom_frac]); fails += 1
 
+	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
+		var spr: Sprite3D = scene.get_node(prop_name)
+		var laabb: AABB = spr.get_aabb()
+		var pbox := AABB(spr.global_position + laabb.position, laabb.size)
+		if scene._aabb_inside(cam, pbox):
+			print("PASS %s fully in frame" % prop_name)
+		else:
+			print("FAIL %s off-frame" % prop_name); fails += 1
+
 	print("RESULT %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
 	quit()
 	return true
