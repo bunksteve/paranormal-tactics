@@ -96,6 +96,7 @@ var peek_decal: MeshInstance3D
 var floats: Array = []
 
 var hud: CanvasLayer
+var ui: Control
 var squad_hdr: Label
 var squad_det: Label
 var squad_rtls: Array = []
@@ -582,6 +583,8 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 		reading = "ACTIVE — very close. The meter is singing."
 	elif d == 2:
 		reading = "ACTIVE — faint. Something in the room has a pulse."
+	elif d == 3:
+		reading = "ACTIVE — on the meter's edge. Getting warmer."
 	elif res:
 		reading = "RESIDUAL — cold. Activity happened here, past tense."
 		if G.hunt.residual_found == 0:
@@ -591,7 +594,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 		reading = "RESIDUAL — fresh slime. A trail. It moves."
 	else:
 		reading = "AMBIENT — catering dust and one dead battery."
-	if not rescan and (d <= 2 or res or tr):
+	if not rescan and (d <= 3 or res or tr):
 		G.hunt.intel = true
 	log_line("🔬 [b]%s[/b] scans (%d,%d): %s" % [b.name, tx, ty, reading])
 	var word: String = reading.split(" ")[0]
@@ -1516,9 +1519,9 @@ func _process(_dt: float) -> void:
 				lbl = hf.label
 		if lbl != "":
 			tip_label.text = lbl
-			tip_bg.position = mpos + Vector2(12, 18)
-			tip_label.position = mpos + Vector2(18, 21)
-			tip_bg.size = Vector2(24.0 + lbl.length() * 7.0, 20)
+			tip_bg.position = mpos + Vector2(15, 22)
+			tip_label.position = mpos + Vector2(22, 26)
+			tip_bg.size = Vector2(30.0 + lbl.length() * 9.0, 25)
 			show_tip = true
 	tip_bg.visible = show_tip
 	tip_label.visible = show_tip
@@ -1574,7 +1577,7 @@ func _mk_panel(pos: Vector2, size: Vector2, gold_header := false) -> Panel:
 	pnl.position = pos
 	pnl.size = size
 	pnl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(pnl)
+	ui.add_child(pnl)
 	if gold_header:
 		var strip := ColorRect.new()
 		strip.color = Color(0.72, 0.57, 0.18, 1.0)
@@ -1613,6 +1616,12 @@ func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	root.add_child(hud)
+	ui = Control.new()
+	ui.position = Vector2.ZERO
+	ui.size = Vector2(1280, 720)
+	ui.scale = Vector2(1.25, 1.25)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(ui)
 	# squad panel, top-left
 	var squad := _mk_panel(Vector2(12, 10), Vector2(256, 178))
 	squad_hdr = _mk_label(12, COL_GOLD)
@@ -1699,7 +1708,7 @@ func _build_hud() -> void:
 	status_label.position = Vector2(0, 608)
 	status_label.size = Vector2(1280, 20)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud.add_child(status_label)
+	ui.add_child(status_label)
 	# action bar, bottom
 	var bar := _mk_panel(Vector2(206, 634), Vector2(868, 78))
 	mode_btns = []
@@ -1717,18 +1726,18 @@ func _build_hud() -> void:
 	# prop tooltip under the cursor
 	tip_bg = ColorRect.new()
 	tip_bg.color = Color(0.05, 0.06, 0.09, 0.92)
-	tip_bg.size = Vector2(120, 20)
+	tip_bg.size = Vector2(150, 25)
 	tip_bg.visible = false
 	tip_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(tip_bg)
-	tip_label = _mk_label(11, COL_GOLD)
+	tip_label = _mk_label(14, COL_GOLD)
 	tip_label.visible = false
 	hud.add_child(tip_label)
 	# help overlay
 	help_box = Control.new()
 	help_box.visible = false
 	help_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(help_box)
+	ui.add_child(help_box)
 	var hb := ColorRect.new()
 	hb.color = Color(0, 0, 0, 0.82)
 	hb.size = Vector2(1280, 720)
@@ -1750,7 +1759,7 @@ func _build_hud() -> void:
 	overlay_dim.size = Vector2(1280, 720)
 	overlay_dim.visible = false
 	overlay_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(overlay_dim)
+	ui.add_child(overlay_dim)
 	overlay_panel = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.965, 0.937, 0.859)
@@ -1761,7 +1770,7 @@ func _build_hud() -> void:
 	overlay_panel.size = Vector2(800, 640)
 	overlay_panel.visible = false
 	overlay_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(overlay_panel)
+	ui.add_child(overlay_panel)
 	overlay_rtl = RichTextLabel.new()
 	overlay_rtl.bbcode_enabled = true
 	overlay_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
