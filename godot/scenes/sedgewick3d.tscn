@@ -9,10 +9,11 @@ background_mode = 1
 background_color = Color(0.03, 0.03, 0.045, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.16, 0.13, 0.15, 1)
-ambient_light_energy = 0.75
+ambient_light_energy = 0.6
 
 [sub_resource type="StandardMaterial3D" id="parquet"]
 albedo_texture = ExtResource("2")
+albedo_color = Color(0.78, 0.62, 0.5, 1)
 uv1_scale = Vector3(20, 20, 1)
 roughness = 0.9
 

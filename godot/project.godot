@@ -16,8 +16,8 @@ config/features=PackedStringArray("4.7")
 
 [display]
 
-window/size/viewport_width=512
-window/size/viewport_height=640
+window/size/viewport_width=1024
+window/size/viewport_height=1280
 
 [rendering]
 
