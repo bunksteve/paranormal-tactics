@@ -2,60 +2,236 @@
   "version": "1.0-locked-2026-12-19",
   "authority": "Co-Writer Court Sessions VIII-IX, approved by Steve. HTML builds are behavior reference; this file wins conflicts.",
   "mission": "Sedgewick Ballroom: hunt -> reveal -> wrangle -> trap -> invoice",
-  "camera": {"projection": "isometric", "elevation_deg": 35, "style": "painterly 2D backdrop/props + rigged 3D characters, warm key / cool fill / rim, Slimer emissive"},
-  "turn_structure": {"ap_per_buster": 2, "phases": ["player", "ghost"]},
-  "actions": {
-    "move": {"ap": 1, "tiles": 4},
-    "pke_scan": {"ap": 1, "info": "coarse proximity; ambient/residual/active; never arbitrary lies; rescan unchanged location = no new info"},
-    "inspect": {"ap": 1, "range": "adjacent prop"},
-    "observe": {"ap": "all remaining, min 1", "effect": "watch field of view until next player phase; witness evidence/movement; no reaction attack Phase 1"},
-    "proton_stream": {"ap": 1, "heat": "+1 individual"},
-    "deploy_trap": {"ap": 1},
-    "spring_trap": {"ap": 1},
-    "vent_pack": {"ap": 1, "heat": "-2"}
+  "camera": {
+    "projection": "isometric",
+    "elevation_deg": 35,
+    "style": "painterly 2D backdrop/props + rigged 3D characters, warm key / cool fill / rim, Slimer emissive"
   },
-  "heat": {"range": [0, 3], "individual": true, "at_max_cannot_fire": true, "shared_meter": false},
+  "turn_structure": {
+    "ap_per_buster": 2,
+    "phases": [
+      "player",
+      "ghost"
+    ]
+  },
+  "actions": {
+    "move": {
+      "ap": 1,
+      "tiles": 4
+    },
+    "pke_scan": {
+      "ap": 1,
+      "info": "coarse proximity; ambient/residual/active; never arbitrary lies; rescan unchanged location = no new info"
+    },
+    "inspect": {
+      "ap": 1,
+      "range": "adjacent prop"
+    },
+    "observe": {
+      "ap": "all remaining, min 1",
+      "effect": "watch field of view until next player phase; witness evidence/movement; no reaction attack Phase 1"
+    },
+    "proton_stream": {
+      "ap": 1,
+      "heat": "+1 individual"
+    },
+    "deploy_trap": {
+      "ap": 1
+    },
+    "spring_trap": {
+      "ap": 1
+    },
+    "vent_pack": {
+      "ap": 1,
+      "heat": "-2"
+    }
+  },
+  "heat": {
+    "range": [
+      0,
+      3
+    ],
+    "individual": true,
+    "at_max_cannot_fire": true,
+    "shared_meter": false
+  },
   "hunt": {
     "ghost_hidden_in": "1 of ~8 mundane props, never the big obvious item",
     "residual_sources": "1-2, evidence not deception",
-    "disturbance": {"states": ["quiet", "unease", "activity"], "meter_visible": false,
+    "disturbance": {
+      "states": [
+        "quiet",
+        "unease",
+        "activity"
+      ],
+      "meter_visible": false,
       "drivers": "player disturbance + ghost behavior, never fixed turn count",
-      "ghost_strength_escalation": false},
-    "ghost_relocation": {"allowed": true, "leaves_trace": true, "interceptable": true}
+      "ghost_strength_escalation": false
+    },
+    "ghost_relocation": {
+      "allowed": true,
+      "leaves_trace": true,
+      "interceptable": true
+    }
   },
-  "reveal": {"preserve_geometry": true, "preserve_remaining_ap": true,
-    "free_reaction_shot": false, "bonus_positioning_round": false, "surprise_attack": false,
-    "ghost_telegraphs": true},
-  "combat": {"capture_not_kill": true, "wrangle_drag_trap": true,
-    "property_damage_tracked": true, "invoice": "fee - damage", "debrief": "Janine: Witnessed/Reconstructed/Confirmed"},
+  "reveal": {
+    "preserve_geometry": true,
+    "preserve_remaining_ap": true,
+    "free_reaction_shot": false,
+    "bonus_positioning_round": false,
+    "surprise_attack": false,
+    "ghost_telegraphs": true
+  },
+  "combat": {
+    "capture_not_kill": true,
+    "wrangle_drag_trap": true,
+    "property_damage_tracked": true,
+    "invoice": "fee - damage",
+    "debrief": "Janine: Witnessed/Reconstructed/Confirmed"
+  },
   "permadeath": "rare/story-only; routine wipe = incapacitation/retrieval",
   "ironman": "Ain't Afraid autosave",
-  "scope_out": ["new ghost families", "research tree", "payroll sim", "city map", "client patience penalties"],
+  "scope_out": [
+    "new ghost families",
+    "research tree",
+    "payroll sim",
+    "city map",
+    "client patience penalties"
+  ],
   "acceptance_test": "Transition Test: hunt positioning drives first combat decisions; one continuous tactical experience",
-  "handedness": {"all_right_handed_except": "Ray/Stantz left-handed"},
-  "sprite_spec": {"canvas": "512x640", "anchor": [0.5, 0.772], "baseline_y": 494},
+  "handedness": {
+    "all_right_handed_except": "Ray/Stantz left-handed"
+  },
+  "sprite_spec": {
+    "canvas": "512x640",
+    "anchor": [
+      0.5,
+      0.772
+    ],
+    "baseline_y": 494
+  },
   "combat_numbers": {
-    "provenance": "Pulled verbatim from sedgewick.html + phase1.js at commit 04b2a4f, verified 2026-12-19 by Fo. Everything below matches Session IX rulings except the flagged tunables.",
-    "grid": {"tiles": "12x10", "tile_px": "62x31 (fallback iso, only when art layers absent)", "canvas_px": "960x600"},
-    "proton_stream": {"range_tiles": 5, "requires_line_of_sight": true, "drain_base": 25,
+    "provenance": "Fo combat_numbers from sedgewick.html + phase1.js at 04b2a4f (commit 2bbf109), reconciled 2026-12-19 with Duncan addendum extracted from Fo p1f build. Court rulings win conflicts; flagged tunables are not Court-locked.",
+    "grid": {
+      "tiles": "12x10",
+      "tile_px": "62x31 (fallback iso, only when art layers absent)",
+      "canvas_px": "960x600",
+      "movement": "4-directional BFS, furniture/units block"
+    },
+    "squad_start": [
+      {
+        "name": "Peter",
+        "role": "Face",
+        "perk": "taunt pulls ghost",
+        "x": 4,
+        "y": 9
+      },
+      {
+        "name": "Ray",
+        "role": "Wrangler",
+        "perk": "+5 stream drain",
+        "x": 5,
+        "y": 9
+      },
+      {
+        "name": "Egon",
+        "role": "Scientist",
+        "perk": "PKE scan reveals weakness",
+        "x": 6,
+        "y": 9
+      },
+      {
+        "name": "Winston",
+        "role": "Trapper",
+        "perk": "carries 2 traps",
+        "x": 7,
+        "y": 9
+      }
+    ],
+    "proton_stream": {
+      "range_tiles": 5,
+      "requires_line_of_sight": true,
+      "drain_base": 25,
       "drain_crossed_streams": "+10 once the squad has fired 2+ streams in the mission",
-      "drain_weakness_known": "+5 after Egon scans the ghost", "drain_ray": "+5 (Wrangler role)"},
+      "drain_weakness_known": "+5 after Egon scans the ghost",
+      "drain_ray": "+5 (Wrangler role)"
+    },
+    "pke_scan_combat": {
+      "range_tiles": 3,
+      "effect": "unlocks weakness (+5 drain)"
+    },
+    "ghost": {
+      "name": "Slimer",
+      "class": "Class V Free-Roamer",
+      "stamina": 100,
+      "speed_tiles": 3
+    },
     "wrangle_threshold": "ghost stamina <= 50; while wrangleable, streamed hits drag him 1 tile",
-    "spring_trap": {"requires": "ghost stamina <= 50 AND an armed trap within 1 tile",
-      "odds": {"stamina_25_or_under": "100%", "under_41": "75%", "under_51": "50%", "above_50": "0%"}},
+    "spring_trap": {
+      "requires": "ghost stamina <= 50 AND an armed trap within 1 tile",
+      "odds": {
+        "stamina_25_or_under": "100%",
+        "under_41": "75%",
+        "under_51": "50%",
+        "above_50": "0%"
+      }
+    },
     "failed_spring": "ghost backs off 2 tiles, re-wrangleable; breaks nearest adjacent furniture at full price",
-    "trap_stock": {"Peter": 1, "Ray": 1, "Egon": 1, "Winston": 2},
-    "deploy_trap_ap": "1 for everyone including Winston (Session IX outranks the build; old Trapper free-deploy perk parked with the older design doc)",
+    "trap_stock": {
+      "Peter": 1,
+      "Ray": 1,
+      "Egon": 1,
+      "Winston": 2
+    },
+    "deploy_trap_ap": "1 for everyone including Winston (Session IX outranks the build; old Trapper free-deploy perk parked)",
     "ghost_regen": "per ghost turn while unwrangled and not streamed that turn: +15 adjacent to an unbroken buffet, otherwise +10",
-    "pack_heat": {"individual": true, "range": [0, 3], "per_stream": "+1", "vent": "1 AP, -2", "at_3": "cannot stream (PACK HOT)"},
-    "furniture_prices_usd": {"round_table": 250, "buffet_table": 400, "grand_piano": 1800, "the_bar": 600, "potted_palm": 150},
-    "invoice_usd": {"fee": 5000, "damage": "each bill comes off the top",
-      "peter_taunt_bonus": 250, "zero_damage_bonus": 500, "firehouse_overhead": 1500},
-    "pony": "buster ends adjacent to the pony: $200 pony detail cleaning, once (flavor gag; Steve says do NOT bill the pony, and the pony is off-limits)",
+    "slimed": "buster slimed = 1 AP next round",
+    "pack_heat": {
+      "individual": true,
+      "range": [
+        0,
+        3
+      ],
+      "per_stream": "+1",
+      "vent": "1 AP, -2",
+      "at_3": "cannot stream (PACK HOT)"
+    },
+    "furniture": {
+      "layout": "buffet x5-7,y1; piano 2x2 at x0-1,y4-5; tables (1,2)(10,2)(1,7)(10,7)(3,3)(8,3)(3,6)(8,6); bar x11,y3-5; palms (2,0)(9,0)(2,9)(9,9)",
+      "prices_usd": {
+        "round_table": 250,
+        "buffet_table": 400,
+        "grand_piano": 1800,
+        "the_bar": 600,
+        "potted_palm": 150
+      },
+      "cover_flags": "furniture tiles block movement/occupancy (no partial-cover flag in HTML build \u2014 Godot decision)"
+    },
+    "invoice_usd": {
+      "fee": 5000,
+      "damage": "each bill comes off the top",
+      "peter_taunt_bonus": 250,
+      "zero_damage_bonus": 500,
+      "firehouse_overhead": -1500
+    },
+    "pony": "$200 pony detail cleaning once if a buster ends adjacent (flavor gag; do NOT bill the pony, pony off-limits)",
+    "disturbance_clock_html": {
+      "scale": "0-100 hidden",
+      "scan": "+6",
+      "inspect": "+12",
+      "observe": "+3",
+      "ghost_behavior": "+8",
+      "stage_thresholds": {
+        "unease": 40,
+        "activity": 70,
+        "manifest_pressure": 90
+      },
+      "note": "Session IX: behavior-driven, no fixed turn count; AP carries into combat, no refill"
+    },
     "tunables_flagged": [
       "scorch: 35% chance per stream on adjacent furniture, bill = 60% of price rounded to $10",
-      "invoice bonuses: taunt +250 / zero-damage +500 / overhead -1500 are slice flavor, not Court-locked (the $5,000 fee IS settled)",
-      "hunt clock gains are tuning numbers, not rulings: scan +6, inspect +12, observe +3, relocation +8, end-of-turn drift removed per Session IX"
+      "invoice bonuses/overhead: taunt +250 / zero-damage +500 / overhead -1500 are slice flavor, not Court-locked (the $5,000 fee IS settled)",
+      "hunt clock gains/thresholds are tuning numbers, not rulings: scan +6, inspect +12, observe +3, relocation +8; thresholds unease 40 / activity 70 / manifest pressure 90"
     ]
   }
 }

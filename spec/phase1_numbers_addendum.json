@@ -1,29 +1,104 @@
 {
   "version": "extracted 2026-12-19 from live sedgewick-phase1.html (Fo build p1f) + phase1.js",
-  "grid": {"width": 12, "height": 10, "movement": "4-directional BFS, furniture/units block"},
+  "grid": {
+    "width": 12,
+    "height": 10,
+    "movement": "4-directional BFS, furniture/units block"
+  },
   "squad_start": [
-    {"name": "Peter", "role": "Face", "perk": "taunt pulls ghost", "x": 4, "y": 9},
-    {"name": "Ray", "role": "Wrangler", "perk": "+5 stream drain", "x": 5, "y": 9},
-    {"name": "Egon", "role": "Scientist", "perk": "PKE scan reveals weakness", "x": 6, "y": 9},
-    {"name": "Winston", "role": "Trapper", "perk": "carries 2 traps", "x": 7, "y": 9}
+    {
+      "name": "Peter",
+      "role": "Face",
+      "perk": "taunt pulls ghost",
+      "x": 4,
+      "y": 9
+    },
+    {
+      "name": "Ray",
+      "role": "Wrangler",
+      "perk": "+5 stream drain",
+      "x": 5,
+      "y": 9
+    },
+    {
+      "name": "Egon",
+      "role": "Scientist",
+      "perk": "PKE scan reveals weakness",
+      "x": 6,
+      "y": 9
+    },
+    {
+      "name": "Winston",
+      "role": "Trapper",
+      "perk": "carries 2 traps",
+      "x": 7,
+      "y": 9
+    }
   ],
-  "trap_stock": {"Peter": 1, "Ray": 1, "Egon": 1, "Winston": 2},
-  "ghost": {"name": "Slimer", "class": "Class V Free-Roamer", "stamina": 100, "speed_tiles": 3,
-    "regen_unwrangled": "+10/round", "buffet_heal": "+15 when inhaling hors d'oeuvres"},
-  "stream": {"range_tiles": 5, "line_of_sight": true, "base_drain": 25,
-    "crossed_streams_bonus": 10, "weakness_known_bonus": 5, "ray_bonus": 5,
-    "wrangleable_at_stamina_lte": 50, "drag_tiles_when_wrangleable": 1},
-  "pke_scan_combat": {"range_tiles": 3, "effect": "unlocks weakness (+5 drain)"},
-  "trap_spring_chance_by_stamina": {"<=25": 1.0, "<=40": 0.75, "<=50": 0.5, ">50": 0},
+  "trap_stock": {
+    "Peter": 1,
+    "Ray": 1,
+    "Egon": 1,
+    "Winston": 2
+  },
+  "ghost": {
+    "name": "Slimer",
+    "class": "Class V Free-Roamer",
+    "stamina": 100,
+    "speed_tiles": 3,
+    "regen_unwrangled": "+10/round",
+    "buffet_heal": "+15 when inhaling hors d'oeuvres"
+  },
+  "stream": {
+    "range_tiles": 5,
+    "line_of_sight": true,
+    "base_drain": 25,
+    "crossed_streams_bonus": 10,
+    "weakness_known_bonus": 5,
+    "ray_bonus": 5,
+    "wrangleable_at_stamina_lte": 50,
+    "drag_tiles_when_wrangleable": 1
+  },
+  "pke_scan_combat": {
+    "range_tiles": 3,
+    "effect": "unlocks weakness (+5 drain)"
+  },
+  "trap_spring_chance_by_stamina": {
+    "<=25": 1.0,
+    "<=40": 0.75,
+    "<=50": 0.5,
+    ">50": 0
+  },
   "slimed": "buster slimed = 1 AP next round",
   "furniture": {
     "layout": "buffet x5-7,y1; piano 2x2 at x0-1,y4-5; tables (1,2)(10,2)(1,7)(10,7)(3,3)(8,3)(3,6)(8,6); bar x11,y3-5; palms (2,0)(9,0)(2,9)(9,9)",
-    "prices": {"table": 250, "buffet": 400, "piano": 1800, "bar": 600, "plant": 150},
+    "prices": {
+      "table": 250,
+      "buffet": 400,
+      "piano": 1800,
+      "bar": 600,
+      "plant": 150
+    },
     "scorch_cost": "60% of price, rounded to $10",
-    "cover_flags": "furniture tiles block movement/occupancy (no partial-cover flag in HTML build — Godot decision)"
+    "cover_flags": "furniture tiles block movement/occupancy (no partial-cover flag in HTML build \u2014 Godot decision)"
   },
-  "invoice": {"fee": 5000, "minus": "property damage", "pony": "off-limits, do not bill"},
-  "disturbance_clock_html": {"scale": "0-100 hidden", "scan": "+6", "inspect": "+12", "observe": "+3",
-    "ghost_behavior": "+8", "stage_thresholds": {"unease": 40, "activity": 70, "manifest_pressure": 90},
-    "note": "Session IX: behavior-driven, no fixed turn count; AP carries into combat, no refill"}
+  "invoice": {
+    "fee": 5000,
+    "minus": "property damage",
+    "pony": "off-limits, do not bill"
+  },
+  "disturbance_clock_html": {
+    "scale": "0-100 hidden",
+    "scan": "+6",
+    "inspect": "+12",
+    "observe": "+3",
+    "ghost_behavior": "+8",
+    "stage_thresholds": {
+      "unease": 40,
+      "activity": 70,
+      "manifest_pressure": 90
+    },
+    "note": "Session IX: behavior-driven, no fixed turn count; AP carries into combat, no refill"
+  },
+  "_superseded": "2026-12-19: merged into spec/phase1_rules.json (canonical). Do not use."
 }
