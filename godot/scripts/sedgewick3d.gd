@@ -9,9 +9,10 @@ const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
+const CHAR_PITCH_FACTOR := 0.6  # lean-back fraction of the camera depression so faces and packs read, not crowns (Steve Dec 20 ~1:48 AM)
 const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
 const PULL_PITCH_DEG := 55.0   # reveal target: XCOM-style back-iso (Steve's Dec 20 ref shot)
-const PULL_HEIGHT_FRAC := 0.10  # busters ~10% of frame, per the ref
+const PULL_HEIGHT_FRAC := 0.125  # Steve Dec 20 ~1:48 AM: "scale could come up a touch" (was 0.10)  # busters ~10% of frame, per the ref
 const PULL_FEET_FRAC := 0.64   # seats the composition low so the wall props stay framed
 const PULL_HOLD_FRAMES := 25   # hold the locked shot ~0.4s before pulling
 const PULL_FRAMES := 270       # ~4.5s ease at 60fps
@@ -65,6 +66,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_fit_camera()
+	_place_backdrop($Camera3D)   # first pass leans the cast into the aim
+	_fit_camera()                # re-solve framing on the leaned geometry
 	_place_backdrop($Camera3D)
 	_play_looped(_find_anim(peter))
 	var ap2: AnimationPlayer = _find_anim(slimer)
@@ -99,6 +102,9 @@ func _ready() -> void:
 	_solve_fit(cam, PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC)
 	_place_backdrop(cam)
 	_place_supports(cam)
+	_solve_fit(cam, PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC)
+	_place_backdrop(cam)
+	_place_supports(cam)
 	print("[sedgewick3d] pull done: pitch=%.0f hfrac=%.2f feet=%.2f" % [PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC])
 	# The walk clip keeps owning the inner rig root, so keep the outer hover
 	# honest for the scene's whole life, not just the opening settle.
@@ -111,8 +117,10 @@ func _ready() -> void:
 func _spawn_cast() -> void:
 	peter = (load("res://models/peter.glb") as PackedScene).instantiate()
 	add_child(peter)
+	peter.rotation_order = EULER_ORDER_XYZ  # lean-back composes in world space, after yaw
 	_ground(peter)
 	slimer = (load("res://models/slimer.glb") as PackedScene).instantiate()
+	slimer.rotation_order = EULER_ORDER_XYZ
 	slimer.scale = Vector3.ONE * SLIMER_SCALE
 	slimer.position = Vector3(0.8, 0, -1.3)
 	add_child(slimer)
@@ -198,8 +206,24 @@ func _place_backdrop(cam: Camera3D) -> void:
 	screen.global_position = cp + dir * d
 	# face the camera exactly: +z column = -dir, y column = UP orthogonalized
 	screen.global_transform.basis = Basis(Vector3(1, 0, 0), Vector3(0, cos(t), -sin(t)), Vector3(0, sin(t), cos(t)))
+	_apply_cast_pitch(cam)
 	if _backdrop_prints:
 		print("[sedgewick3d] screen: %.1f x %.1f, %.1f behind the cast, aim %.1f deg" % [hw * 2.0, hh * 2.0, SCREEN_SETBACK, rad_to_deg(t)])
+
+# The rigs lean back into the camera's live depression so we read faces and
+# proton packs instead of crowns; the lean tracks the aim through the pull.
+func _apply_cast_pitch(cam: Camera3D) -> void:
+	for node: Node3D in [peter, slimer]:
+		var mid: Vector3 = _merged_aabb(node).get_center()
+		var to_mid: Vector3 = mid - cam.global_position
+		var dep: float = rad_to_deg(atan2(-to_mid.y, Vector2(to_mid.x, to_mid.z).length()))
+		var yaw: float = node.rotation.y
+		var target: float = SLIMER_HOVER if node == slimer else 0.0
+		node.rotation = Vector3(-deg_to_rad(dep * CHAR_PITCH_FACTOR), yaw, 0.0)
+		# relative re-seat: the lean swings the rig's lowest point, so land it
+		# back on the target from the measured world AABB (never _ground, which
+		# assumes a fresh spawn at y=0 and drifts when re-applied)
+		node.position.y += target - _merged_aabb(node).position.y
 
 # Park Slimer and the trap inside the fitted frustum; placement survives any
 # rig scale because the frame half-width is computed at each support's depth.

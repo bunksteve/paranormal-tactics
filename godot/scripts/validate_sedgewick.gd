@@ -73,6 +73,15 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 		print("PASS %s on-screen buster height %.3f" % [label, hfrac])
 	else:
 		print("FAIL %s on-screen buster height %.3f (want %.2f)" % [label, hfrac, want_height]); fails += 1
+	# Steve Dec 20 ~1:48 AM: rigs lean back into the camera depression
+	var mid3: Vector3 = paabb.get_center()
+	var to3: Vector3 = mid3 - cam.global_position
+	var dep3: float = rad_to_deg(atan2(-to3.y, Vector2(to3.x, to3.z).length()))
+	var want_x: float = -dep3 * scene.CHAR_PITCH_FACTOR
+	if absf(scene.peter.rotation_degrees.x - want_x) < 4.0:
+		print("PASS %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x])
+	else:
+		print("FAIL %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x]); fails += 1
 	# Hero screen must cover the whole frustum, sit behind the cast, and the
 	# floor must be the shadow catcher; no band or section magenta anywhere.
 	var screenn: MeshInstance3D = scene.get_node("Backdrop")
