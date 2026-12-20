@@ -27,8 +27,8 @@ func _pitch(cam: Camera3D) -> float:
 	var to_feet := -cam.global_position
 	return rad_to_deg(atan2(-to_feet.y, Vector2(to_feet.x, to_feet.z).length()))
 
-const PROPS_LOCKED := ["PropBanquetL", "PropBanquetR", "PropPalm"]
-const PROPS_PULL := ["PropBanquetL", "PropBanquetR", "PropPalm", "PropBanquetL2", "PropBanquetR2", "PropBanquetF1", "PropBanquetF2", "PropPalm2", "PropPiano"]
+const PROPS_LOCKED := []   # 3D props retired: Dunc's painting carries the furniture
+const PROPS_PULL := []
 
 func _grounded_checks(fails: int, label: String, props: Array) -> int:
 	var peter: Node3D = scene.peter
@@ -73,14 +73,53 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 		print("PASS %s on-screen buster height %.3f" % [label, hfrac])
 	else:
 		print("FAIL %s on-screen buster height %.3f (want %.2f)" % [label, hfrac, want_height]); fails += 1
+	# Composite back wall (painting + window sections; the band alone at the
+	# locked state) must cover the frame at the wall plane.
 	var bd: MeshInstance3D = scene.get_node("Backdrop")
-	var baabb: AABB = bd.get_aabb()
-	var top_ok: bool = scene._project_frac(cam, bd.global_position + Vector3(baabb.position.x, baabb.end.y, 0)) <= 0.02 \
-		and scene._project_frac(cam, bd.global_position + Vector3(baabb.end.x, baabb.end.y, 0)) <= 0.02
-	if top_ok:
-		print("PASS %s backdrop covers frame top, floor line at %.2f" % [label, scene._project_frac(cam, bd.global_position + Vector3(0, baabb.position.y, 0))])
+	var half_v2: float = tan(deg_to_rad(cam.fov) * 0.5)
+	var cp2: Vector3 = cam.global_position
+	var top_dir2: Vector3 = cam.global_transform.basis * Vector3(0, half_v2, -1.0)
+	var side_dir2: Vector3 = cam.global_transform.basis * Vector3(half_v2 * scene.ASPECT, 0, -1.0)
+	var tz2: float = -scene.BACKDROP_Z
+	var hw2: float = absf(side_dir2.x * ((tz2 - cp2.z) / side_dir2.z))
+	var pm: QuadMesh = bd.mesh
+	var bandn: MeshInstance3D = scene.get_node("WallBand")
+	var balpha: float = bandn.material_override.albedo_color.a
+	var spans: Array = [[bd.global_position.x - pm.size.x * 0.5, bd.global_position.x + pm.size.x * 0.5]]
+	if bandn.visible:
+		var bm: QuadMesh = bandn.mesh
+		spans.append([bandn.global_position.x - bm.size.x * 0.5, bandn.global_position.x + bm.size.x * 0.5])
+	var nsec := 0
+	for i in range(8):
+		var secn: MeshInstance3D = scene.get_node_or_null("WallSection%d" % i)
+		if secn != null and secn.visible:
+			nsec += 1
+			var sm: QuadMesh = secn.mesh
+			spans.append([secn.global_position.x - sm.size.x * 0.5, secn.global_position.x + sm.size.x * 0.5])
+	var cover_ok := true
+	for fx in [-0.98, -0.5, 0.0, 0.5, 0.98]:
+		var xs: float = fx * hw2
+		var hit := false
+		for sp in spans:
+			if xs >= sp[0] and xs <= sp[1]:
+				hit = true
+				break
+		cover_ok = cover_ok and hit
+	var top_reach: bool = scene._project_frac(cam, bd.global_position + Vector3(0, pm.size.y * 0.5, 0)) <= 0.02
+	if cover_ok and top_reach:
+		print("PASS %s composite wall covers the frame (painting + %d sections, band alpha %.2f)" % [label, nsec, balpha])
 	else:
-		print("FAIL %s backdrop does not cover frame top" % label); fails += 1
+		print("FAIL %s composite wall coverage gap (painting + %d sections, band alpha %.2f)" % [label, nsec, balpha]); fails += 1
+	if label == "locked":
+		if bandn.visible and balpha >= 0.99:
+			print("PASS locked wall band present for the tight shot")
+		else:
+			print("FAIL locked wall band missing (alpha %.2f)" % balpha); fails += 1
+	else:
+		if balpha <= 0.02:
+			print("PASS pull dissolves the wall band into the full ballroom")
+		else:
+			print("FAIL pull band still visible (alpha %.2f)" % balpha); fails += 1
 	var in_frame: Array = [["peter", paabb], ["slimer", scene._merged_aabb(scene.slimer)]]
 	var trap: Node = scene.get_node_or_null("Trap")
 	if trap:

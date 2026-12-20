@@ -21,11 +21,21 @@ const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
 # inherited from the 2D slice and never fit a real screen. The vertical
 # composition: feet 0.772 carries over; on-screen height re-aimed ~0.42 (wide shot) per Steve.
 const ASPECT := 1600.0 / 900.0
-# The backdrop texture is Dunc's wall band: a repeating paneled wall with wood
-# wainscot and no painted floor, so its base line meets the 3D parquet exactly
-# at the seam. The full-room iso painting (ballroom-backdrop-v1) stays as
-# reference only; its diagonal painted floor can never meet a 3D floor line.
+# Steve's Dec 20 ~1:35 AM ruling: Dunc's painting IS the environment - the
+# band round had reduced the ballroom to a floor tile and a wall strip. The
+# painting is back as the room: uv-cropped to trim its vignette borders so
+# the painted herringbone runs into the 3D parquet at the seam, window
+# sections flank it at native aspect, and the near wall band fades out over
+# the pull so the reveal opens into the full ballroom.
 const WALL_BAND_H_OVER_W := 768.0 / 1792.0
+const BACKDROP_TEX := "res://assets/ballroom/ballroom-backdrop-v1.jpg"
+const PAINTING_CROP_U0 := 0.05   # painted vignette trim: left 5%
+const PAINTING_CROP_U1 := 0.95   # right 5%
+const PAINTING_CROP_V1 := 0.92   # bottom 8% dark border
+const PAINTING_W_OVER_H := (1936.0 * (PAINTING_CROP_U1 - PAINTING_CROP_U0)) / (1200.0 * PAINTING_CROP_V1)
+const SECTION_W_OVER_H := 978.0 / 1193.0
+const BAND_FADE_START := 43.0    # wall band alpha 1 at or below this pull pitch
+const BAND_FADE_END := 50.0      # ...and 0 at or above this one
 
 var peter: Node3D
 var slimer: Node3D
@@ -33,29 +43,38 @@ var slimer_shadow: MeshInstance3D
 
 func _ready() -> void:
 	_spawn_cast()
-	for key in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
-		var prop: Sprite3D = get_node(key)
-		_ground_sprite(prop)
-		_add_contact_shadow(prop.position + Vector3(0, 0, 0.16), 1.8 if key != "PropPalm" else 1.2, 1.15 if key != "PropPalm" else 0.75)
-	# Wide-read fill (Steve, Dec 20): the XCOM-style end state needs the room
-	# to exist past the three scene props. Clones of Dunc's element PNGs,
-	# grounded and shadowed the same way; the stage piano is his unused
-	# candidate piece, getting its first in-scene look.
-	var piano_ps: float = 0.95 / float((load("res://assets/ballroom/stage-piano.png") as Texture2D).get_height())
-	for spec in [["banquet-table.png", 0.0008, Vector3(-3.6, 0, -1.4), "PropBanquetL2", 1.8, 1.15],
-			["banquet-table.png", 0.0008, Vector3(3.6, 0, -1.4), "PropBanquetR2", 1.8, 1.15],
-			["banquet-table.png", 0.0008, Vector3(-3.2, 0, 0.9), "PropBanquetF1", 1.8, 1.15],
-			["banquet-table.png", 0.0008, Vector3(3.4, 0, 1.1), "PropBanquetF2", 1.8, 1.15],
-			["potted-palm.png", 0.0006, Vector3(-4.6, 0, -2.5), "PropPalm2", 1.2, 0.75],
-			["stage-piano.png", piano_ps, Vector3(-2.8, 0, -2.85), "PropPiano", 1.5, 1.0]]:
-		var spr := Sprite3D.new()
-		spr.texture = load("res://assets/ballroom/" + spec[0])
-		spr.pixel_size = spec[1]
-		spr.position = spec[2]
-		spr.name = spec[3]
-		add_child(spr)
-		_ground_sprite(spr)
-		_add_contact_shadow(spr.position + Vector3(0, 0, 0.16), spec[4], spec[5])
+	# Dunc's painting carries the furniture now, so the 3D prop sprites that
+	# doubled it are retired; the scene file keeps them for a one-line restore.
+	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
+		get_node(prop_name).visible = false
+	# The near wall band moves onto its own node with an alpha channel so the
+	# pull can dissolve it and open the room into the painting.
+	var band := MeshInstance3D.new()
+	band.name = "WallBand"
+	band.mesh = QuadMesh.new()
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.albedo_texture = load("res://assets/ballroom/ballroom-wall-band.png")
+	band.material_override = bmat
+	add_child(band)
+	# Window sections flank the painting at native aspect; placed per frame.
+	for i in range(8):
+		var sec := MeshInstance3D.new()
+		sec.name = "WallSection%d" % i
+		sec.mesh = QuadMesh.new()
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.albedo_texture = load("res://assets/ballroom/wall-window-section.png")
+		sec.material_override = smat
+		add_child(sec)
+	# The backdrop quad carries Dunc's full-room painting again, uv-cropped
+	# so the painted herringbone runs into the 3D parquet at the seam.
+	var paint: MeshInstance3D = $Backdrop
+	var pmat: StandardMaterial3D = paint.get_surface_override_material(0)
+	pmat.albedo_texture = load(BACKDROP_TEX)
+	pmat.uv1_scale = Vector3(PAINTING_CROP_U1 - PAINTING_CROP_U0, PAINTING_CROP_V1, 1.0)
+	pmat.uv1_offset = Vector3(PAINTING_CROP_U0, 0.0, 0.0)
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-55, -25, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -171,13 +190,16 @@ func _solve_fit(cam: Camera3D, pitch_deg: float, height_frac: float, feet_frac: 
 	_apply_cam(cam, s, t, p)
 	set_meta("cam_slant", s)
 	set_meta("cam_aim_deg", rad_to_deg(t))
+	set_meta("cam_pitch", pitch_deg)
 
 func _apply_cam(cam: Camera3D, s: float, t: float, p: float) -> void:
 	cam.global_position = Vector3(0, s * sin(p), s * cos(p))
 	cam.look_at(cam.global_position + Vector3(0, -sin(t), -cos(t)), Vector3.UP)
 
-# Painted backdrop sized and placed from the fitted camera so it covers the
-# whole frame above the parquet: bottom edge on the floor at -BACKDROP_Z.
+# Dunc's painting is the room: the full-ballroom plate sized and placed from
+# the fitted camera at native aspect, uv-cropped so the painted floor runs
+# into the 3D parquet at the seam; window sections flank it; the near wall
+# band fades out as the pull opens the framing (Steve, Dec 20).
 func _place_backdrop(cam: Camera3D) -> void:
 	var half_v := tan(deg_to_rad(cam.fov) * 0.5)
 	var cp: Vector3 = cam.global_position
@@ -193,17 +215,40 @@ func _place_backdrop(cam: Camera3D) -> void:
 	var half_w: float = absf(side_dir.x * t2)
 	var h: float = y_top + 0.2
 	var w: float = half_w * 2.0 * 1.05
-	h = maxf(h, w * WALL_BAND_H_OVER_W) # keep the band at its painted aspect
-	var quad := $Backdrop.mesh as QuadMesh
-	quad.size = Vector2(w, h)
-	$Backdrop.position = Vector3(0, h * 0.5, tz)
-	# full band, no crop: the band's own base line is the wall/floor seam
-	var bmat: StandardMaterial3D = $Backdrop.get_surface_override_material(0)
-	if bmat:
+	var pitch: float = get_meta("cam_pitch", PITCH_DEG)
+	var alpha: float = clampf((BAND_FADE_END - pitch) / (BAND_FADE_END - BAND_FADE_START), 0.0, 1.0)
+	# center painting at native aspect, bottom edge on the parquet seam
+	var paint: MeshInstance3D = $Backdrop
+	var pmesh := paint.mesh as QuadMesh
+	var pw: float = minf(h * PAINTING_W_OVER_H, w)
+	pmesh.size = Vector2(pw, h)
+	paint.position = Vector3(0.0, h * 0.5, tz)
+	# window sections flank the painting, bottoms on the parquet seam
+	var sec_w: float = h * SECTION_W_OVER_H
+	var n: int = ceili((w * 0.5 - pw * 0.5) / sec_w)
+	for i in range(8):
+		var sec: MeshInstance3D = get_node("WallSection%d" % i)
+		var k: int = i % 4
+		var side: float = -1.0 if i < 4 else 1.0
+		sec.visible = alpha < 0.999 and k < n
+		if sec.visible:
+			var smesh := sec.mesh as QuadMesh
+			smesh.size = Vector2(sec_w, h)
+			sec.position = Vector3(side * (pw * 0.5 + sec_w * (float(k) + 0.5)), h * 0.5, tz + 0.02)
+	# near wall band: full at the locked shot, dissolved by mid-pull
+	var band: MeshInstance3D = $WallBand
+	var bmat: StandardMaterial3D = band.material_override
+	bmat.albedo_color.a = alpha
+	band.visible = alpha > 0.01
+	if band.visible:
+		var bmesh := band.mesh as QuadMesh
+		var bh: float = maxf(h, w * WALL_BAND_H_OVER_W) # keep the band at its painted aspect
+		bmesh.size = Vector2(w, bh)
+		band.position = Vector3(0.0, bh * 0.5, tz + 0.04)
 		bmat.uv1_scale = Vector3(clampf(roundf(w / 5.4), 1.0, 6.0), 1.0, 1.0) # band repeats: real-world panel width at any pull depth
 		bmat.uv1_offset = Vector3(0, 0, 0)
 	if _backdrop_prints:
-		print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])
+		print("[sedgewick3d] backdrop: painting %.2f x %.2f, %d sections/side, band alpha %.2f" % [pw, h, n, alpha])
 
 # Park Slimer and the trap inside the fitted frustum; placement survives any
 # rig scale because the frame half-width is computed at each support's depth.
