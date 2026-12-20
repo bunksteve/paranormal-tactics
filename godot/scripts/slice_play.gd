@@ -69,6 +69,9 @@ const COL_GOLD := Color("#e8b23a")
 const COL_GOOD := Color("#5adc5a")
 const COL_BAD := Color("#e05a4a")
 const COMM_FALLBACK := Color("#8a8a7a")
+# Dunc's Dec 20 comm art: painterly buster portraits + HUD icon set
+const COMM_PORTRAITS := {"peter": "res://assets/comm/portrait_peter.png", "ray": "res://assets/comm/portrait_ray.png", "egon": "res://assets/comm/portrait_egon.png", "winston": "res://assets/comm/portrait_winston.png"}
+const MODE_ICONS := {"move": "res://assets/comm/comm_move.png", "scan": "res://assets/comm/comm_scan.png", "inspect": "res://assets/comm/comm_inspect.png", "observe": "res://assets/comm/comm_observe.png", "stream": "res://assets/comm/comm_stream.png", "trap": "res://assets/comm/comm_trap.png"}
 const COMM_COLORS := {
 	"Peter": Color("#d95a4a"), "Ray": Color("#e0a23a"), "Egon": Color("#5a8de0"),
 	"Winston": Color("#3ab8a8"), "Janine": Color("#d95aa8"), "Slimer": Color("#7ad95a"),
@@ -114,6 +117,7 @@ var status_label: Label
 var log_bg: Panel
 var log_rtl: RichTextLabel
 var comm_chip: ColorRect
+var comm_art: TextureRect
 var comm_letter: Label
 var comm_name: Label
 var comm_latest: RichTextLabel
@@ -1577,6 +1581,14 @@ func _mk_label(size: int, col := Color.WHITE) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+var _tex_cache: Dictionary = {}
+func _tex(p: String) -> Texture2D:
+	if p == "":
+		return null
+	if not _tex_cache.has(p):
+		_tex_cache[p] = load(p)
+	return _tex_cache[p]
+
 func _mk_panel(pos: Vector2, size: Vector2, gold_header := false) -> Panel:
 	var pnl := Panel.new()
 	var sb := StyleBoxFlat.new()
@@ -1639,14 +1651,30 @@ func _build_hud() -> void:
 	# squad panel, top-left
 	var squad := _mk_panel(Vector2(12, 10), Vector2(256, 178))
 	squad_hdr = _mk_label(12, COL_GOLD)
-	squad_hdr.position = Vector2(12, 7)
+	squad_hdr.position = Vector2(30, 7)
 	squad.add_child(squad_hdr)
+	var sq_ic := TextureRect.new()
+	sq_ic.position = Vector2(8, 4)
+	sq_ic.size = Vector2(16, 16)
+	sq_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sq_ic.stretch_mode = TextureRect.STRETCH_SCALE
+	sq_ic.texture = _tex("res://assets/comm/comm_squad.png")
+	sq_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad.add_child(sq_ic)
 	for i in range(SQUAD.size()):
+		var pr := TextureRect.new()
+		pr.position = Vector2(10, 30 + i * 29 + 2)
+		pr.size = Vector2(24, 24)
+		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr.stretch_mode = TextureRect.STRETCH_SCALE
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pr.texture = _tex(COMM_PORTRAITS.get(String(SQUAD[i]["name"]).to_lower(), ""))
+		squad.add_child(pr)
 		var rtl := RichTextLabel.new()
 		rtl.bbcode_enabled = true
 		rtl.scroll_active = false
-		rtl.position = Vector2(12, 30 + i * 29)
-		rtl.size = Vector2(230, 28)
+		rtl.position = Vector2(42, 30 + i * 29)
+		rtl.size = Vector2(200, 28)
 		rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rtl.add_theme_font_size_override("normal_font_size", 13)
 		rtl.add_theme_font_size_override("bold_font_size", 13)
@@ -1662,6 +1690,14 @@ func _build_hud() -> void:
 	clock_lbl.size = Vector2(356, 18)
 	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clockp.add_child(clock_lbl)
+	var pw_ic := TextureRect.new()
+	pw_ic.position = Vector2(8, 6)
+	pw_ic.size = Vector2(16, 16)
+	pw_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pw_ic.stretch_mode = TextureRect.STRETCH_SCALE
+	pw_ic.texture = _tex("res://assets/comm/comm_power.png")
+	pw_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clockp.add_child(pw_ic)
 	var cbg := ColorRect.new()
 	cbg.color = Color(0, 0, 0, 0.55)
 	cbg.position = Vector2(18, 30)
@@ -1713,6 +1749,14 @@ func _build_hud() -> void:
 	comm_chip.color = COMM_FALLBACK
 	comm_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_bg.add_child(comm_chip)
+	comm_art = TextureRect.new()
+	comm_art.position = Vector2(10, 8)
+	comm_art.size = Vector2(44, 44)
+	comm_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	comm_art.stretch_mode = TextureRect.STRETCH_SCALE
+	comm_art.visible = false
+	comm_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_bg.add_child(comm_art)
 	comm_letter = _mk_label(20, Color(0.07, 0.08, 0.12))
 	comm_letter.position = Vector2(10, 17)
 	comm_letter.size = Vector2(44, 26)
@@ -1722,6 +1766,14 @@ func _build_hud() -> void:
 	comm_name.position = Vector2(62, 10)
 	comm_name.size = Vector2(286, 16)
 	log_bg.add_child(comm_name)
+	var an_ic := TextureRect.new()
+	an_ic.position = Vector2(334, 10)
+	an_ic.size = Vector2(16, 16)
+	an_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	an_ic.stretch_mode = TextureRect.STRETCH_SCALE
+	an_ic.texture = _tex("res://assets/comm/comm_antenna.png")
+	an_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_bg.add_child(an_ic)
 	comm_latest = RichTextLabel.new()
 	comm_latest.bbcode_enabled = true
 	comm_latest.position = Vector2(62, 28)
@@ -1768,8 +1820,13 @@ func _build_hud() -> void:
 	bar.add_child(ebtn)
 	bar_panel = bar
 	var row2 := [["P · SPRING TRAP", 10, 140, Callable(self, "_do_spring")], ["V · VENT HEAT", 158, 130, Callable(self, "_do_vent_btn")], ["T · TAUNT (PETER)", 296, 150, Callable(self, "_do_taunt_key")], ["K · PEEK", 454, 100, Callable(self, "_do_peek_btn")], ["TAB · CYCLE BUSTER", 562, 200, Callable(self, "_cycle_buster")]]
+	var r2i := {"P · SPRING TRAP": "res://assets/comm/comm_trap.png", "V · VENT HEAT": "res://assets/comm/comm_vent.png"}
 	for r in row2:
 		var b2 := _mk_btn(r[0], Vector2(10 + r[1], 66), Vector2(r[2], 26), r[3])
+		var rtx: Texture2D = _tex(String(r2i.get(r[0], "")))
+		if rtx != null:
+			b2.icon = rtx
+			b2.add_theme_constant_override("icon_max_width", 13)
 		bar.add_child(b2)
 	bar.add_child(_mk_btn("H · HELP", Vector2(782, 66), Vector2(76, 26), Callable(self, "_toggle_help")))
 	# prop tooltip under the cursor
@@ -1861,9 +1918,16 @@ func log_clear() -> void:
 	comm_latest.clear()
 	comm_chip.color = COMM_FALLBACK
 	comm_letter.text = ""
+	comm_letter.visible = true
+	comm_art.visible = false
 
 func log_line(bb: String) -> void:
 	var c := _comm_of(bb)
+	var ptex: Texture2D = _tex(COMM_PORTRAITS.get(String(c.name).to_lower(), ""))
+	comm_art.visible = ptex != null
+	if ptex != null:
+		comm_art.texture = ptex
+	comm_letter.visible = ptex == null
 	comm_chip.color = c.col
 	comm_letter.text = c.name.substr(0, 1).to_upper()
 	comm_name.text = c.name.to_upper()
@@ -1890,6 +1954,10 @@ func refresh_hud() -> void:
 	var midx: int = keys.find(G.mode_action)
 	for i in range(4):
 		mode_btns[i].text = names[i] + "\n" + subs[i]
+		var itex: Texture2D = _tex(MODE_ICONS.get(String(keys[i]), ""))
+		if itex != null:
+			mode_btns[i].icon = itex
+			mode_btns[i].add_theme_constant_override("icon_max_width", 14)
 		mode_btns[i].modulate = Color(1.5, 1.32, 0.85) if i == midx else Color.WHITE
 	for i in range(SQUAD.size()):
 		var b: Dictionary = G.busters[i]
