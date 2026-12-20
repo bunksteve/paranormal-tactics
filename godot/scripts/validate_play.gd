@@ -128,10 +128,15 @@ func _run() -> void:
 	var g0: int = G2.ghost.stam
 	far_b.x = play.PLAY_MIN_X
 	far_b.y = play.PLAY_MIN_Y
+	# pin the ghost to the far corner so the refusal check is deterministic
+	G2.ghost.x = play.PLAY_MAX_X
+	G2.ghost.y = play.PLAY_MAX_Y
 	far_b.ap = 2
 	far_b.heat = 0
 	var evf: Array = play.apply_stream(3)
 	chk(evf.size() == 1 and evf[0].kind == "status", "stream refused past range %d" % play.STREAM_RANGE)
+	G2.ghost.x = gpos.x
+	G2.ghost.y = gpos.y
 	var ng: Dictionary = play.free_near(gpos)
 	far_b.x = ng.x
 	far_b.y = ng.y
