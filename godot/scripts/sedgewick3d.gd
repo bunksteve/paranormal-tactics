@@ -10,6 +10,10 @@ const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.55
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
 const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
+# The backdrop is a full-room cutaway, so its own painted floor would double the
+# 3D floor at the seam. Crop it at the wall base (fraction of image height, tuned
+# by eye) so only walls/windows/stage show above the 3D parquet.
+const BACKDROP_CROP_FRAC := 0.45
 
 var peter: Node3D
 var slimer: Node3D
@@ -94,6 +98,12 @@ func _place_backdrop(cam: Camera3D) -> void:
 	var quad := $Backdrop.mesh as QuadMesh
 	quad.size = Vector2(w, h)
 	$Backdrop.position = Vector3(0, h * 0.5, tz)
+	# map the quad onto the image's top band only: painted wall base lands on
+	# the seam, the 3D parquet takes the floor from there
+	var bmat: StandardMaterial3D = $Backdrop.get_surface_override_material(0)
+	if bmat:
+		bmat.uv1_scale = Vector3(1.0, BACKDROP_CROP_FRAC, 1.0)
+		bmat.uv1_offset = Vector3(0, 0, 0)
 	print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])
 
 # Park Slimer and the trap inside the fitted frustum; placement survives any
