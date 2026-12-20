@@ -70,7 +70,7 @@ const COL_GOOD := Color("#5adc5a")
 const COL_BAD := Color("#e05a4a")
 const COMM_FALLBACK := Color("#8a8a7a")
 # Dunc's Dec 20 comm art: painterly buster portraits + HUD icon set
-const COMM_PORTRAITS := {"peter": "res://assets/comm/portrait_peter.png", "ray": "res://assets/comm/portrait_ray.png", "egon": "res://assets/comm/portrait_egon.png", "winston": "res://assets/comm/portrait_winston.png"}
+const COMM_PORTRAITS := {"peter": "res://assets/comm/portrait_peter.png", "ray": "res://assets/comm/portrait_ray.png", "egon": "res://assets/comm/portrait_egon.png", "winston": "res://assets/comm/portrait_winston.png", "janine": "res://assets/comm/portrait_janine.png"}
 const MODE_ICONS := {"move": "res://assets/comm/comm_move.png", "scan": "res://assets/comm/comm_scan.png", "inspect": "res://assets/comm/comm_inspect.png", "observe": "res://assets/comm/comm_observe.png", "stream": "res://assets/comm/comm_stream.png", "trap": "res://assets/comm/comm_trap.png"}
 const COMM_COLORS := {
 	"Peter": Color("#d95a4a"), "Ray": Color("#e0a23a"), "Egon": Color("#5a8de0"),
