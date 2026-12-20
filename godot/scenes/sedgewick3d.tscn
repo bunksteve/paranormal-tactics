@@ -66,17 +66,17 @@ mesh = SubResource("trapbody")
 surface_material_override/0 = SubResource("gold")
 
 [node name="PropBanquetL" type="Sprite3D" parent="."]
-position = Vector3(-0.58, 0.478, -2.4)
+position = Vector3(-1.8, 0.478, -2.4)
 pixel_size = 0.0008
 texture = ExtResource("4")
 
 [node name="PropBanquetR" type="Sprite3D" parent="."]
-position = Vector3(0.58, 0.478, -2.4)
+position = Vector3(1.8, 0.478, -2.4)
 pixel_size = 0.0008
 texture = ExtResource("4")
 
 [node name="PropPalm" type="Sprite3D" parent="."]
-position = Vector3(0.5, 0.491, -2.8)
+position = Vector3(1.0, 0.491, -2.85)
 pixel_size = 0.0006
 texture = ExtResource("5")
 

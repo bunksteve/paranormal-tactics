@@ -109,5 +109,5 @@ func _proj_xy(cam: Camera3D, wp: Vector3) -> Vector2:
 	if depth <= 0.001:
 		return Vector2(-1, -1)
 	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
-	var aspect: float = 512.0 / 640.0
+	var aspect: float = 1600.0 / 900.0
 	return Vector2(0.5 + 0.5 * (local.x / depth) / (half_v * aspect), 0.5 - 0.5 * (local.y / depth) / half_v)

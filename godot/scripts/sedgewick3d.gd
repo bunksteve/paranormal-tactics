@@ -10,6 +10,10 @@ const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.55
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
 const BACKDROP_Z := 3.0      # painted wall stands this far behind Peter
+# 3D slice runs 16:9 landscape (Steve's call, Dec 20): the portrait canvas was
+# inherited from the 2D slice and never fit a real screen. The vertical
+# composition constants (feet 0.772, height ~0.55) carry over unchanged.
+const ASPECT := 1600.0 / 900.0
 # The backdrop texture is Dunc's wall band: a repeating paneled wall with wood
 # wainscot and no painted floor, so its base line meets the 3D parquet exactly
 # at the seam. The full-room iso painting (ballroom-backdrop-v1) stays as
@@ -86,7 +90,7 @@ func _place_backdrop(cam: Camera3D) -> void:
 	var cp: Vector3 = cam.global_position
 	var basis: Basis = cam.global_transform.basis
 	var top_dir: Vector3 = basis * Vector3(0, half_v, -1.0)
-	var side_dir: Vector3 = basis * Vector3(half_v * (512.0 / 640.0), 0, -1.0)
+	var side_dir: Vector3 = basis * Vector3(half_v * (1600.0 / 900.0), 0, -1.0)
 	var tz := -BACKDROP_Z
 	if top_dir.z >= -1e-4 or side_dir.z >= -1e-4:
 		return
@@ -103,7 +107,7 @@ func _place_backdrop(cam: Camera3D) -> void:
 	# full band, no crop: the band's own base line is the wall/floor seam
 	var bmat: StandardMaterial3D = $Backdrop.get_surface_override_material(0)
 	if bmat:
-		bmat.uv1_scale = Vector3(1.0, 1.0, 1.0)
+		bmat.uv1_scale = Vector3(2.0, 1.0, 1.0) # band repeats: real-world panel width
 		bmat.uv1_offset = Vector3(0, 0, 0)
 	print("[sedgewick3d] backdrop: %.2f x %.2f at z=%.1f" % [w, h, tz])
 
@@ -111,7 +115,7 @@ func _place_backdrop(cam: Camera3D) -> void:
 # rig scale because the frame half-width is computed at each support's depth.
 func _place_supports(cam: Camera3D) -> void:
 	var half_v := tan(deg_to_rad(cam.fov) * 0.5)
-	var aspect := 512.0 / 640.0
+	var aspect := 1600.0 / 900.0
 	var depth_at := func(z: float) -> float:
 		var local: Vector3 = cam.global_transform.affine_inverse() * Vector3(0, 0, z)
 		return -local.z
@@ -176,7 +180,7 @@ func _project_xy(cam: Camera3D, wp: Vector3) -> Vector2:
 	if depth <= 0.001:
 		return Vector2(-1, -1)
 	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
-	var aspect: float = 512.0 / 640.0
+	var aspect: float = 1600.0 / 900.0
 	return Vector2(0.5 + 0.5 * (local.x / depth) / (half_v * aspect), 0.5 - 0.5 * (local.y / depth) / half_v)
 
 func _merged_aabb(n: Node) -> AABB:

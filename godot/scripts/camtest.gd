@@ -171,7 +171,7 @@ func _reset_cam() -> void:
 # computed at each support's own depth, so placement survives any rig scale.
 func _place_supports(cam: Camera3D) -> void:
 	var half_v := tan(deg_to_rad(cam.fov) * 0.5)
-	var aspect := 512.0 / 640.0
+	var aspect := 1600.0 / 900.0
 	var depth_at := func(z: float) -> float:
 		var local: Vector3 = cam.global_transform.affine_inverse() * Vector3(0, 0, z)
 		return -local.z
@@ -216,5 +216,5 @@ func _project_xy(cam: Camera3D, wp: Vector3) -> Vector2:
 	if depth <= 0.001:
 		return Vector2(-1, -1)
 	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
-	var aspect: float = 512.0 / 640.0
+	var aspect: float = 1600.0 / 900.0
 	return Vector2(0.5 + 0.5 * (local.x / depth) / (half_v * aspect), 0.5 - 0.5 * (local.y / depth) / half_v)
