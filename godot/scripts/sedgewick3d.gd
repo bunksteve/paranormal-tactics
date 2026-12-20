@@ -9,7 +9,7 @@ const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
 const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
-const CHAR_PITCH_FACTOR := 0.6  # lean-back fraction of the camera depression so faces and packs read, not crowns (Steve Dec 20 ~1:48 AM)
+var CHAR_PITCH_FACTOR := 0.6  # lean-back fraction of the camera depression so faces and packs read, not crowns (Steve Dec 20 ~1:48 AM); T cycles it live for the second-opinion session
 const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
 const PULL_PITCH_DEG := 55.0   # reveal target: XCOM-style back-iso (Steve's Dec 20 ref shot)
 const PULL_HEIGHT_FRAC := 0.125  # Steve Dec 20 ~1:48 AM: "scale could come up a touch" (was 0.10)  # busters ~10% of frame, per the ref
@@ -216,6 +216,14 @@ func _place_backdrop(cam: Camera3D) -> void:
 
 # The rigs lean back into the camera's live depression so we read faces and
 # proton packs instead of crowns; the lean tracks the aim through the pull.
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and not key.echo and key.keycode == KEY_T:
+		var steps: Array[float] = [0.4, 0.6, 0.8, 1.0]
+		var i: int = steps.find(CHAR_PITCH_FACTOR)
+		CHAR_PITCH_FACTOR = steps[(i + 1) % steps.size()]
+		print("[sedgewick3d] lean factor -> %.1f" % CHAR_PITCH_FACTOR)
+		_apply_cast_pitch($Camera3D)
 func _apply_cast_pitch(cam: Camera3D) -> void:
 	for node: Node3D in [peter, slimer]:
 		var mid: Vector3 = _merged_aabb(node).get_center()
