@@ -253,6 +253,7 @@ const TABLE_SET_SCENE := "res://assets/ballroom_v2/banquet_table_set.glb"
 # tinted the way the slice already read, until that pass lands.
 const CARPET_TILE_TEX := "res://assets/ballroom/ballroom-parquet-floor-tile-1024.png"
 const CARPET_UV_SCALE := 0.75   # parquet repeats per unit; the plank-size knob
+const FLOOR_OVERRIDE := false   # Dunc's tile stopgap; off while the model ships textured
 const CARPET_TINT := Color(1.44, 1.6, 1.95)
 
 func _build_room() -> void:
@@ -261,7 +262,12 @@ func _build_room() -> void:
 	var room: Node3D = (load(ROOM_SCENE) as PackedScene).instantiate()
 	room.name = "AtlasRoom"   # the gate keys on this node name
 	add_child(room)
-	_apply_parquet(room)
+	# Dunc's tile stopgap is LIFTED (Dec 21): the team's texture pass landed
+	# (4d496cf) and the model's own Parquet_Honey_Oak now ships textured, so
+	# the override would sit on top of the real floor. Flip the flag to true
+	# to fall back to the tile if a re-export drops the texture again.
+	if FLOOR_OVERRIDE:
+		_apply_parquet(room)
 	_place_tables()
 
 func _apply_parquet(room: Node3D) -> void:
