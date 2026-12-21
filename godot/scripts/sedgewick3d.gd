@@ -200,14 +200,16 @@ func _place_backdrop(cam: Camera3D) -> void:
 # baked furniture, real parquet under the cast, stage front about 4 units
 # behind the board's back row, the whole board seated on the baked parquet.
 const ATLAS_ROOM_SCENE := "res://assets/ballroom/atlas_room.glb"
-const ROOM_OFFSET_X := 0.5   # centers the baked parquet under the board's columns
+# The Atlas render captured the parquet strip by the stage wall; the floor in
+# front of the board continues as flat carpet (the render's frustum ends
+# there - more Atlas views extend it).
+const CARPET_COL := Color(0.357, 0.212, 0.118)
 
 func _build_room() -> void:
 	$Backdrop.queue_free()
 	$Floor.queue_free()
 	var room: Node3D = (load(ATLAS_ROOM_SCENE) as PackedScene).instantiate()
 	room.name = "AtlasRoom"
-	room.position = Vector3(ROOM_OFFSET_X, 0.0, 0.0)
 	add_child(room)
 	var mnodes := room.find_children("*", "MeshInstance3D", true, false)
 	if mnodes.size() > 0:
@@ -215,6 +217,18 @@ func _build_room() -> void:
 		var mat := mesh_node.mesh.surface_get_material(0)
 		if mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# carpet continuation where the Atlas frustum ends
+	var ext := MeshInstance3D.new()
+	ext.name = "CarpetExtend"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(14.0, 8.3)
+	ext.mesh = pm
+	var em := StandardMaterial3D.new()
+	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	em.albedo_color = CARPET_COL
+	ext.material_override = em
+	ext.position = Vector3(0.0, -0.004, 2.05)
+	add_child(ext)
 
 func _apply_cast_pitch(cam: Camera3D) -> void:
 	for node: Node3D in _cast_nodes():

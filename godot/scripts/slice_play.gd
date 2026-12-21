@@ -286,7 +286,8 @@ func _make_blob_texture() -> ImageTexture:
 
 # ---------------------------------------------------------------- tiles
 func tile_world(tx: int, ty: int) -> Vector3:
-	return Vector3((tx - 5.5) * TILE_W, 0.0, Z_BACK + ty * TILE_D)
+	# lifted a hair above the Atlas parquet so the overlays never z-fight it
+	return Vector3((tx - 5.5) * TILE_W, 0.02, Z_BACK + ty * TILE_D)
 
 func world_tile(wp: Vector3) -> Dictionary:
 	var tx := int(roundf(wp.x / TILE_W + 5.5))
