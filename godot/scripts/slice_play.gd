@@ -272,7 +272,7 @@ func _build_world() -> void:
 		n.set_meta("shadow", sh)
 		var ap: AnimationPlayer = root._find_anim(n)
 		if ap:
-			var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS)
+			var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS, {"legs_rest": true})
 			if wired.get("added", 0) > 0:
 				n.set_meta("walk_anim", UalRetarget.native_clip(ap))
 				ap.play("ual/Idle_Loop")
@@ -284,7 +284,7 @@ func _build_world() -> void:
 	# Peter rides the scene's own spawn; wire his pack once per session
 	var pap: AnimationPlayer = root._find_anim(root.peter)
 	if pap and not root.peter.get_meta("ual_wired", false):
-		var pwired: Dictionary = UalRetarget.retarget(root.peter, UAL_PACKS, UAL_CLIPS_PETER)
+		var pwired: Dictionary = UalRetarget.retarget(root.peter, UAL_PACKS, UAL_CLIPS_PETER, {"legs_rest": true})
 		if pwired.get("added", 0) > 0:
 			root.peter.set_meta("ual_wired", true)
 			root.peter.set_meta("walk_anim", UalRetarget.native_clip(pap))

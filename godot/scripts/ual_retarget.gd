@@ -219,7 +219,13 @@ static func limb_ratio(skel: Skeleton3D, ps: Skeleton3D) -> float:
 			rcount += 1
 	return (rsum / rcount) if rcount > 0 else 1.0
 
-static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> Dictionary:
+# bones whose pose the rig keeps as its own when opts has legs_rest: the
+# pack's idle stance (thigh angled ~20 deg forward, weight shift) reads as
+# broken hips on the short diorama rigs, so the idle takes arms/torso from
+# the pack and leaves the legs at the rig's own rest
+const LEG_BONES := ["thigh_l", "calf_l", "foot_l", "ball_l", "toe_l", "thigh_r", "calf_r", "foot_r", "ball_r", "toe_r"]
+
+static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts: Dictionary = {}) -> Dictionary:
 	var ap: AnimationPlayer = _find_anim(buster)
 	var skel: Skeleton3D = _find_skel(buster)
 	if ap == null or skel == null:
@@ -248,6 +254,7 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 	var map_r := {}   # target bone name -> source bone name
 	for src in map:
 		map_r[map[src]] = src
+	var legs_rest: bool = opts.get("legs_rest", false)
 	var lib: AnimationLibrary
 	if ap.has_animation_library("ual"):
 		lib = ap.get_animation_library("ual")
@@ -289,6 +296,7 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 				missing.append(clip)
 				continue
 			var anim: Animation = src_anim.duplicate() as Animation
+			var clip_legs_rest: bool = legs_rest and String(clip).begins_with("Idle")
 			# pass 1: keep only mapped rotation tracks (+ the pelvis position
 			# track, whose values pass 2 re-anchors), on the rig's own paths.
 			for i in range(anim.get_track_count() - 1, -1, -1):
@@ -300,7 +308,10 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 					continue
 				var new_path: String = prefix + ":" + String(map[bone])
 				if ttype == Animation.TYPE_ROTATION_3D:
-					anim.track_set_path(i, NodePath(new_path))
+					if clip_legs_rest and (LEG_BONES.has(bone) or bone == "pelvis"):
+						anim.remove_track(i)
+					else:
+						anim.track_set_path(i, NodePath(new_path))
 				elif ttype == Animation.TYPE_POSITION_3D and bone == "pelvis":
 					anim.track_set_path(i, NodePath(new_path))
 				else:
@@ -374,7 +385,7 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 					anim.remove_track(i)
 			for bn in order:
 				var rec: Dictionary = recs[bn]
-				var tti: int = tgt_rot[bn] if rec["tracked"] else -1
+				var tti: int = (tgt_rot[bn] if tgt_rot.has(bn) else -1) if rec["tracked"] else -1
 				var n_keys := anim.track_get_key_count(tti) if tti >= 0 else 0
 				# source chain root-first, up to the skeleton's topmost ancestor
 				var s_chain: Array = []

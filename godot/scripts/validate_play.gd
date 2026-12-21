@@ -201,7 +201,7 @@ func _run() -> void:
 	var arm_ok := false
 	var arm_note := "pack or squad skeleton missing"
 	if ps2 != null and skel2 != null and pa2 != null:
-		var res2: Dictionary = UAL.retarget(pet2, ["res://animation/UAL1_Standard.glb"], {"Idle": true})
+		var res2: Dictionary = UAL.retarget(pet2, ["res://animation/UAL1_Standard.glb"], {"Idle": true}, {"legs_rest": true})
 		if res2.get("added", 0) >= 1:
 			var ap2: AnimationPlayer = UAL._find_anim(pet2)
 			var anim2: Animation = ap2.get_animation("ual/Idle")
@@ -227,6 +227,13 @@ func _run() -> void:
 			var stretch_rel: float = (th["p"] - ts_["p"]).length() / maxf(arm_len, 0.0001)
 			arm_ok = ang < 15.0 and uang < 20.0 and hang_ok and stretch_rel < 1.15
 			arm_note = "forearm %.1f deg, upper arm %.1f deg, hang %s, stretch %.2f" % [ang, uang, "ok" if hang_ok else "UP", stretch_rel]
+			# legs_rest: the idle keeps the rig's own straight legs (the pack's
+			# weight-shift stance read as broken hips on the short rigs)
+			var tdir: Vector3 = (UAL._world_at(skel2, anim2, skel2.find_bone("L_Knee"), 0.0)["p"] - UAL._world_at(skel2, anim2, skel2.find_bone("L_Hip"), 0.0)["p"]).normalized()
+			var trest: Vector3 = (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Knee")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Hip"))).normalized()
+			var lang: float = rad_to_deg(tdir.angle_to(trest))
+			arm_ok = arm_ok and lang < 10.0
+			arm_note += ", legs %.1f deg from rest" % lang
 	pack_inst.free()
 	chk(arm_ok, "mapped idle puts the forearm where the pack does (" + arm_note + ")")
 	# UI pass 4: comm window, bounded fading status line, bar breathing room
