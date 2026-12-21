@@ -21,6 +21,9 @@ func _process(_d: float) -> bool:
 	if frames < 385:
 		return false
 	fails_total += _hold_checks()
+	if OS.get_environment("FO_FORCE_PLAY") == "1":
+		scene.get_node("Play").begin_play(scene, true)
+		fails_total += _play_framing_checks()
 	print("RESULT %s (%d fails total)" % ["OK" if fails_total == 0 else "BROKEN", fails_total])
 	quit()
 	return true
@@ -135,3 +138,40 @@ func _hold_checks() -> int:
 	fails = _framing_checks(fails, "hold", 0.772, 0.42, 0.03, 35.0, 0.5, PROPS_LOCKED)
 	print("RESULT HOLD %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
 	return fails
+
+# Play framing (Dec 21): the play slice snaps to the pull destination around
+# the mid-board proxy - the whole 12x10 board plus standing busters must sit
+# inside the frame, and the fit must land on the pull targets.
+func _play_framing_checks() -> int:
+	var fails := 0
+	var cam: Camera3D = scene.get_node("Camera3D")
+	var pitch: float = _pitch(cam)
+	if absf(pitch - scene.PULL_PITCH_DEG) < 2.0:
+		print("PASS play camera pitch %.1f deg" % pitch)
+	else:
+		print("FAIL play camera pitch %.1f deg (want %.1f)" % [pitch, scene.PULL_PITCH_DEG]); fails += 1
+	var vp := cam.get_viewport().get_visible_rect().size
+	var box: AABB = scene.get_node("Play")._board_box()
+	var corners: Array = []
+	for cx in [box.position.x, box.end.x]:
+		for cy in [box.position.y, box.end.y]:
+			for cz in [box.position.z, box.end.z]:
+				corners.append(Vector3(cx, cy, cz))
+	var worst_x := 0.0
+	var worst_y := 0.0
+	for c in corners:
+		var f: Vector2 = cam.unproject_position(c) / vp
+		worst_x = maxf(worst_x, absf(f.x - 0.5))
+		worst_y = maxf(worst_y, absf(f.y - 0.5))
+	if worst_x < 0.46 and worst_y < 0.44:
+		print("PASS play board corners in frame (x %.3f y %.3f from center)" % [worst_x, worst_y])
+	else:
+		print("FAIL play board corners out of frame (x %.3f y %.3f from center)" % [worst_x, worst_y]); fails += 1
+	for b in scene.get_node("Play").cast_nodes():
+		var fp: float = (cam.unproject_position(b.global_position) / vp).y
+		if fp > 0.2 and fp < 0.95:
+			print("PASS %s feet frac %.3f" % [b.name, fp])
+		else:
+			print("FAIL %s feet frac %.3f out of frame" % [b.name, fp]); fails += 1
+	return fails
+

@@ -144,9 +144,21 @@ func begin_play(root_node: Node3D, force := false) -> void:
 	root.set_meta("play_owned", true)
 	cam = root.get_node("Camera3D")
 	_build_world()
+	# Play rides the approved wide tactical framing (XCOM back-iso: the whole
+	# board, busters ~12% of frame), snapped not eased - the animated pullback
+	# was cut on Dec 21, but the play view it handed off to stands. Without
+	# this snap the play camera inherits whatever fit the intro left behind,
+	# and the cast can slide out of frame (Steve's Dec 21 screenshots).
+	root.framing_anchor = proxy
+	root._solve_fit_box(cam, root.PULL_PITCH_DEG, _board_box(), 0.06, 0.10, 0.08)
 	_build_hud()
 	_reset_game()
 	cam_fit_tf = cam.global_transform
+
+# The whole playfield as one box: 12 cols x 10 rows of tiles plus half a tile
+# of margin each way, cast height included (Slimer hovers to ~1.1).
+func _board_box() -> AABB:
+	return AABB(Vector3(-6.0 * TILE_W, 0.0, Z_BACK - 0.5 * TILE_D), Vector3(12.0 * TILE_W, 1.2, 10.0 * TILE_D))
 
 func cast_nodes() -> Array:
 	if root == null:

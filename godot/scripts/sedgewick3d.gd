@@ -173,6 +173,48 @@ func _solve_fit(cam: Camera3D, pitch_deg: float, height_frac: float, feet_frac: 
 	set_meta("cam_aim_deg", rad_to_deg(t))
 	set_meta("cam_pitch", pitch_deg)
 
+# Whole-box tactical fit (play slice): solve slant+aim at a fixed pitch so
+# every corner of the box lands inside the frame with margins. Deterministic:
+# fixed start, fixed growth rule, no easing - the play view must be identical
+# every run (Steve's Dec 21 screenshots: the inherited intro fit left the
+# board and cast out of frame and could even tip the aim up).
+func _solve_fit_box(cam: Camera3D, pitch_deg: float, box: AABB, mx: float, my_top: float, my_bot: float) -> void:
+	var p := deg_to_rad(pitch_deg)
+	var T := tan(deg_to_rad(cam.fov) * 0.5)
+	var aspect: float = cam.get_viewport().get_visible_rect().size.aspect()
+	var corners: PackedVector3Array = []
+	for cx in [box.position.x, box.end.x]:
+		for cy in [box.position.y, box.end.y]:
+			for cz in [box.position.z, box.end.z]:
+				corners.append(Vector3(cx, cy, cz))
+	var center: Vector3 = box.get_center()
+	var s: float = 6.0
+	var t: float = p
+	for i in range(80):
+		_apply_cam(cam, s, t, p)
+		var d := center - cam.global_position
+		if absf(d.z) > 0.001:
+			t = atan(d.y / d.z)
+		_apply_cam(cam, s, t, p)
+		var worst := -1.0
+		for c in corners:
+			var dd := c - cam.global_position
+			var depth := -(dd.y * sin(t) + dd.z * cos(t))
+			if depth < 0.05:
+				worst = 1.0
+				continue
+			var fy: float = 0.5 - 0.5 * (dd.y * cos(t) - dd.z * sin(t)) / depth / T
+			var fx: float = 0.5 + 0.5 * (dd.x / depth) / (T * aspect)
+			var e: float = maxf(absf(fx - 0.5) - (0.5 - mx), maxf(my_top - fy, fy - (1.0 - my_bot)))
+			worst = maxf(worst, e)
+		if worst <= 0.0:
+			break
+		s *= 1.0 + clampf(worst, 0.05, 0.5)
+	_apply_cam(cam, s, t, p)
+	set_meta("cam_slant", s)
+	set_meta("cam_aim_deg", rad_to_deg(t))
+	set_meta("cam_pitch", pitch_deg)
+
 func _apply_cam(cam: Camera3D, s: float, t: float, p: float) -> void:
 	cam.global_position = Vector3(0, s * sin(p), s * cos(p))
 	cam.look_at(cam.global_position + Vector3(0, -sin(t), -cos(t)), Vector3.UP)
@@ -206,7 +248,7 @@ const ATLAS_ROOM_SCENE := "res://assets/ballroom/atlas_room.glb"
 # more Atlas views extend it).
 const CARPET_TILE_TEX := "res://assets/ballroom/ballroom-parquet-floor-tile-1024.png"
 const CARPET_UV_SCALE := 0.75   # parquet repeats per unit; the plank-size knob
-const CARPET_TINT := Color(1.55, 1.75, 1.95)  # lifts Dunc's tile toward the capture's warmth
+const CARPET_TINT := Color(1.44, 1.6, 1.95)  # matched to the capture's near-edge wood  # lifts Dunc's tile toward the capture's warmth
 
 func _build_room() -> void:
 	$Backdrop.queue_free()
