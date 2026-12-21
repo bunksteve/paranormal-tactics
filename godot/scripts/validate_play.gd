@@ -234,6 +234,15 @@ func _run() -> void:
 			var lang: float = rad_to_deg(tdir.angle_to(trest))
 			arm_ok = arm_ok and lang < 10.0
 			arm_note += ", legs %.1f deg from rest" % lang
+			# torso direction: the converted spine must lean the way the pack's
+			# own spine does; the old collar-aimed solve hunched it ~40 deg
+			var p3: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("spine_03"), 0.0)
+			var nk: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("neck_01"), 0.0)
+			var r3: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("Spine3"), 0.0)
+			var tn: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("Neck"), 0.0)
+			var torso_deg: float = rad_to_deg(((tn["p"] - r3["p"]).normalized()).angle_to(((nk["p"] - p3["p"]).normalized())))
+			arm_ok = arm_ok and torso_deg < 10.0
+			arm_note += ", torso %.1f deg" % torso_deg
 	pack_inst.free()
 	chk(arm_ok, "mapped idle puts the forearm where the pack does (" + arm_note + ")")
 	# UI pass 4: comm window, bounded fading status line, bar breathing room

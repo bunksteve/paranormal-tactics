@@ -225,6 +225,10 @@ static func limb_ratio(skel: Skeleton3D, ps: Skeleton3D) -> float:
 # the pack and leaves the legs at the rig's own rest
 const LEG_BONES := ["thigh_l", "calf_l", "foot_l", "ball_l", "toe_l", "thigh_r", "calf_r", "foot_r", "ball_r", "toe_r"]
 
+# bones of the torso chain: their orientation comes from the chain
+# continuation (the next spine/neck/head bone), never from limb attachments
+const SPINE_BONES := ["spine_01", "spine_02", "spine_03", "spine", "chest", "upperchest"]
+
 static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts: Dictionary = {}) -> Dictionary:
 	var ap: AnimationPlayer = _find_anim(buster)
 	var skel: Skeleton3D = _find_skel(buster)
@@ -353,9 +357,17 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts
 				for j in range(ps.get_bone_count()):
 					if ps.get_bone_parent(j) == si:
 						var cn := String(ps.get_bone_name(j))
-						if map.has(cn) and skel.find_bone(map[cn]) >= 0:
-							kids.append(cn)
-				recs[src_bn] = {"si": si, "di": di, "kids": kids, "tracked": src_rot.has(src_bn)}
+						if not map.has(cn) or skel.find_bone(map[cn]) < 0:
+							continue
+						if SPINE_BONES.has(src_bn) and not (SPINE_BONES.has(cn) or cn.begins_with("neck") or cn.begins_with("head")):
+							continue
+						kids.append(cn)
+				var open_end := false
+				for j2 in range(ps.get_bone_count()):
+					if ps.get_bone_parent(j2) == si and not map.has(String(ps.get_bone_name(j2))):
+						open_end = true
+						break
+				recs[src_bn] = {"si": si, "di": di, "kids": kids, "tracked": src_rot.has(src_bn), "open_end": open_end}
 			var order: Array = recs.keys()
 			order.sort_custom(func(a: String, c: String) -> bool:
 				return _depth(ps, a) < _depth(ps, c))
@@ -429,8 +441,10 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts
 						wq = wq * ploc
 					# solve this bone's world rotation
 					var world_q: Quaternion
-					if rec["kids"].is_empty():
-						# leaf: carry the source's world orientation over
+					if rec["kids"].is_empty() or rec.get("open_end", false):
+						# leaf, or the chain continues past the map (a neck under
+						# the last spine bone): carry the source's world orientation
+						# over instead of aiming at the limb kids
 						world_q = rs
 					else:
 						var vs: Array = []
