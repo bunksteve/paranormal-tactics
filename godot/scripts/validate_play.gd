@@ -243,6 +243,39 @@ func _run() -> void:
 			var torso_deg: float = rad_to_deg(((tn["p"] - r3["p"]).normalized()).angle_to(((nk["p"] - p3["p"]).normalized())))
 			arm_ok = arm_ok and torso_deg < 10.0
 			arm_note += ", torso %.1f deg" % torso_deg
+			# the idle must actually articulate. A key-write bug froze every
+			# solved joint at one pose while this gate still passed (it only
+			# read t=0, and the loop closes so pose(t=0) == pose(t=end)).
+			# Sample three times: the rig's forearm direction must track the
+			# pack's at each sample and must move between samples.
+			var motion_ok := true
+			var moved_deg := 0.0
+			var moved_src := 0.0
+			var prev_dir: Vector3 = Vector3.ZERO
+			var prev_src: Vector3 = Vector3.ZERO
+			for mt in [0.0, anim2.length * 0.25, anim2.length * 0.5]:
+				var re2: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Elbow"), mt)
+				var rw2: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Wrist"), mt)
+				var rd2: Vector3 = (rw2["p"] - re2["p"]).normalized()
+				var se2: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("lowerarm_l"), mt)
+				var sw2: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("hand_l"), mt)
+				var sd2: Vector3 = (sw2["p"] - se2["p"]).normalized()
+				if prev_src != Vector3.ZERO:
+					moved_src = maxf(moved_src, rad_to_deg(sd2.angle_to(prev_src)))
+				prev_src = sd2
+				var ad2: float = rad_to_deg(rd2.angle_to(sd2))
+				if prev_dir != Vector3.ZERO:
+					moved_deg = maxf(moved_deg, rad_to_deg(rd2.angle_to(prev_dir)))
+				prev_dir = rd2
+				if ad2 >= 10.0:
+					motion_ok = false
+					arm_note += ", forearm %.1f deg off pack at t=%.2f" % [ad2, mt]
+			# frozen build: rig motion ~0 while the pack sways; correct build
+			# tracks the pack's own motion, so compare against the source's
+			# travel rather than a fixed floor
+			motion_ok = motion_ok and (moved_src <= 1.0 or moved_deg >= moved_src * 0.4)
+			arm_ok = arm_ok and motion_ok
+			arm_note += ", loop motion %.1f/%.1f deg" % [moved_deg, moved_src]
 	pack_inst.free()
 	chk(arm_ok, "mapped idle puts the forearm where the pack does (" + arm_note + ")")
 	# UI pass 4: comm window, bounded fading status line, bar breathing room

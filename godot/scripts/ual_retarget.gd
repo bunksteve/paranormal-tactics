@@ -468,8 +468,7 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts
 							world_q = rs
 					var local_q: Quaternion = (wq.inverse() * world_q) if not t_chain_p.is_empty() else world_q
 					if tti >= 0:
-						for kk in range(anim.track_get_key_count(tti)):
-							anim.track_set_key_value(tti, kk, local_q)
+						anim.track_set_key_value(tti, k, local_q)
 				# root translation: re-anchor at the rig's own rest height so
 				# the body neither sinks nor floats (keys at their own times)
 				if bn == root_bn and src_pos.has(bn):
