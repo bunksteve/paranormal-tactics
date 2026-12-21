@@ -201,9 +201,12 @@ func _place_backdrop(cam: Camera3D) -> void:
 # behind the board's back row, the whole board seated on the baked parquet.
 const ATLAS_ROOM_SCENE := "res://assets/ballroom/atlas_room.glb"
 # The Atlas render captured the parquet strip by the stage wall; the floor in
-# front of the board continues as flat carpet (the render's frustum ends
-# there - more Atlas views extend it).
-const CARPET_COL := Color(0.357, 0.212, 0.118)
+# front of the board continues as Dunc's parquet tile, world-triplanar and
+# tinted toward the capture's warm read (the render's frustum ends there -
+# more Atlas views extend it).
+const CARPET_TILE_TEX := "res://assets/ballroom/ballroom-parquet-floor-tile-1024.png"
+const CARPET_UV_SCALE := 0.75   # parquet repeats per unit; the plank-size knob
+const CARPET_TINT := Color(1.55, 1.75, 1.95)  # lifts Dunc's tile toward the capture's warmth
 
 func _build_room() -> void:
 	$Backdrop.queue_free()
@@ -225,7 +228,12 @@ func _build_room() -> void:
 	ext.mesh = pm
 	var em := StandardMaterial3D.new()
 	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	em.albedo_color = CARPET_COL
+	em.albedo_texture = load(CARPET_TILE_TEX)
+	em.albedo_color = CARPET_TINT
+	em.uv1_triplanar = true
+	em.uv1_world_triplanar = true
+	em.uv1_scale = Vector3.ONE * CARPET_UV_SCALE
+	em.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	ext.material_override = em
 	ext.position = Vector3(0.0, -0.004, 2.05)
 	add_child(ext)
