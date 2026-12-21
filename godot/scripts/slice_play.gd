@@ -87,6 +87,17 @@ var peek_on := false
 var gen := 0
 var G := {}
 var cam_fit_tf := Transform3D()
+# Camera dressing (Steve, Dec 21): the set is a real 3D room now, so the
+# tactical camera can move inside it - scroll wheel zooms, Q/W orbits, both
+# clamped to the set's limits (never outside the room footprint while below
+# the wall tops, never so far the board stops reading).
+var cam_pivot := Vector3.ZERO      # the fit's aim center; the orbit/zoom pivot
+var cam_dressed := false           # begin_play armed the fit transform
+var zoom_factor := 1.0             # 1.0 = the approved tactical fit
+var orbit_yaw := 0.0               # radians around the pivot
+const ZOOM_MIN := 0.45
+const ZOOM_MAX := 1.6
+const ORBIT_SPEED := 1.6           # rad/s while held (~90 deg/s)
 var shake_n := 0
 var shake_amp := 0.0
 
@@ -154,6 +165,9 @@ func begin_play(root_node: Node3D, force := false) -> void:
 	_build_hud()
 	_reset_game()
 	cam_fit_tf = cam.global_transform
+	cam_pivot = _board_box().get_center()
+	cam_pivot.z -= 1.8   # same aim bias the box solve uses
+	cam_dressed = true
 
 # The whole playfield as one box: 12 cols x 10 rows of tiles plus half a tile
 # of margin each way, cast height included (Slimer hovers to ~1.1).
@@ -1234,6 +1248,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				if G.mode == "over":
 					_restart()
 		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_factor = clampf(zoom_factor * 0.92, ZOOM_MIN, ZOOM_MAX)
+			orbit_yaw = clampf(orbit_yaw, -_max_yaw(), _max_yaw())
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_factor = clampf(zoom_factor / 0.92, ZOOM_MIN, ZOOM_MAX)
+			orbit_yaw = clampf(orbit_yaw, -_max_yaw(), _max_yaw())
+			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if busy or G.mode == "over":
 			return
@@ -1241,6 +1264,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		if t.is_empty():
 			return
 		_click_tile(t)
+
+# The yaw limit comes from the set, not taste: while the camera is below the
+# wall tops it must stay inside the room footprint; above them it may swing
+# out over the open-top model. At this fit the camera clears the wall tops
+# (6.6) whenever the footprint clamp is active.
+func _max_yaw() -> float:
+	var off := cam_fit_tf.origin - cam_pivot
+	var h := Vector2(off.x, off.z).length() * zoom_factor
+	if h <= 7.4:
+		return PI   # stays inside the room footprint at any yaw
+	return asin(clampf(7.4 / h, 0.0, 1.0))
+
+func _apply_camera_dressing(t: Transform3D) -> Transform3D:
+	var off := t.origin - cam_pivot
+	var moved := (Basis(Vector3.UP, orbit_yaw) * off) * zoom_factor
+	var origin := cam_pivot + moved
+	var fwd := (cam_pivot - origin).normalized()
+	return Transform3D(Basis.looking_at(fwd, Vector3.UP), origin)
 
 func _tile_from_mouse(mpos: Vector2) -> Dictionary:
 	var n := cam.project_ray_normal(mpos)
@@ -1543,15 +1584,27 @@ func _process(dt: float) -> void:
 	if status_ttl > 0.0:
 		status_ttl = maxf(0.0, status_ttl - dt)
 		status_label.modulate.a = minf(status_label.modulate.a, maxf(0.0, status_ttl / 2.0))
-	# camera shake
-	if shake_n > 0:
-		shake_n -= 1
-		if shake_n <= 0:
-			cam.global_transform = cam_fit_tf
-			root._place_backdrop(cam)
+	# camera dressing: scroll zoom + Q/W orbit around the fit's aim pivot,
+	# re-applied every frame so the cast lean follows the moving camera
+	var turn := 0.0
+	if Input.is_key_pressed(KEY_Q):
+		turn -= 1.0
+	if Input.is_key_pressed(KEY_W):
+		turn += 1.0
+	if turn != 0.0:
+		orbit_yaw = clampf(orbit_yaw + turn * ORBIT_SPEED * dt, -_max_yaw(), _max_yaw())
+	if cam_dressed:
+		if shake_n > 0:
+			shake_n -= 1
+			if shake_n <= 0:
+				cam.global_transform = _apply_camera_dressing(cam_fit_tf)
+				root._place_backdrop(cam)
+			else:
+				var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake_amp
+				cam.global_transform = _apply_camera_dressing(Transform3D(cam_fit_tf.basis, cam_fit_tf.origin + off))
 		else:
-			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake_amp
-			cam.global_transform = Transform3D(cam_fit_tf.basis, cam_fit_tf.origin + off)
+			cam.global_transform = _apply_camera_dressing(cam_fit_tf)
+			root._place_backdrop(cam)
 	# selection ring
 	if G.has("busters") and G.busters.size() > 0 and G.mode != "over":
 		var b: Dictionary = _sel()
@@ -1891,7 +1944,7 @@ func _build_hud() -> void:
 	help_rtl.add_theme_font_size_override("normal_font_size", 14)
 	help_rtl.add_theme_font_size_override("bold_font_size", 14)
 	help_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
-	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · K peek under the seep haze · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · Scroll zoom · Q/W orbit · K peek under the seep haze · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
 	help_box.add_child(help_rtl)
 	# end overlay
 	overlay_dim = ColorRect.new()
