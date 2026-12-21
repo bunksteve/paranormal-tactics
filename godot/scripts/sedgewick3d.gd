@@ -45,22 +45,15 @@ var framing_anchor: Node3D   # node the camera fit and backdrop park behind (the
 
 func _ready() -> void:
 	_spawn_cast()
-	# Dunc's painting carries the furniture now, so the 3D prop sprites that
-	# doubled it are retired; the scene file keeps them for a one-line restore.
+	# Dunc's painting carried the furniture and the Atlas mesh carries it now,
+	# baked into the room itself; the sprite props stay retired.
 	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
 		get_node(prop_name).visible = false
-	# The backdrop quad becomes Dunc's painting on a camera-facing screen:
-	# sized and aimed per frame in _place_backdrop, uv-windowed once here.
-	var screen: MeshInstance3D = $Backdrop
-	var pmat: StandardMaterial3D = screen.get_surface_override_material(0)
-	pmat.albedo_texture = load(BACKDROP_TEX)
-	pmat.uv1_scale = Vector3(PAINTING_U1 - PAINTING_U0, PAINTING_V1 - PAINTING_V0, 1.0)
-	pmat.uv1_offset = Vector3(PAINTING_U0, PAINTING_V0, 0.0)
-	# The 3D floor goes invisible except for the shadows it catches, so the
-	# cast grounds directly onto the painted floor.
-	var catcher := ShaderMaterial.new()
-	catcher.shader = load("res://shaders/shadow_catcher.gdshader")
-	$Floor.material_override = catcher
+	# Atlas room (Steve, Dec 21): the ballroom is a true 3D mesh built from
+	# the Atlas posed RGBD - real depth, real scale (x0.5 to game units),
+	# floor at y=0 - so the camera moves honestly against it. The flat
+	# painting and the invisible shadow-catcher floor are both retired.
+	_build_room()
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-55, -25, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -198,48 +191,31 @@ const LOCKED_V0 := 0.28
 const LOCKED_V1 := 0.62
 
 func _place_backdrop(cam: Camera3D) -> void:
-	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
-	var cp: Vector3 = cam.global_position
-	var dir: Vector3 = -cam.global_transform.basis.z
-	var paabb: AABB = _merged_aabb(framing_anchor)
-	var d_cast: float = (paabb.get_center() - cp).length()
-	var d: float = d_cast + SCREEN_SETBACK
-	var screen: MeshInstance3D = $Backdrop
-	var mesh := screen.mesh as QuadMesh
-	var hh: float = d * half_v * SCREEN_MARGIN
-	var hw: float = hh * (1600.0 / 900.0)
-	mesh.size = Vector2(hw * 2.0, hh * 2.0)
-	var t: float = deg_to_rad(get_meta("cam_aim_deg", 0.0))
-	screen.global_position = cp + dir * d
-	# Backdrop parallax: a screen glued to the frustum reads as the cast
-	# deflating in front of a frozen painting (Steve, Dec 20 PM). The window
-	# starts as a close-up at cast scale and breathes open to the painting's
-	# full edges as the framing pulls back, so the room zooms out WITH the
-	# camera instead of sitting frozen behind a shrinking cast.
-	var e: float = clampf((get_meta("cam_pitch", PITCH_DEG) - PITCH_DEG) / (PULL_PITCH_DEG - PITCH_DEG), 0.0, 1.0)
-	var u0: float = lerpf(LOCKED_U0, 0.0, e)
-	var u1: float = lerpf(LOCKED_U1, 1.0, e)
-	var v0: float = lerpf(LOCKED_V0, 0.0, e)
-	var v1: float = lerpf(LOCKED_V1, 1.0, e)
-	var pm2: StandardMaterial3D = screen.get_surface_override_material(0)
-	pm2.uv1_scale = Vector3(u1 - u0, v1 - v0, 1.0)
-	pm2.uv1_offset = Vector3(u0, v0, 0.0)
-	# face the camera exactly: +z column = -dir, y column = UP orthogonalized
-	screen.global_transform.basis = Basis(Vector3(1, 0, 0), Vector3(0, cos(t), -sin(t)), Vector3(0, sin(t), cos(t)))
+	# The Atlas room is fixed geometry, so there is no per-frame backdrop
+	# work; this keeps only the cast lean that used to ride along (the play
+	# slice still calls it every frame, and the hold loop keeps its calls).
 	_apply_cast_pitch(cam)
-	if _backdrop_prints:
-		print("[sedgewick3d] screen: %.1f x %.1f, %.1f behind the cast, aim %.1f deg" % [hw * 2.0, hh * 2.0, SCREEN_SETBACK, rad_to_deg(t)])
 
-# The rigs lean back into the camera's live depression so we read faces and
-# proton packs instead of crowns; the lean tracks the aim through the pull.
-func _unhandled_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key and key.pressed and not key.echo and key.keycode == KEY_T:
-		var steps: Array[float] = [0.4, 0.6, 0.8, 1.0]
-		var i: int = steps.find(CHAR_PITCH_FACTOR)
-		CHAR_PITCH_FACTOR = steps[(i + 1) % steps.size()]
-		print("[sedgewick3d] lean factor -> %.1f" % CHAR_PITCH_FACTOR)
-		_apply_cast_pitch($Camera3D)
+# Atlas room mesh (built from the World Labs Atlas posed RGBD Steve shot):
+# baked furniture, real parquet under the cast, stage front 6 units behind
+# the board's back row.
+const ATLAS_ROOM_SCENE := "res://assets/ballroom/atlas_room.glb"
+const ROOM_OFFSET_Z := 2.0   # seats the board's full depth on the baked parquet
+
+func _build_room() -> void:
+	$Backdrop.queue_free()
+	$Floor.queue_free()
+	var room: Node3D = (load(ATLAS_ROOM_SCENE) as PackedScene).instantiate()
+	room.name = "AtlasRoom"
+	room.position = Vector3(0.0, 0.0, ROOM_OFFSET_Z)
+	add_child(room)
+	var mnodes := room.find_children("*", "MeshInstance3D", true, false)
+	if mnodes.size() > 0:
+		var mesh_node: MeshInstance3D = mnodes[0]
+		var mat := mesh_node.mesh.surface_get_material(0)
+		if mat is StandardMaterial3D:
+			(mat as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
 func _apply_cast_pitch(cam: Camera3D) -> void:
 	for node: Node3D in _cast_nodes():
 

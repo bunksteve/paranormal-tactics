@@ -83,31 +83,18 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 		print("PASS %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x])
 	else:
 		print("FAIL %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x]); fails += 1
-	# Hero screen must cover the whole frustum, sit behind the cast, and the
-	# floor must be the shadow catcher; no band or section magenta anywhere.
-	var screenn: MeshInstance3D = scene.get_node("Backdrop")
-	var half_v2: float = tan(deg_to_rad(cam.fov) * 0.5)
-	var cp2: Vector3 = cam.global_position
+	# Atlas room (Steve, Dec 21): the room is a fixed 3D mesh with real
+	# depth; the cast must stand on its floor and inside the baked parquet.
+	var roomn: Node = scene.get_node_or_null("AtlasRoom")
+	var room_ok: bool = roomn != null and (roomn as Node3D).find_children("*", "MeshInstance3D", true, false).size() > 0
 	var paabb2: AABB = scene._merged_aabb(scene.peter)
-	var d_cast2: float = (paabb2.get_center() - cp2).length()
-	var d2: float = d_cast2 + scene.SCREEN_SETBACK
-	var sm: QuadMesh = screenn.mesh
-	var hh2: float = d2 * half_v2
-	var hw2: float = hh2 * scene.ASPECT
-	var cover_ok: bool = sm.size.x >= hw2 * 2.0 * 0.999 and sm.size.y >= hh2 * 2.0 * 0.999
-	var behind_ok: bool = (screenn.global_position - cp2).length() > d_cast2
-	var fmat: Material = scene.get_node("Floor").material_override
-	var catcher_ok: bool = fmat is ShaderMaterial and "shadow_to_opacity" in (fmat as ShaderMaterial).shader.code
+	var ground_ok: bool = absf(paabb2.position.y) < 0.08 and paabb2.position.x > -3.3 and paabb2.position.x < 2.2 and paabb2.position.z > -5.0 and paabb2.position.z < 2.3
 	var no_sections: bool = scene.get_node_or_null("WallSection0") == null
 	var no_band: bool = scene.get_node_or_null("WallBand") == null
-	if cover_ok and behind_ok:
-		print("PASS %s hero screen covers the frame (%.1f x %.1f at %.1f behind the cast)" % [label, sm.size.x, sm.size.y, d2 - d_cast2])
+	if room_ok and ground_ok:
+		print("PASS %s atlas room fixed in scene, cast grounded on its floor" % label)
 	else:
-		print("FAIL %s hero screen gap (size %s, d %.1f)" % [label, sm.size, d2]); fails += 1
-	if catcher_ok:
-		print("PASS %s floor is an invisible shadow catcher" % label)
-	else:
-		print("FAIL %s floor is not a shadow catcher" % label); fails += 1
+		print("FAIL %s atlas room/cast placement (room %s, cast at %.2f %.2f %.2f)" % [label, room_ok, paabb2.position.x, paabb2.position.y, paabb2.position.z]); fails += 1
 	if label == "pull" and no_sections and no_band:
 		print("PASS pull final frame carries no band or section magenta")
 	elif label == "pull":
