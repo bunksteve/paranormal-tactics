@@ -1,0 +1,42 @@
+[
+  {
+    "imageAsset": {
+      "assetId": "asset_1e3eb3a3b4834aa7828c4ce123af97c3",
+      "url": "01-ballroom-backdrop-v1.png"
+    },
+    "camera": {
+      "intrinsics": {
+        "fx": 1454.831787109375,
+        "fy": 1454.831787109375,
+        "cx": 640,
+        "cy": 360,
+        "width": 1280,
+        "height": 720
+      },
+      "extrinsics": {
+        "position": [
+          4.440892098500626e-16,
+          6.495342254638672,
+          0
+        ],
+        "quaternion": [
+          -0.17249902674048614,
+          0.31074406682073263,
+          0.056063496135654325,
+          0.9330268458679764
+        ],
+        "coordinateSystem": "rub"
+      }
+    },
+    "depth": {
+      "confidenceAsset": {
+        "assetId": "asset_b00e2fa85ac00ef3091e7ef8a585dd76",
+        "url": "01-ballroom-backdrop-v1-confidence.png"
+      },
+      "depthAsset": {
+        "assetId": "asset_1061d83aaabba06dfabfc69d6b026547",
+        "url": "01-ballroom-backdrop-v1-depth.exr"
+      }
+    }
+  }
+]

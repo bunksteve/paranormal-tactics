@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "sceneId": "wsess_9e6181bc16444376a49349affe5ce6bc",
+  "frames": [
+    {
+      "imageAsset": {
+        "assetId": "asset_1e3eb3a3b4834aa7828c4ce123af97c3",
+        "url": "01-ballroom-backdrop-v1.png"
+      },
+      "camera": {
+        "intrinsics": {
+          "fx": 1454.831787109375,
+          "fy": 1454.831787109375,
+          "cx": 640,
+          "cy": 360,
+          "width": 1280,
+          "height": 720
+        },
+        "extrinsics": {
+          "position": [
+            4.440892098500626e-16,
+            6.495342254638672,
+            0
+          ],
+          "quaternion": [
+            -0.17249902674048614,
+            0.31074406682073263,
+            0.056063496135654325,
+            0.9330268458679764
+          ],
+          "coordinateSystem": "rub"
+        }
+      },
+      "depth": {
+        "confidenceAsset": {
+          "assetId": "asset_b00e2fa85ac00ef3091e7ef8a585dd76",
+          "url": "01-ballroom-backdrop-v1-confidence.png"
+        },
+        "depthAsset": {
+          "assetId": "asset_1061d83aaabba06dfabfc69d6b026547",
+          "url": "01-ballroom-backdrop-v1-depth.exr"
+        }
+      }
+    }
+  ],
+  "prompt": "",
+  "cachedCaption": {
+    "text": "{\"tags\":[\"grand ballroom\",\"gilded age\",\"parquet floor\",\"jazz club\",\"nocturnal\",\"elegant interior\",\"concert stage\",\"period architecture\"],\"short_caption\":\"A grand, gilded ballroom with a large central parquet dance floor is set for an evening event, featuring a stage with a grand piano and tables arranged along the perimeter.\",\"long_caption\":\"This opulent ballroom is characterized by a vast central parquet floor laid in a herringbone pattern, reflecting the warm glow of internal lights. Tall, arched windows reveal a dark, blue-toned cityscape at night under a cloudy sky. A small, raised wooden stage is draped with deep red velvet curtains and houses a black grand piano accompanied by a drum set. Circular dining tables with white linens and elegant blue chairs are positioned along the walls on red-patterned carpets. The architectural style is highly ornate, with white columns, gold leaf moldings, and classical wall panels. Potted palm plants are spaced between windows, adding greenery to the formal atmosphere. The lighting is composed of warm golden wall sconces and small candles on each table, contrasting with the cool blue light from the moonlit night outside.\",\"style_and_atmosphere\":\"The style is an ornate, high-fidelity 3D render of a classical interior. The atmosphere is sophisticated, quiet, and expectant, suggesting a formal nocturnal gathering in a historical setting.\",\"lighting\":\"Primary lighting comes from warm golden wall sconces and flickering table candles. Secondary cool blue ambient light enters through the large windows from the nocturnal cityscape.\",\"key_subjects_and_objects\":\"The central feature is a large, polished wooden parquet floor with a herringbone pattern. A black grand piano sits on a raised wooden stage under red velvet curtains. Several round dining tables are covered in white floor-length tablecloths, each set with plates, cutlery, and a small candelabra. Around each table are elegant chairs upholstered in blue fabric with gold frames. A set of drums is partially visible behind the piano on the stage. Large potted palm trees in gold vases are positioned along the walls between the structural columns.\",\"environment_and_layout\":\"The ballroom is a large rectangular space with high ceilings and ornate architectural details. White walls are decorated with golden baroque-style moldings and panels. Tall, arched windows with dark blue drapes line the perimeter, looking out onto a dark city skyline. Red carpets with intricate patterns cover the floor areas beneath the dining tables, while the main floor is polished wood. Structural white columns with gilded capitals support the ceiling. A small staircase with three steps leads up to the performance stage.\",\"visible_progression\":\"no clear progression is visible across the set.\",\"text_and_ocr\":{\"verbatim_strings\":[],\"notes\":\"none\"},\"artifacts_and_overlays\":\"none\"}",
+    "stale": false
+  }
+}
