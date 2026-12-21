@@ -87,27 +87,12 @@ func _ready() -> void:
 			slimer.position.y += SLIMER_HOVER - wmin
 	print("[sedgewick3d] hover: y=%.3f min=%.3f" % [slimer.position.y, _merged_aabb(slimer).position.y])
 
-	# Camera pull reveal (Steve approved Dec 20): hold the locked tight shot,
-	# then ease pitch up and back toward the iso framing as the transition
-	# hands off to the map. Auto-runs; the PULL_* consts are the targets.
+	# Opening pullback cut per Steve (Dec 21): the zoom is gone. The scene
+	# opens on the locked tight shot and holds it; the playable slice takes
+	# over from here. (The PULL_* consts stay for the gate's framing math.)
 	var cam: Camera3D = $Camera3D
 	_backdrop_prints = false
-	for i in range(PULL_HOLD_FRAMES):
-		await get_tree().process_frame
-	for i in range(PULL_FRAMES):
-		await get_tree().process_frame
-		var u: float = float(i) / float(PULL_FRAMES - 1)
-		var e: float = u * u * (3.0 - 2.0 * u)
-		_solve_fit(cam, lerpf(PITCH_DEG, PULL_PITCH_DEG, e), lerpf(HEIGHT_FRAC, PULL_HEIGHT_FRAC, e), lerpf(FEET_FRAC, PULL_FEET_FRAC, e))
-		_place_backdrop(cam)
-		_place_supports(cam)
-	_solve_fit(cam, PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC)
-	_place_backdrop(cam)
 	_place_supports(cam)
-	_solve_fit(cam, PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC)
-	_place_backdrop(cam)
-	_place_supports(cam)
-	print("[sedgewick3d] pull done: pitch=%.0f hfrac=%.2f feet=%.2f" % [PULL_PITCH_DEG, PULL_HEIGHT_FRAC, PULL_FEET_FRAC])
 	# Hand the scene to the playable slice (never headless: the gates own that run)
 	var play: Node = get_node_or_null("Play")
 	if play and DisplayServer.get_name() != "headless":

@@ -1,7 +1,9 @@
 extends SceneTree
 # Headless gate for the Sedgewick 3D transition test: two phases.
 # LOCKED (frame 75): the settled locked tight shot, the composition checks.
-# PULL (frame 385): the camera pull reveal's end state (pitch 55 iso-ish wide).
+# HOLD (frame 385): Steve cut the opening pullback (Dec 21), so the scene must
+# still hold the locked tight shot this late; any drift toward the old reveal
+# targets is a regression.
 
 var frames := 0
 var scene: Node
@@ -18,7 +20,7 @@ func _process(_d: float) -> bool:
 		return false
 	if frames < 385:
 		return false
-	fails_total += _pull_checks()
+	fails_total += _hold_checks()
 	print("RESULT %s (%d fails total)" % ["OK" if fails_total == 0 else "BROKEN", fails_total])
 	quit()
 	return true
@@ -28,7 +30,6 @@ func _pitch(cam: Camera3D) -> float:
 	return rad_to_deg(atan2(-to_feet.y, Vector2(to_feet.x, to_feet.z).length()))
 
 const PROPS_LOCKED := []   # 3D props retired: Dunc's painting carries the furniture
-const PROPS_PULL := []
 
 func _grounded_checks(fails: int, label: String, props: Array) -> int:
 	var peter: Node3D = scene.peter
@@ -138,9 +139,12 @@ func _locked_checks() -> int:
 	print("RESULT LOCKED %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
 	return fails
 
-func _pull_checks() -> int:
+func _hold_checks() -> int:
+	# Steve cut the opening pullback (Dec 21): the scene opens on the locked
+	# tight shot and holds it. The camera must still sit at the locked
+	# framing this late; any drift toward the old reveal targets fails.
 	var fails := 0
-	fails = _grounded_checks(fails, "pull", PROPS_PULL)
-	fails = _framing_checks(fails, "pull", scene.PULL_FEET_FRAC, scene.PULL_HEIGHT_FRAC, 0.03, scene.PULL_PITCH_DEG, 1.0, PROPS_PULL)
-	print("RESULT PULL %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
+	fails = _grounded_checks(fails, "hold", PROPS_LOCKED)
+	fails = _framing_checks(fails, "hold", 0.772, 0.42, 0.03, 35.0, 0.5, PROPS_LOCKED)
+	print("RESULT HOLD %s (%d fails)" % ["OK" if fails == 0 else "BROKEN", fails])
 	return fails
