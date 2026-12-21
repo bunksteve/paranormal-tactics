@@ -483,6 +483,69 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts
 							var t: float = anim.track_get_key_time(pos_tti, k)
 							var anchored: Vector3 = drest_w + (_src_joint_pos(ps, src_rot, src_pos, src_anim, recs[bn]["si"], t) - srest_w) * ratio
 							anim.track_set_key_value(pos_tti, k, anchored)
+			# arms-down tuck for the plain standing idles: every standing idle
+			# in these packs holds the upper arms ~25 deg off vertical with
+			# bent elbows (the library's house style), which reads as "arms
+			# held up" on these short-limbed rigs at slice scale. Rotate each
+			# upper arm toward straight-down in world space; the children
+			# follow rigidly, so the elbow bend survives, and the leftover
+			# sway is amplified so the idle reads alive at game scale.
+			if clip_legs_rest:
+				var sway_gain := 2.0
+				var hang_target := deg_to_rad(12.0)
+				for ua in ["upperarm_l", "upperarm_r"]:
+					var child_src: String = "lowerarm_l" if String(ua) == "upperarm_l" else "lowerarm_r"
+					if not tgt_rot.has(ua) or not recs.has(ua) or not map.has(child_src):
+						continue
+					var ua_tti: int = tgt_rot[ua]
+					var ua_di: int = recs[ua]["di"]
+					var el_di: int = skel.find_bone(map[child_src])
+					var chain: Array = []
+					var pj2: int = skel.get_bone_parent(ua_di)
+					while pj2 >= 0:
+						chain.push_front(pj2)
+						pj2 = skel.get_bone_parent(pj2)
+					var n_k: int = anim.track_get_key_count(ua_tti)
+					if n_k < 1:
+						continue
+					var tucks: Array = []
+					var theta0: float = -1.0
+					for k2 in range(n_k):
+						var t2: float = anim.track_get_key_time(ua_tti, k2)
+						var sp2: Vector3 = _world_at(skel, anim, ua_di, t2)["p"]
+						var ep2: Vector3 = _world_at(skel, anim, el_di, t2)["p"]
+						var d2: Vector3 = ep2 - sp2
+						if d2.length() < 0.0001:
+							tucks.append(Quaternion.IDENTITY)
+							continue
+						d2 = d2.normalized()
+						var th2: float = d2.angle_to(Vector3(0, -1, 0))
+						if theta0 < 0.0:
+							theta0 = th2
+							if theta0 > deg_to_rad(40.0):
+								break
+						var target: float = clampf(hang_target + (th2 - theta0) * sway_gain, deg_to_rad(2.0), deg_to_rad(40.0))
+						var delta: float = th2 - target
+						var nax: Vector3 = d2.cross(Vector3(0, -1, 0))
+						if delta <= 0.0001 or nax.length() < 0.0001:
+							tucks.append(Quaternion.IDENTITY)
+						else:
+							tucks.append(Quaternion(nax.normalized(), delta))
+					if theta0 < 0.0 or theta0 > deg_to_rad(40.0):
+						continue
+					for k2 in range(n_k):
+						var t3: float = anim.track_get_key_time(ua_tti, k2)
+						var wq3 := Quaternion.IDENTITY
+						for tj3 in chain:
+							var pn3 := String(skel.get_bone_name(tj3))
+							var ploc3: Quaternion
+							if map_r.has(pn3) and tgt_rot.has(map_r[pn3]):
+								ploc3 = Quaternion(anim.rotation_track_interpolate(tgt_rot[map_r[pn3]], t3))
+							else:
+								ploc3 = skel.get_bone_rest(tj3).basis.get_rotation_quaternion()
+							wq3 = wq3 * ploc3
+						var loc3: Quaternion = Quaternion(anim.rotation_track_interpolate(ua_tti, k2))
+						anim.track_set_key_value(ua_tti, k2, wq3.inverse() * (tucks[k2] * (wq3 * loc3)))
 			anim.loop_mode = Animation.LOOP_LINEAR if wanted[clip] else Animation.LOOP_NONE
 			if lib.has_animation(clip):
 				lib.remove_animation(clip)

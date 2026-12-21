@@ -225,8 +225,15 @@ func _run() -> void:
 			var hang_ok: bool = th["p"].y < ts_["p"].y
 			var arm_len: float = (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Elbow")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Shoulder"))).length() + (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Wrist")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Elbow"))).length()
 			var stretch_rel: float = (th["p"] - ts_["p"]).length() / maxf(arm_len, 0.0001)
-			arm_ok = ang < 15.0 and uang < 20.0 and hang_ok and stretch_rel < 1.15
-			arm_note = "forearm %.1f deg, upper arm %.1f deg, hang %s, stretch %.2f" % [ang, uang, "ok" if hang_ok else "UP", stretch_rel]
+			# the tucked idle: the retarget hangs the upper arms near vertical
+			# (~12 deg) instead of copying the pack's ~25 deg splay, keeps the
+			# elbow bend, and amplifies the sway
+			var hang_deg: float = rad_to_deg(((te["p"] - ts_["p"]).normalized()).angle_to(Vector3(0, -1, 0)))
+			var bend_rig: float = 180.0 - rad_to_deg(((te["p"] - ts_["p"]).normalized()).angle_to(((th["p"] - te["p"]).normalized())))
+			var bend_src: float = 180.0 - rad_to_deg(((se_["p"] - ss_["p"]).normalized()).angle_to(((sh["p"] - se_["p"]).normalized())))
+			var bend_dev: float = absf(bend_rig - bend_src)
+			arm_ok = hang_deg < 18.0 and bend_dev < 8.0 and hang_ok and stretch_rel < 1.15
+			arm_note = "hang %.1f deg, bend dev %.1f deg, hang %s, stretch %.2f" % [hang_deg, bend_dev, "ok" if hang_ok else "UP", stretch_rel]
 			# legs_rest: the idle keeps the rig's own straight legs (the pack's
 			# weight-shift stance read as broken hips on the short rigs)
 			var tdir: Vector3 = (UAL._world_at(skel2, anim2, skel2.find_bone("L_Knee"), 0.0)["p"] - UAL._world_at(skel2, anim2, skel2.find_bone("L_Hip"), 0.0)["p"]).normalized()
@@ -267,7 +274,10 @@ func _run() -> void:
 				if prev_dir != Vector3.ZERO:
 					moved_deg = maxf(moved_deg, rad_to_deg(rd2.angle_to(prev_dir)))
 				prev_dir = rd2
-				if ad2 >= 10.0:
+				# the tuck intentionally swings the whole arm ~13 deg inward, so
+				# the rig may sit that far off the untucked pack pose; the
+				# per-sample check only catches a grossly wrong mapping
+				if ad2 >= 20.0:
 					motion_ok = false
 					arm_note += ", forearm %.1f deg off pack at t=%.2f" % [ad2, mt]
 			# frozen build: rig motion ~0 while the pack sways; correct build
