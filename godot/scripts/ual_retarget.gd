@@ -4,10 +4,14 @@ class_name UALRetarget
 # Runtime retarget: maps the UAL standard-rig packs (65 bones, ActorCore/
 # Mixamo-style snake_case) onto the Ludo squad rigs (Pelvis/Spine1..3, L_/R_
 # chains) so the four busters get real movement from the packs Steve shipped
-# (commit 9610c87). Rest poses differ, so every rotation track gets a per-bone
-# rest correction and the root translation gets a height ratio; bones the
-# target rig lacks (fingers, leaf bones, Winston's wrists) drop out. Naive by
-# design: proportions differ, we tweak later (Steve's Dec 21 approval).
+# (commit 9610c87). Rest poses differ, so every rotation track is carried
+# through a WORLD-frame rest map: each bone's pose delta is re-expressed from
+# the source rig's world rest frame into the target rig's, which keeps limb
+# deltas on their own axes even when the two rigs bind their chains
+# differently (the local-rest shortcut twisted the arms; Steve's Dec 21 ask).
+# Root translation gets a height ratio; bones the target rig lacks (fingers,
+# leaf bones, Winston's wrists) drop out. Proportions still differ, so hands
+# may sit a touch off.
 
 const BONE_MAP := {
 	"pelvis": "Pelvis",
@@ -38,6 +42,16 @@ static func _find_skel(n: Node) -> Skeleton3D:
 		for c in cur.get_children():
 			stack.append(c)
 	return null
+
+# World rest rotation for every bone, composed down the parent chain. The
+# correction math works in world space so cross-rig bind differences cancel.
+static func _world_rests(skel: Skeleton3D) -> Dictionary:
+	var out := {}
+	for i in range(skel.get_bone_count()):
+		var local_q: Quaternion = skel.get_bone_rest(i).basis.get_rotation_quaternion()
+		var p := skel.get_bone_parent(i)
+		out[i] = (out[p] * local_q) if (p >= 0 and out.has(p)) else local_q
+	return out
 
 # The rig's native (non-ual) clip - the walk loop the Ludo models ship with.
 static func native_clip(ap: AnimationPlayer) -> String:
@@ -93,16 +107,26 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 			inst.free()
 			missing.append(pack_path)
 			continue
-		# per-bone rest correction (target rest x source rest^-1) + root ratio
-		var corr := {}
+		# world-frame rest map + root ratio. For each mapped bone the pose
+		# delta D_s (relative to the source rest frame) becomes
+		# D_t = M * D_s * M^-1 with M = Wd_rest(bone)^-1 * Ws_rest(bone), and
+		# the track value transforms as local_t = L * local_s * M^-1 with
+		# L = Wd_rest(parent)^-1 * Ws_rest(parent).
+		var sw := _world_rests(ps)
+		var tw := _world_rests(skel)
+		var corr_l := {}
+		var corr_m := {}
 		for src in map:
 			var si: int = ps.find_bone(src)
 			var di: int = skel.find_bone(map[src])
 			if si < 0 or di < 0:
 				continue
-			var sq: Quaternion = ps.get_bone_rest(si).basis.get_rotation_quaternion()
-			var dq: Quaternion = skel.get_bone_rest(di).basis.get_rotation_quaternion()
-			corr[src] = dq * sq.inverse()
+			var sp: int = ps.get_bone_parent(si)
+			var dp: int = skel.get_bone_parent(di)
+			var wd_p: Quaternion = tw[dp] if dp >= 0 else Quaternion.IDENTITY
+			var ws_p: Quaternion = sw[sp] if sp >= 0 else Quaternion.IDENTITY
+			corr_l[src] = wd_p.inverse() * ws_p
+			corr_m[src] = (tw[di].inverse() * sw[si]).inverse()
 		var ri: int = ps.find_bone("pelvis")
 		var di2: int = skel.find_bone(map["pelvis"]) if map.has("pelvis") else -1
 		var ratio := 1.0
@@ -140,10 +164,11 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 				var new_path: String = prefix + ":" + String(map[bone])
 				if ttype == Animation.TYPE_ROTATION_3D:
 					anim.track_set_path(i, NodePath(new_path))
-					var q: Quaternion = corr[bone]
+					var ql: Quaternion = corr_l[bone]
+					var qm: Quaternion = corr_m[bone]
 					for k in range(anim.track_get_key_count(i)):
 						var v: Quaternion = anim.track_get_key_value(i, k)
-						anim.track_set_key_value(i, k, q * v)
+						anim.track_set_key_value(i, k, ql * v * qm)
 				elif ttype == Animation.TYPE_POSITION_3D and bone == "pelvis":
 					anim.track_set_path(i, NodePath(new_path))
 					for k in range(anim.track_get_key_count(i)):

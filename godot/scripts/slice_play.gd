@@ -108,6 +108,7 @@ var beam_b: MeshInstance3D
 var spawned: Array = []
 var overlay_pool: Array = []
 var decal_pool: Array = []
+var inspect_near_last: Dictionary = {}
 var decal_used := 0
 var trap_visuals: Array = []
 var seep_decal: MeshInstance3D
@@ -2124,13 +2125,18 @@ func _toggle_help() -> void:
 	help_box.visible = not help_box.visible
 
 func refresh_hud() -> void:
+	_refresh_overlays()
 	squad_hdr.text = "SQUAD · ROUND %d" % (G.hunt.round if G.mode == "hunt" else G.round)
 	var keys: Array = ["move", "scan", "inspect", "observe"] if G.mode == "hunt" else ["move", "stream", "scan", "trap"]
 	var names: Array = ["1 · MOVE", "2 · PKE SCAN", "3 · INSPECT", "4 · OBSERVE"] if G.mode == "hunt" else ["1 · MOVE", "2 · STREAM", "3 · SCAN", "4 · DEPLOY TRAP"]
 	var subs: Array = ["4 steps per AP", "Range 3, clear sight", "Gold tiles are props", "Range 4, quiet"] if G.mode == "hunt" else ["4 steps per AP", "Range %d, clear line" % STREAM_RANGE, "Lock the weakness", "Clear tile next to you"]
 	var midx: int = keys.find(G.mode_action)
+	var cnts := {}
+	var selb: Dictionary = _sel()
+	for k in keys:
+		cnts[k] = _tile_list(_tiles_for(selb, k)).size()
 	for i in range(4):
-		mode_btns[i].text = names[i] + "\n" + subs[i]
+		mode_btns[i].text = names[i] + " ×" + str(cnts[keys[i]]) + "\n" + subs[i]
 		var itex: Texture2D = _tex(MODE_ICONS.get(String(keys[i]), ""))
 		if itex != null:
 			mode_btns[i].icon = itex
@@ -2200,15 +2206,13 @@ func refresh_hud() -> void:
 	var o3 := "■" if (G.hunt.intel or G.ghost.revealed) else "□"
 	mission_rtl.text = "[i][color=#8f9ab0]Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"[/color][/i]\n\n%s Scan for PKE signatures (Range 3)\n%s Inspect unusual props\n%s Locate the Class V hidden entity\n[i][color=#9a917d]He's hiding in one of the ordinary things. The chandelier is too obvious.[/color][/i]\n\n[b][color=#e8c747]THE INVOICE: $5,000[/color][/b]\n[color=#8a8672]Evidence %d/5 · %d team turns · damage $%d[/color]" % [o1, o2, o3, inv.evidence, inv.team_turns, inv.damage]
 
-func _refresh_overlays() -> void:
-	for q in overlay_pool:
-		q.visible = false
-	if G.mode == "over" or G.mode_action == "":
-		return
-	var b: Dictionary = _sel()
+func _tiles_for(b: Dictionary, key: String) -> Dictionary:
+	# the per-action reachable tile set for one buster; shared by the floor
+	# highlight and the count readout on the action buttons (the prototype's
+	# tile-availability readout, back by Steve's Dec 21 ask)
 	var tiles: Dictionary = {}
-	var inspect_near := {}
-	if G.mode_action == "move":
+	inspect_near_last = {}
+	if key == "move":
 		for d in DIR4:
 			if _walkable(b.x + d[0], b.y + d[1], b.name):
 				tiles[str(b.x + d[0]) + "," + str(b.y + d[1])] = true
@@ -2216,15 +2220,12 @@ func _refresh_overlays() -> void:
 			if absi(dd[0]) + absi(dd[1]) == 2 and _walkable(b.x + dd[0], b.y + dd[1], b.name):
 				if bfs_path({"x": b.x, "y": b.y}, {"x": b.x + dd[0], "y": b.y + dd[1]}, 4, b.name).size() <= 2:
 					tiles[str(b.x + dd[0]) + "," + str(b.y + dd[1])] = true
-		for d in DIR4:
-			if _walkable(b.x + d[0], b.y + d[1], b.name):
-				tiles[str(b.x + d[0]) + "," + str(b.y + d[1])] = true
-	elif G.mode_action == "scan":
+	elif key == "scan":
 		if G.mode == "combat" and G.ghost.revealed and tdist(b, G.ghost) <= 3 and los(b, G.ghost):
 			tiles[str(G.ghost.x) + "," + str(G.ghost.y)] = true
 		for t in _scan_tiles(b):
 			tiles[t] = true
-	elif G.mode_action == "inspect":
+	elif key == "inspect":
 		for f in G.furn:
 			for t in f.tiles:
 				tiles[str(t[0]) + "," + str(t[1])] = true
@@ -2232,19 +2233,29 @@ func _refresh_overlays() -> void:
 			var nx: int = b.x + d[0]
 			var ny: int = b.y + d[1]
 			if not furn_at(nx, ny).is_empty():
-				inspect_near[str(nx) + "," + str(ny)] = true
-	elif G.mode_action == "observe":
+				inspect_near_last[str(nx) + "," + str(ny)] = true
+	elif key == "observe":
 		for t in _observe_tiles(b):
 			tiles[t] = true
-	elif G.mode_action == "stream":
+	elif key == "stream":
 		if G.ghost.revealed and tdist(b, G.ghost) <= STREAM_RANGE and los(b, G.ghost):
 			tiles[str(G.ghost.x) + "," + str(G.ghost.y)] = true
-	elif G.mode_action == "trap":
+	elif key == "trap":
 		for d in DIR4:
 			var nx2: int = b.x + d[0]
 			var ny2: int = b.y + d[1]
 			if _walkable(nx2, ny2, b.name):
 				tiles[str(nx2) + "," + str(ny2)] = true
+	return tiles
+
+func _refresh_overlays() -> void:
+	for q in overlay_pool:
+		q.visible = false
+	if G.mode == "over" or G.mode_action == "":
+		return
+	var b: Dictionary = _sel()
+	var tiles: Dictionary = _tiles_for(b, G.mode_action)
+	var inspect_near: Dictionary = inspect_near_last
 	for t in _tile_list(tiles):
 		var idx: int = t.y * W + t.x
 		var q2: MeshInstance3D = overlay_pool[idx]

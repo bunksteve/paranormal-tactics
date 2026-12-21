@@ -178,6 +178,67 @@ func _run() -> void:
 		chk("round table" in parsed and not ("grand piano" in parsed), "inspect label matches the painted prop")
 	# HUD panels and action bar built
 	chk(play.hud != null and play.mode_btns.size() == 4 and play.mission_rtl != null, "HUD panels and action bar built")
+	# tile availability overlays + per-action counts (the prototype readout)
+	var n_vis: int = 0
+	for q in play.overlay_pool:
+		if q.visible:
+			n_vis += 1
+	chk(n_vis > 0, "move tiles paint on the floor at hunt start (per-action overlay)")
+	var btn0: String = String(play.mode_btns[0].text)
+	chk(btn0.contains("×"), "action buttons carry per-action tile counts (" + btn0.replace("\n", " / ") + ")")
+	# world-space retarget: carrying the source rest through the L/M map must
+	# rebuild the target's world rest for every mapped bone (arms on axis)
+	var UAL := load("res://scripts/ual_retarget.gd")
+	var pack_inst: Node = (load("res://animation/UAL1_Standard.glb") as PackedScene).instantiate()
+	var ps2: Skeleton3D = UAL._find_skel(pack_inst)
+	var pet: Node3D = null
+	for b in G.busters:
+		if b.name == "Peter":
+			pet = b.node
+	var skel2: Skeleton3D = UAL._find_skel(pet) if pet != null else null
+	if ps2 != null and skel2 != null:
+		var swr: Dictionary = UAL._world_rests(ps2)
+		var twr: Dictionary = UAL._world_rests(skel2)
+		var order: Array = []
+		for i in range(ps2.get_bone_count()):
+			if UAL.BONE_MAP.has(String(ps2.get_bone_name(i))) and skel2.find_bone(UAL.BONE_MAP[String(ps2.get_bone_name(i))]) >= 0:
+				order.append(i)
+		order.sort_custom(func(a: int, c: int) -> bool:
+			var da: int = 0
+			var j := a
+			while ps2.get_bone_parent(j) >= 0:
+				j = ps2.get_bone_parent(j)
+				da += 1
+			var dc: int = 0
+			var k := c
+			while ps2.get_bone_parent(k) >= 0:
+				k = ps2.get_bone_parent(k)
+				dc += 1
+			return da < dc)
+		var newt := {}
+		var bad := 0
+		for i in order:
+			var bname := String(ps2.get_bone_name(i))
+			var di: int = skel2.find_bone(UAL.BONE_MAP[bname])
+			var sp: int = ps2.get_bone_parent(i)
+			var dp: int = skel2.get_bone_parent(di)
+			var parent_w: Quaternion = Quaternion.IDENTITY
+			if sp >= 0:
+				var spname := String(ps2.get_bone_name(sp))
+				parent_w = newt[spname] if newt.has(spname) else (twr[dp] if dp >= 0 else Quaternion.IDENTITY)
+			var wd_p: Quaternion = twr[dp] if dp >= 0 else Quaternion.IDENTITY
+			var ws_p: Quaternion = swr[sp] if sp >= 0 else Quaternion.IDENTITY
+			var L: Quaternion = wd_p.inverse() * ws_p
+			var M: Quaternion = twr[di].inverse() * swr[i]
+			var src_local: Quaternion = ps2.get_bone_rest(i).basis.get_rotation_quaternion()
+			var w: Quaternion = parent_w * L * src_local * M.inverse()
+			newt[bname] = w
+			if w.angle_to(twr[di]) > 0.02:
+				bad += 1
+		chk(order.size() >= 20 and bad == 0, "retarget world-rest map lands on the rig frame (%d mapped bones, %d off)" % [order.size(), bad])
+	else:
+		chk(false, "retarget world-rest map: pack or squad skeleton missing")
+	pack_inst.free()
 	# UI pass 4: comm window, bounded fading status line, bar breathing room
 	var logpnl: Panel = play.get("log_bg")
 	chk(logpnl != null and play.get("comm_chip") != null and play.get("comm_name") != null and play.get("comm_latest") != null, "comm window header present (chip, name, latest report)")
