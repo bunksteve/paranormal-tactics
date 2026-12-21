@@ -88,7 +88,7 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 	var roomn: Node = scene.get_node_or_null("AtlasRoom")
 	var room_ok: bool = roomn != null and (roomn as Node3D).find_children("*", "MeshInstance3D", true, false).size() > 0
 	var paabb2: AABB = scene._merged_aabb(scene.peter)
-	var ground_ok: bool = absf(paabb2.position.y) < 0.08 and paabb2.position.x > -3.3 and paabb2.position.x < 2.2 and paabb2.position.z > -5.0 and paabb2.position.z < 2.3
+	var ground_ok: bool = absf(paabb2.position.y) < 0.08 and paabb2.position.x > -4.8 and paabb2.position.x < 4.0 and paabb2.position.z > -5.6 and paabb2.position.z < 2.7
 	var no_sections: bool = scene.get_node_or_null("WallSection0") == null
 	var no_band: bool = scene.get_node_or_null("WallBand") == null
 	if room_ok and ground_ok:

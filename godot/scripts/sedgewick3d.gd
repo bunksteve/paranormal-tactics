@@ -197,17 +197,17 @@ func _place_backdrop(cam: Camera3D) -> void:
 	_apply_cast_pitch(cam)
 
 # Atlas room mesh (built from the World Labs Atlas posed RGBD Steve shot):
-# baked furniture, real parquet under the cast, stage front 6 units behind
-# the board's back row.
+# baked furniture, real parquet under the cast, stage front about 4 units
+# behind the board's back row, the whole board seated on the baked parquet.
 const ATLAS_ROOM_SCENE := "res://assets/ballroom/atlas_room.glb"
-const ROOM_OFFSET_Z := 2.0   # seats the board's full depth on the baked parquet
+const ROOM_OFFSET_X := 0.5   # centers the baked parquet under the board's columns
 
 func _build_room() -> void:
 	$Backdrop.queue_free()
 	$Floor.queue_free()
 	var room: Node3D = (load(ATLAS_ROOM_SCENE) as PackedScene).instantiate()
 	room.name = "AtlasRoom"
-	room.position = Vector3(0.0, 0.0, ROOM_OFFSET_Z)
+	room.position = Vector3(ROOM_OFFSET_X, 0.0, 0.0)
 	add_child(room)
 	var mnodes := room.find_children("*", "MeshInstance3D", true, false)
 	if mnodes.size() > 0:
