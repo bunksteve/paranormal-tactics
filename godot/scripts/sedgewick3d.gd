@@ -188,6 +188,10 @@ func _solve_fit_box(cam: Camera3D, pitch_deg: float, box: AABB, mx: float, my_to
 			for cz in [box.position.z, box.end.z]:
 				corners.append(Vector3(cx, cy, cz))
 	var center: Vector3 = box.get_center()
+	# Aim bias: point the solve deeper than the board's center so the board sits
+	# lower in frame and the room behind it (far wall, windows) reads instead of
+# foreground parquet. Steve Dec 21: floor tiles were covering most of the ballroom.
+	center.z -= 1.8
 	var s: float = 6.0
 	var t: float = p
 	for i in range(80):
