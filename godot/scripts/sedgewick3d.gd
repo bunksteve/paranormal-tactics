@@ -202,6 +202,16 @@ func _apply_cam(cam: Camera3D, s: float, t: float, p: float) -> void:
 # Dunc's painting is the frame: a camera-facing screen at native aspect,
 # sized to cover the whole frustum plus margin, parked just behind the cast.
 # No wall band, no sections, no magenta anywhere near the final frame.
+# Steve Dec 20 PM: the locked 35-degree framing still read as the cast
+# towering over a dollhouse room. The painting now STARTS zoomed in at cast
+# scale (the central wall: stage edge, windows, tables, the wall/floor line)
+# and breathes out to the full room as the camera pulls back - the zoom-out
+# IS the pull (painted content shrinks ~2.9x across it, the cast ~3.4x).
+const LOCKED_U0 := 0.315
+const LOCKED_U1 := 0.685
+const LOCKED_V0 := 0.28
+const LOCKED_V1 := 0.62
+
 func _place_backdrop(cam: Camera3D) -> void:
 	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
 	var cp: Vector3 = cam.global_position
@@ -217,16 +227,15 @@ func _place_backdrop(cam: Camera3D) -> void:
 	var t: float = deg_to_rad(get_meta("cam_aim_deg", 0.0))
 	screen.global_position = cp + dir * d
 	# Backdrop parallax: a screen glued to the frustum reads as the cast
-	# deflating in front of a frozen painting (Steve, Dec 20 PM). Instead the
-	# window breathes open to the painting's full edges as the framing pulls
-	# back (the room recedes ~12%) and slides down the texture, so the
-	# wall/floor line rises in frame like a real wall under a tilting camera.
-	# At the locked 35-degree framing this is exactly the approved trim.
+	# deflating in front of a frozen painting (Steve, Dec 20 PM). The window
+	# starts as a close-up at cast scale and breathes open to the painting's
+	# full edges as the framing pulls back, so the room zooms out WITH the
+	# camera instead of sitting frozen behind a shrinking cast.
 	var e: float = clampf((get_meta("cam_pitch", PITCH_DEG) - PITCH_DEG) / (PULL_PITCH_DEG - PITCH_DEG), 0.0, 1.0)
-	var u0: float = lerpf(PAINTING_U0, 0.0, e)
-	var u1: float = lerpf(PAINTING_U1, 1.0, e)
-	var v0: float = lerpf(PAINTING_V0, 0.0, e)
-	var v1: float = lerpf(PAINTING_V1, 1.0, e)
+	var u0: float = lerpf(LOCKED_U0, 0.0, e)
+	var u1: float = lerpf(LOCKED_U1, 1.0, e)
+	var v0: float = lerpf(LOCKED_V0, 0.0, e)
+	var v1: float = lerpf(LOCKED_V1, 1.0, e)
 	var pm2: StandardMaterial3D = screen.get_surface_override_material(0)
 	pm2.uv1_scale = Vector3(u1 - u0, v1 - v0, 1.0)
 	pm2.uv1_offset = Vector3(u0, v0, 0.0)

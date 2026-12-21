@@ -117,6 +117,7 @@ var status_label: Label
 var log_bg: Panel
 var log_rtl: RichTextLabel
 var comm_chip: ColorRect
+var _comm_fade: Tween
 var comm_art: TextureRect
 var comm_letter: Label
 var comm_name: Label
@@ -533,6 +534,17 @@ func _reset_game() -> void:
 func _sel() -> Dictionary:
 	return G.busters[G.sel]
 
+# Steve Dec 20 PM: every action owns its facing, not just the walk. The rigs
+# front +Z (the spawn yaw of PI faces them into the room), so facing is
+# atan2(dx, dz) with no flip; FACING_YAW flips the whole convention in one
+# line if a rig disagrees.
+const FACING_YAW := 0.0
+const GHOST_YAW := 0.0
+
+func _face_tile(b: Dictionary, tx: int, ty: int) -> void:
+	var w := tile_world(tx, ty)
+	b.node.rotation.y = atan2(w.x - b.node.position.x, w.z - b.node.position.z) + FACING_YAW
+
 func apply_move(bi: int, tx: int, ty: int) -> Array:
 	var ev: Array = []
 	if G.mode == "over":
@@ -563,6 +575,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 			ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
 			return ev
 		b.ap -= 1
+		_face_tile(b, G.ghost.x, G.ghost.y)
 		if not G.weakness:
 			G.weakness = true
 			log_line("🔬 [b]%s[/b] scans Slimer up close: Class V free-roamer. Appetite: bottomless. Weakness logged [b](+5 stream drain)[/b]." % b.name)
@@ -576,6 +589,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 	if b.ap <= 0:
 		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
 		return ev
+	_face_tile(b, tx, ty)
 	b.ap -= 1
 	G.hunt.scans += 1
 	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_SCAN)
@@ -634,6 +648,7 @@ func apply_inspect(bi: int, tx: int, ty: int) -> Array:
 		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
 		return ev
 	b.ap -= 1
+	_face_tile(b, tx, ty)
 	G.hunt.inspects += 1
 	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_INSPECT)
 	if tx == G.hunt.hide.x and ty == G.hunt.hide.y:
@@ -665,6 +680,7 @@ func apply_observe(bi: int, tx: int, ty: int) -> Array:
 		ev.append({"kind": "status", "text": "%s is out of actions." % b.name})
 		return ev
 	b.ap = 0
+	_face_tile(b, tx, ty)
 	G.hunt.observes += 1
 	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_OBSERVE)
 	var d := tdist(t, G.hunt.hide)
@@ -710,6 +726,7 @@ func apply_stream(bi: int) -> Array:
 		ev.append({"kind": "status", "text": "Stream reaches %d tiles with a clear line." % STREAM_RANGE})
 		return ev
 	b.ap -= 1
+	_face_tile(b, G.ghost.x, G.ghost.y)
 	b.heat += 1
 	G.fired += 1
 	var crossed: bool = G.fired >= 2
@@ -795,6 +812,7 @@ func apply_trap(bi: int, tx: int, ty: int) -> Array:
 			ev.append({"kind": "status", "text": "A trap is already there."})
 			return ev
 	b.ap -= 1
+	_face_tile(b, tx, ty)
 	b.traps -= 1
 	G.traps.append({"x": tx, "y": ty, "owner": b.name})
 	log_line("▣ [b]%s[/b] deploys a trap. %d left in his hands." % [b.name, b.traps])
@@ -831,6 +849,7 @@ func apply_spring() -> Array:
 		ev.append({"kind": "status", "text": "Nobody has an action left to spring."})
 		return ev
 	actor.ap -= 1
+	_face_tile(actor, t.x, t.y)
 	var p := _trap_chance(g.stam)
 	var roll := rng.randf()
 	log_line("🪤 [b]%s[/b] springs the trap! (%d%%)" % [actor.name, int(round(p * 100))])
@@ -908,6 +927,7 @@ func apply_taunt() -> Array:
 		ev.append({"kind": "status", "text": "Peter is out of actions."})
 		return ev
 	b.ap -= 1
+	_face_tile(b, G.ghost.x, G.ghost.y)
 	G.taunt = true
 	G.taunt_used = true
 	log_line("🎯 [b]Peter[/b] taunts Slimer. It locks onto him next round. 'Venkman, you idiot.' 'Charming, huh?'")
@@ -1404,7 +1424,7 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 			return
 		var from := Vector3(b.node.position.x, 0, b.node.position.z)
 		var to := tile_world(step.x, step.y)
-		var yaw := atan2(to.x - from.x, to.z - from.z) + PI
+		var yaw := atan2(to.x - from.x, to.z - from.z) + FACING_YAW
 		b.node.rotation.y = lerp_angle(b.node.rotation.y, yaw, 1.0)
 		root._place_backdrop(cam)
 		if ap:
@@ -1435,6 +1455,7 @@ func _anim_gmove(path: Array, gen0: int) -> void:
 		var from := Vector3(gnode.position.x, gnode.position.y, gnode.position.z)
 		var to := tile_world(step.x, step.y)
 		to.y = from.y
+		gnode.rotation.y = atan2(to.x - from.x, to.z - from.z) + GHOST_YAW
 		var t := 0.0
 		while t < 1.0:
 			var dt: float = get_process_delta_time()
@@ -1912,6 +1933,14 @@ func _comm_of(bb: String) -> Dictionary:
 		name = low.capitalize()
 	return {"name": name, "rest": rest, "col": col}
 
+func _show_comm() -> void:
+	if _comm_fade != null:
+		_comm_fade.kill()
+	log_bg.modulate.a = 1.0
+	_comm_fade = create_tween()
+	_comm_fade.tween_interval(3.0)
+	_comm_fade.tween_property(log_bg, "modulate:a", 0.0, 0.5)
+
 func log_clear() -> void:
 	log_rtl.clear()
 	comm_name.text = ""
@@ -1922,6 +1951,7 @@ func log_clear() -> void:
 	comm_art.visible = false
 
 func log_line(bb: String) -> void:
+	_show_comm()
 	var c := _comm_of(bb)
 	var ptex: Texture2D = _tex(COMM_PORTRAITS.get(String(c.name).to_lower(), ""))
 	comm_art.visible = ptex != null
