@@ -55,9 +55,9 @@ func _ready() -> void:
 	# painting and the invisible shadow-catcher floor are both retired.
 	_build_room()
 	var key: DirectionalLight3D = $KeyLight
-	key.rotation_degrees = Vector3(-55, -25, 0)
+	key.rotation_degrees = Vector3(-62, -18, 0)
 	var fill: DirectionalLight3D = $FillLight
-	fill.rotation_degrees = Vector3(-45, 150, 0)
+	fill.rotation_degrees = Vector3(-40, 172, 0)   # cold moon raking in through the north windows
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_fit_camera()
@@ -254,7 +254,56 @@ const TABLE_SET_SCENE := "res://assets/ballroom_v2/banquet_table_set.glb"
 const CARPET_TILE_TEX := "res://assets/ballroom/ballroom-parquet-floor-tile-1024.png"
 const CARPET_UV_SCALE := 0.75   # parquet repeats per unit; the plank-size knob
 const FLOOR_OVERRIDE := false   # Dunc's tile stopgap; off while the model ships textured
+const SCONCE_ENERGY := 2.4      # amber sconce pool strength for the moody pass
 const CARPET_TINT := Color(1.44, 1.6, 1.95)
+
+# Moody lighting (Steve, Dec 21: "warm but spooky"): dim warm key + cold
+# moon shaft do the broads; the model's own eight wall sconces carry the warm
+# pools, one of them breathing very slightly; a soft pool holds the tactical
+# floor readable while the corners go dark. Omnis skip shadows - the
+# directional carries the shadow story.
+var flicker_light: OmniLight3D
+var flicker_t := 0.0
+
+func _process(dt: float) -> void:
+	if flicker_light and is_instance_valid(flicker_light):
+		flicker_t += dt
+		var w := 0.5 + 0.5 * sin(flicker_t * 1.7) * sin(flicker_t * 0.53 + 1.3)
+		flicker_light.light_energy = SCONCE_ENERGY * (0.88 + 0.12 * w)
+
+func _light_the_room(room: Node3D) -> void:
+	var sconces: Array = []
+	_collect_sconces(room, sconces)
+	for i in range(sconces.size()):
+		var omni := OmniLight3D.new()
+		omni.name = "SconceLight%d" % (i + 1)
+		omni.light_color = Color(1.0, 0.62, 0.38)
+		omni.light_energy = SCONCE_ENERGY
+		omni.omni_range = 6.0
+		omni.shadow_enabled = false
+		omni.position = (sconces[i] as Node3D).global_position + Vector3(0.0, 0.25, 0.0)
+		add_child(omni)
+		if String((sconces[i] as Node3D).name) == "WallSconce.011":
+			flicker_light = omni   # the west-wall mid sconce breathes, deniable
+	var pool := OmniLight3D.new()
+	pool.name = "BoardPool"
+	pool.light_color = Color(1.0, 0.84, 0.66)
+	pool.light_energy = 1.5
+	pool.omni_range = 10.0
+	pool.shadow_enabled = false
+	pool.position = Vector3(0.0, 5.6, 0.3)
+	add_child(pool)
+
+func _collect_sconces(node: Node, out: Array) -> void:
+	# Only the eight outer sconce nodes carry a translation; the model nests
+	# a plate-holder node (also named WallSconce*) inside each one at local
+	# origin, so accepting any name match lights the same wall twice.
+	if node is Node3D and String((node as Node3D).name).begins_with("WallSconce"):
+		var par: Node = node.get_parent()
+		if par == null or not String(par.name).begins_with("WallSconce"):
+			out.append(node)
+	for c in node.get_children():
+		_collect_sconces(c, out)
 
 func _build_room() -> void:
 	$Backdrop.queue_free()
@@ -269,6 +318,7 @@ func _build_room() -> void:
 	if FLOOR_OVERRIDE:
 		_apply_parquet(room)
 	_place_tables()
+	_light_the_room(room)
 
 func _apply_parquet(room: Node3D) -> void:
 	var mat := StandardMaterial3D.new()

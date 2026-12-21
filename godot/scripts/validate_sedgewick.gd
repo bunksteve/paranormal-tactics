@@ -21,6 +21,7 @@ func _process(_d: float) -> bool:
 	if frames < 385:
 		return false
 	fails_total += _hold_checks()
+	fails_total += _lighting_checks()
 	fails_total += _camera_dressing_checks()
 	if OS.get_environment("FO_FORCE_PLAY") == "1":
 		scene.get_node("Play").begin_play(scene, true)
@@ -160,6 +161,44 @@ func _camera_dressing_checks() -> int:
 			print("FAIL camera dressing orbit (cam %.1f %.1f %.1f, pivot frac %.2f)" % [o2.x, o2.y, o2.z, pf2]); fails += 1
 	play.zoom_factor = 1.0
 	play.orbit_yaw = 0.0
+	return fails
+
+# Moody lighting pass (Steve, Dec 21 "warm but spooky"): the rig must be
+# present and dim - eight sconce pools on the model's own sconces, the board
+# pool for tactical readability, the key dimmed warm, ambient deep.
+func _lighting_checks() -> int:
+	var fails := 0
+	var room: Node3D = scene.get_node_or_null("AtlasRoom")
+	if room == null:
+		print("FAIL lighting: no ballroom in scene"); return 1
+	var sconce_n := 0
+	for c in scene.get_children():
+		if c is OmniLight3D and String((c as OmniLight3D).name).begins_with("SconceLight"):
+			sconce_n += 1
+	if sconce_n == 8:
+		print("PASS lighting: 8 sconce pools placed (no nested doubles)" )
+	else:
+		print("FAIL lighting: %d sconce pools (want exactly 8)" % sconce_n); fails += 1
+	var pool: Node = scene.get_node_or_null("BoardPool")
+	if pool is OmniLight3D and (pool as OmniLight3D).light_energy > 0.0:
+		print("PASS lighting: board pool in place (energy %.2f)" % (pool as OmniLight3D).light_energy)
+	else:
+		print("FAIL lighting: no board pool"); fails += 1
+	var key: DirectionalLight3D = scene.get_node("KeyLight")
+	var fill: DirectionalLight3D = scene.get_node("FillLight")
+	if key.light_energy <= 0.9 and key.light_color.r >= 0.95 and key.light_color.g <= 0.85:
+		print("PASS lighting: warm dim key (energy %.2f)" % key.light_energy)
+	else:
+		print("FAIL lighting: key not warm-dim (energy %.2f)" % key.light_energy); fails += 1
+	if fill.light_energy <= 0.7 and fill.light_color.b >= fill.light_color.r:
+		print("PASS lighting: cold moon fill (energy %.2f)" % fill.light_energy)
+	else:
+		print("FAIL lighting: fill not cold" ); fails += 1
+	var env: Environment = (scene.get_node("WorldEnv") as WorldEnvironment).environment
+	if env.ambient_light_energy <= 0.45 and env.fog_enabled:
+		print("PASS lighting: deep ambient %.2f + fog on" % env.ambient_light_energy)
+	else:
+		print("FAIL lighting: ambient %.2f fog %s" % [env.ambient_light_energy, env.fog_enabled]); fails += 1
 	return fails
 
 func _locked_checks() -> int:
