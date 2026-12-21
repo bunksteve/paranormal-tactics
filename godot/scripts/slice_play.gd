@@ -184,6 +184,14 @@ func cast_nodes() -> Array:
 	out.append(root.slimer)
 	return out
 
+const UalRetarget := preload("res://scripts/ual_retarget.gd")
+# The UAL packs Steve shipped (commit 9610c87), retargeted onto the Ludo rigs
+# at spawn; idle comes from the packs, walk stays native. Approved Dec 21:
+# idle/scan/inspect/observe/stream/taunt poses, walk keeps walk_loop.
+const UAL_PACKS := ["res://animation/UAL1_Standard.glb", "res://animation/UAL2_Standard.glb"]
+const UAL_CLIPS := {"Idle_Loop": true, "Interact": false, "Fixing_Kneeling": false, "Idle_Torch_Loop": true, "Pistol_Aim_Neutral": true, "Yes": false}
+const UAL_CLIPS_PETER := {"Idle_FoldArms_Loop": true, "Idle_Loop": true, "Interact": false, "Fixing_Kneeling": false, "Idle_Torch_Loop": true, "Pistol_Aim_Neutral": true, "Yes": false}
+
 func _build_world() -> void:
 	# Invisible fit target at mid-board: the fixed tactical camera frames the
 	# whole 12x10 floor with the busters reading ~12% of frame height.
@@ -263,9 +271,25 @@ func _build_world() -> void:
 		n.set_meta("shadow", sh)
 		var ap: AnimationPlayer = root._find_anim(n)
 		if ap:
-			root._play_looped(ap)
-			ap.pause()
+			var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS)
+			if wired.get("added", 0) > 0:
+				n.set_meta("walk_anim", UalRetarget.native_clip(ap))
+				ap.play("ual/Idle_Loop")
+				_wire_ual_restore(ap, n)
+			else:
+				root._play_looped(ap)
+				ap.pause()
 		spawned.append(n)
+	# Peter rides the scene's own spawn; wire his pack once per session
+	var pap: AnimationPlayer = root._find_anim(root.peter)
+	if pap and not root.peter.get_meta("ual_wired", false):
+		var pwired: Dictionary = UalRetarget.retarget(root.peter, UAL_PACKS, UAL_CLIPS_PETER)
+		if pwired.get("added", 0) > 0:
+			root.peter.set_meta("ual_wired", true)
+			root.peter.set_meta("walk_anim", UalRetarget.native_clip(pap))
+			_wire_ual_restore(pap, root.peter)
+	if pap and pap.has_animation("ual/Idle_FoldArms_Loop"):
+		pap.play("ual/Idle_FoldArms_Loop")
 	root.get_node("Trap").visible = false
 	root.slimer.visible = false
 	root.framing_anchor = proxy
@@ -1350,6 +1374,7 @@ func _click_tile(t: Dictionary) -> void:
 func _run_action(ev: Array) -> void:
 	if ev.is_empty():
 		return
+	_pose_for_action(G.sel, G.mode_action)
 	_animate_events(ev)
 
 func _do_end_turn() -> void:
@@ -1374,6 +1399,7 @@ func _do_simple(what: String) -> void:
 func _do_taunt_key() -> void:
 	if busy or G.mode == "over":
 		return
+	_pose_for_action(G.sel, "taunt")
 	_run_action(apply_taunt())
 
 func _on_mode_btn(m: int) -> void:
@@ -1425,6 +1451,7 @@ func _animate_events(ev: Array) -> void:
 	if gen != gen0:
 		busy = false
 		return
+	_restore_action_poses()
 	if G.mode != "over":
 		refresh_hud()
 		_refresh_traces()
@@ -1471,6 +1498,54 @@ func _ghost_phase() -> void:
 		_refresh_overlays()
 	busy = false
 
+# ---------------------------------------------------------------- ual poses
+func _idle_clip_for(n: Node3D) -> String:
+	return "ual/Idle_FoldArms_Loop" if n == root.peter else "ual/Idle_Loop"
+
+func _pose_idle_node(n: Node3D) -> void:
+	var ap: AnimationPlayer = root._find_anim(n)
+	var want := _idle_clip_for(n)
+	if ap and ap.has_animation(want):
+		ap.play(want)
+
+func _wire_ual_restore(ap: AnimationPlayer, n: Node3D) -> void:
+	if n.get_meta("ual_restore_wired", false):
+		return
+	n.set_meta("ual_restore_wired", true)
+	ap.animation_finished.connect(_on_ual_finished.bind(ap, n))
+
+func _on_ual_finished(anim_name: StringName, ap: AnimationPlayer, n: Node3D) -> void:
+	if String(anim_name).begins_with("ual/") and String(anim_name) != _idle_clip_for(n):
+		_pose_idle_node(n)
+
+func _pose_for_action(bi: int, action: String) -> void:
+	var clip := ""
+	match action:
+		"scan":
+			clip = "ual/Interact"
+		"inspect":
+			clip = "ual/Fixing_Kneeling"
+		"observe":
+			clip = "ual/Idle_Torch_Loop"
+		"stream":
+			clip = "ual/Pistol_Aim_Neutral"
+		"taunt":
+			clip = "ual/Yes"
+	if clip == "" or bi < 0 or bi >= G.busters.size():
+		return
+	var ap: AnimationPlayer = G.busters[bi].get("anim")
+	if ap and ap.has_animation(clip):
+		ap.play(clip)
+
+func _restore_action_poses() -> void:
+	for b in G.busters:
+		var ap: AnimationPlayer = b.get("anim")
+		if ap == null:
+			continue
+		var cur := String(ap.current_animation)
+		if cur == "ual/Pistol_Aim_Neutral" or cur == "ual/Idle_Torch_Loop":
+			_pose_idle_node(b.node)
+
 # ---------------------------------------------------------------- anims
 func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 	var ap: AnimationPlayer = b.anim
@@ -1483,7 +1558,10 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 		b.node.rotation.y = lerp_angle(b.node.rotation.y, yaw, 1.0)
 		root._place_backdrop(cam)
 		if ap:
-			ap.play(ap.get_animation_list()[0])
+			var wname: String = b.node.get_meta("walk_anim", "")
+			if wname == "":
+				wname = UalRetarget.native_clip(ap)
+			ap.play(wname)
 		var t := 0.0
 		while t < 1.0:
 			var dt: float = get_process_delta_time()
@@ -1498,7 +1576,9 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 		b.shadow.position.x = to.x
 		b.shadow.position.z = to.z + 0.12
 	if ap:
-		ap.pause()
+		var want_idle := _idle_clip_for(b.node)
+		if ap.has_animation(want_idle):
+			ap.play(want_idle)
 	root._place_backdrop(cam)
 
 func _anim_gmove(path: Array, gen0: int) -> void:

@@ -26,6 +26,7 @@ func _process(_d: float) -> bool:
 	if OS.get_environment("FO_FORCE_PLAY") == "1":
 		scene.get_node("Play").begin_play(scene, true)
 		fails_total += _play_framing_checks()
+		fails_total += _anim_wiring_checks()
 	print("RESULT %s (%d fails total)" % ["OK" if fails_total == 0 else "BROKEN", fails_total])
 	quit()
 	return true
@@ -199,6 +200,57 @@ func _lighting_checks() -> int:
 		print("PASS lighting: deep ambient %.2f + fog on" % env.ambient_light_energy)
 	else:
 		print("FAIL lighting: ambient %.2f fog %s" % [env.ambient_light_energy, env.fog_enabled]); fails += 1
+	return fails
+
+# Anim wiring (Steve, Dec 21 approval): the UAL packs retarget onto the Ludo
+# rigs at spawn. The gate requires the pose set on every squad member, every
+# track landing on a real bone of that rig, and an idle actually playing.
+func _anim_wiring_checks() -> int:
+	var fails := 0
+	var play: Node = scene.get_node("Play")
+	var nodes: Array = [scene.peter]
+	for n in play.cast_nodes():
+		if n != scene.peter and n != scene.slimer and not nodes.has(n):
+			nodes.append(n)
+	for n in nodes:
+		var ap: AnimationPlayer = scene._find_anim(n)
+		if ap == null:
+			print("FAIL anim wiring: %s has no AnimationPlayer" % n.name); fails += 1
+			continue
+		var need: Array = ["ual/Pistol_Aim_Neutral", "ual/Yes", "ual/Interact", "ual/Idle_Torch_Loop", "ual/Fixing_Kneeling"]
+		var want_idle: String = "ual/Idle_FoldArms_Loop" if n == scene.peter else "ual/Idle_Loop"
+		var ok := true
+		for c in need + [want_idle]:
+			if not ap.has_animation(String(c)):
+				print("FAIL anim wiring: %s missing %s" % [n.name, c]); ok = false; fails += 1
+		if not ok:
+			continue
+		var skel: Skeleton3D = null
+		var stack: Array = [n]
+		while stack.size() > 0 and skel == null:
+			var cur: Node = stack.pop_back()
+			if cur is Skeleton3D:
+				skel = cur
+			else:
+				for ch in cur.get_children():
+					stack.append(ch)
+		var dangling := 0
+		var tracks := 0
+		for c in need + [want_idle]:
+			var a: Animation = ap.get_animation(String(c))
+			tracks += a.get_track_count()
+			for i in range(a.get_track_count()):
+				var sub := String(a.track_get_path(i).get_subname(0))
+				if skel != null and sub != "" and skel.find_bone(sub) < 0:
+					dangling += 1
+		if dangling == 0 and tracks > 0:
+			print("PASS anim wiring: %s clips retargeted onto real bones (%d tracks)" % [n.name, tracks])
+		else:
+			print("FAIL anim wiring: %s dangling %d tracks of %d" % [n.name, dangling, tracks]); fails += 1
+		if ap.current_animation.begins_with("ual/"):
+			print("PASS anim wiring: %s idle playing (%s)" % [n.name, ap.current_animation])
+		else:
+			print("FAIL anim wiring: %s not in an idle (current %s)" % [n.name, ap.current_animation]); fails += 1
 	return fails
 
 func _locked_checks() -> int:
