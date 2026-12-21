@@ -4,14 +4,15 @@ class_name UALRetarget
 # Runtime retarget: maps the UAL standard-rig packs (65 bones, ActorCore/
 # Mixamo-style snake_case) onto the Ludo squad rigs (Pelvis/Spine1..3, L_/R_
 # chains) so the four busters get real movement from the packs Steve shipped
-# (commit 9610c87). Rest poses differ, so every rotation track is carried
-# through a WORLD-frame rest map: each bone's pose delta is re-expressed from
-# the source rig's world rest frame into the target rig's, which keeps limb
-# deltas on their own axes even when the two rigs bind their chains
-# differently (the local-rest shortcut twisted the arms; Steve's Dec 21 ask).
-# Root translation gets a height ratio; bones the target rig lacks (fingers,
-# leaf bones, Winston's wrists) drop out. Proportions still differ, so hands
-# may sit a touch off.
+# (commit 9610c87). The two rigs bind their bones with different local axes
+# (the packs rest T-posed, the Ludo rigs arms-down), which is what bent the
+# idle forearms outward (Steve's Dec 21 report), so the conversion works by
+# JOINT POSITIONS: every solved bone rotates so its mapped child joints land
+# on the source pose's scaled offsets, and leaf bones (hands, toe balls)
+# carry the source's world orientation so wrist and ankle rolls read right.
+# Bones a clip never keys stay at the target's own rest. Root translation
+# gets a height ratio; bones the target rig lacks (fingers, leaf bones,
+# Winston's wrists) drop out.
 
 const BONE_MAP := {
 	"pelvis": "Pelvis",
@@ -43,16 +44,6 @@ static func _find_skel(n: Node) -> Skeleton3D:
 			stack.append(c)
 	return null
 
-# World rest rotation for every bone, composed down the parent chain. The
-# correction math works in world space so cross-rig bind differences cancel.
-static func _world_rests(skel: Skeleton3D) -> Dictionary:
-	var out := {}
-	for i in range(skel.get_bone_count()):
-		var local_q: Quaternion = skel.get_bone_rest(i).basis.get_rotation_quaternion()
-		var p := skel.get_bone_parent(i)
-		out[i] = (out[p] * local_q) if (p >= 0 and out.has(p)) else local_q
-	return out
-
 # The rig's native (non-ual) clip - the walk loop the Ludo models ship with.
 static func native_clip(ap: AnimationPlayer) -> String:
 	for nm in ap.get_animation_list():
@@ -60,6 +51,173 @@ static func native_clip(ap: AnimationPlayer) -> String:
 		if not String(name).begins_with("ual/"):
 			return String(name)
 	return ""
+
+# ancestor count of a bone (0 = root bone)
+static func _depth(skel: Skeleton3D, bone_name: String) -> int:
+	var i := skel.find_bone(bone_name)
+	var d := 0
+	while i >= 0:
+		i = skel.get_bone_parent(i)
+		if i >= 0:
+			d += 1
+	return d
+
+# composed world REST position of one bone (no animation applied)
+static func _joint_rest_pos(skel: Skeleton3D, joint: int) -> Vector3:
+	if joint < 0:
+		return Vector3.ZERO
+	var chain: Array = []
+	var j := joint
+	while j >= 0:
+		chain.push_front(j)
+		j = skel.get_bone_parent(j)
+	var q := Quaternion.IDENTITY
+	var p := Vector3.ZERO
+	for sj in chain:
+		p = p + (q * skel.get_bone_rest(sj).origin)
+		q = q * skel.get_bone_rest(sj).basis.get_rotation_quaternion()
+	return p
+
+# composed world position of a source bone at time t; empty track dicts read
+# the pure rest pose (used for the root anchor)
+static func _src_joint_pos(skel: Skeleton3D, src_rot: Dictionary, src_pos: Dictionary, src_anim: Animation, joint: int, t: float) -> Vector3:
+	if joint < 0:
+		return Vector3.ZERO
+	var chain: Array = []
+	var j := joint
+	while j >= 0:
+		chain.push_front(j)
+		j = skel.get_bone_parent(j)
+	var q := Quaternion.IDENTITY
+	var p := Vector3.ZERO
+	for sj in chain:
+		var jn := String(skel.get_bone_name(sj))
+		var org: Vector3 = (Vector3(src_anim.position_track_interpolate(src_pos[jn], t)) if src_pos.has(jn) else skel.get_bone_rest(sj).origin)
+		p = p + (q * org)
+		if sj == joint:
+			break
+		var loc: Quaternion
+		if src_rot.has(jn):
+			loc = Quaternion(src_anim.rotation_track_interpolate(src_rot[jn], t))
+		else:
+			loc = skel.get_bone_rest(sj).basis.get_rotation_quaternion()
+		q = q * loc
+	return p
+
+# track index of a bone's rotation track in an animation (-1 if none)
+static func track_idx(anim: Animation, bone: String) -> int:
+	for i in range(anim.get_track_count()):
+		var tp := anim.track_get_path(i)
+		if anim.track_get_type(i) == Animation.TYPE_ROTATION_3D and tp.get_subname_count() > 0 and String(tp.get_subname(0)) == bone:
+			return i
+	return -1
+
+# world rotation and position of one bone at time t, composed root-first from
+# the animation's rotation tracks (rest pose for untracked bones)
+static func _world_at(skel: Skeleton3D, anim: Animation, joint: int, t: float) -> Dictionary:
+	if joint < 0:
+		return {"q": Quaternion.IDENTITY, "p": Vector3.ZERO}
+	var chain: Array = []
+	var j := joint
+	while j >= 0:
+		chain.push_front(j)
+		j = skel.get_bone_parent(j)
+	var q := Quaternion.IDENTITY
+	var p := Vector3.ZERO
+	for sj in chain:
+		var bn := String(skel.get_bone_name(sj))
+		var org: Vector3 = skel.get_bone_rest(sj).origin
+		var pti := -1
+		for i in range(anim.get_track_count()):
+			var tp := anim.track_get_path(i)
+			if anim.track_get_type(i) == Animation.TYPE_POSITION_3D and tp.get_subname_count() > 0 and String(tp.get_subname(0)) == bn:
+				pti = i
+				break
+		if pti >= 0:
+			org = Vector3(anim.position_track_interpolate(pti, t))
+		p = p + (q * org)
+		if sj == joint:
+			break
+		var ti := track_idx(anim, bn)
+		var loc: Quaternion = (Quaternion(anim.rotation_track_interpolate(ti, t)) if ti >= 0 else skel.get_bone_rest(sj).basis.get_rotation_quaternion())
+		q = q * loc
+	return {"q": q, "p": p}
+
+# shortest-arc rotation carrying direction v onto u
+static func _swing(v: Vector3, u: Vector3) -> Quaternion:
+	var d: float = v.dot(u)
+	if d > 0.99999:
+		return Quaternion.IDENTITY
+	if d < -0.99999:
+		var axis := v.cross(Vector3.UP)
+		if axis.length() < 0.01:
+			axis = v.cross(Vector3.RIGHT)
+		return Quaternion(axis.normalized(), PI)
+	return Quaternion(v.cross(u).normalized(), acos(clampf(d, -1.0, 1.0)))
+
+# Horn's quaternion method: least-squares rotation mapping every vs[i] onto
+# us[i] (used where a bone has several mapped children, i.e. the pelvis)
+static func _horn(vs: Array, us: Array) -> Quaternion:
+	var Sxx := 0.0
+	var Sxy := 0.0
+	var Sxz := 0.0
+	var Syx := 0.0
+	var Syy := 0.0
+	var Syz := 0.0
+	var Szx := 0.0
+	var Szy := 0.0
+	var Szz := 0.0
+	for i in range(vs.size()):
+		var v: Vector3 = vs[i]
+		var u: Vector3 = us[i]
+		Sxx += v.x * u.x
+		Sxy += v.x * u.y
+		Sxz += v.x * u.z
+		Syx += v.y * u.x
+		Syy += v.y * u.y
+		Syz += v.y * u.z
+		Szx += v.z * u.x
+		Szy += v.z * u.y
+		Szz += v.z * u.z
+	# Horn's N matrix, quaternion ordered (w, x, y, z), row-major
+	var m := [
+		Sxx + Syy + Szz, Syz - Szy, Szx - Sxz, Sxy - Syx,
+		Syz - Szy, Sxx - Syy - Szz, Sxy + Syx, Szx + Sxz,
+		Szx - Sxz, Sxy + Syx, -Sxx + Syy - Szz, Syz + Szy,
+		Sxy - Syx, Szx + Sxz, Syz + Szy, -Sxx - Syy + Szz,
+	]
+	var q := Vector4(1.0, 0.0, 0.0, 0.0)
+	for it in range(48):
+		var nq := Vector4(
+			m[0] * q.x + m[1] * q.y + m[2] * q.z + m[3] * q.w,
+			m[4] * q.x + m[5] * q.y + m[6] * q.z + m[7] * q.w,
+			m[8] * q.x + m[9] * q.y + m[10] * q.z + m[11] * q.w,
+			m[12] * q.x + m[13] * q.y + m[14] * q.z + m[15] * q.w)
+		var l: float = nq.length()
+		if l < 0.000001:
+			return Quaternion.IDENTITY
+		q = nq / l
+	return Quaternion(q.y, q.z, q.w, q.x)
+
+# scale ratio between a pack skeleton and a rig, averaged over the limb
+# segment lengths (robust to where each skeleton puts its origin)
+static func limb_ratio(skel: Skeleton3D, ps: Skeleton3D) -> float:
+	var seg_pairs := [["thigh_l", "calf_l"], ["calf_l", "foot_l"], ["upperarm_l", "lowerarm_l"], ["lowerarm_l", "hand_l"]]
+	var rsum := 0.0
+	var rcount := 0
+	for sp in seg_pairs:
+		var sa: int = ps.find_bone(sp[0])
+		var sb: int = ps.find_bone(sp[1])
+		var ta: int = skel.find_bone(BONE_MAP.get(sp[0], "")) if BONE_MAP.has(sp[0]) else -1
+		var tb: int = skel.find_bone(BONE_MAP.get(sp[1], "")) if BONE_MAP.has(sp[1]) else -1
+		if sa < 0 or sb < 0 or ta < 0 or tb < 0:
+			continue
+		var pl: float = (_joint_rest_pos(ps, sb) - _joint_rest_pos(ps, sa)).length()
+		var rl: float = (_joint_rest_pos(skel, tb) - _joint_rest_pos(skel, ta)).length()
+		if pl > 0.0001:
+			rsum += rl / pl
+			rcount += 1
+	return (rsum / rcount) if rcount > 0 else 1.0
 
 static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> Dictionary:
 	var ap: AnimationPlayer = _find_anim(buster)
@@ -87,6 +245,9 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 			map[src] = BONE_MAP[src]
 	if map.is_empty():
 		return {"added": 0, "error": "no bone overlap with the pack rig"}
+	var map_r := {}   # target bone name -> source bone name
+	for src in map:
+		map_r[map[src]] = src
 	var lib: AnimationLibrary
 	if ap.has_animation_library("ual"):
 		lib = ap.get_animation_library("ual")
@@ -95,6 +256,8 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 		ap.add_animation_library("ual", lib)
 	var added := 0
 	var missing: Array = []
+	# scale ratio, from limb segment lengths
+	var ratio := 1.0
 	for pack_path in pack_paths:
 		var pack_scene: PackedScene = load(pack_path)
 		if pack_scene == null:
@@ -107,35 +270,7 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 			inst.free()
 			missing.append(pack_path)
 			continue
-		# world-frame rest map + root ratio. For each mapped bone the pose
-		# delta D_s (relative to the source rest frame) becomes
-		# D_t = M * D_s * M^-1 with M = Wd_rest(bone)^-1 * Ws_rest(bone), and
-		# the track value transforms as local_t = L * local_s * M^-1 with
-		# L = Wd_rest(parent)^-1 * Ws_rest(parent).
-		var sw := _world_rests(ps)
-		var tw := _world_rests(skel)
-		var corr_l := {}
-		var corr_m := {}
-		for src in map:
-			var si: int = ps.find_bone(src)
-			var di: int = skel.find_bone(map[src])
-			if si < 0 or di < 0:
-				continue
-			var sp: int = ps.get_bone_parent(si)
-			var dp: int = skel.get_bone_parent(di)
-			var wd_p: Quaternion = tw[dp] if dp >= 0 else Quaternion.IDENTITY
-			var ws_p: Quaternion = sw[sp] if sp >= 0 else Quaternion.IDENTITY
-			corr_l[src] = wd_p.inverse() * ws_p
-			corr_m[src] = (tw[di].inverse() * sw[si]).inverse()
-		var ri: int = ps.find_bone("pelvis")
-		var di2: int = skel.find_bone(map["pelvis"]) if map.has("pelvis") else -1
-		var ratio := 1.0
-		var drest := Vector3.ZERO
-		var srest := Vector3.ZERO
-		if ri >= 0 and di2 >= 0:
-			drest = skel.get_bone_rest(di2).origin
-			srest = ps.get_bone_rest(ri).origin
-			ratio = drest.length() / maxf(srest.length(), 0.0001)
+		ratio = limb_ratio(skel, ps)
 		for clip in wanted:
 			# Godot's GLTF importer strips the "_Loop" suffix from animation
 			# names (turning it into the loop flag), so the pack exposes
@@ -154,6 +289,8 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 				missing.append(clip)
 				continue
 			var anim: Animation = src_anim.duplicate() as Animation
+			# pass 1: keep only mapped rotation tracks (+ the pelvis position
+			# track, whose values pass 2 re-anchors), on the rig's own paths.
 			for i in range(anim.get_track_count() - 1, -1, -1):
 				var tpath := anim.track_get_path(i)
 				var bone := String(tpath.get_subname(0)) if tpath.get_subname_count() > 0 else ""
@@ -164,18 +301,164 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary) -> D
 				var new_path: String = prefix + ":" + String(map[bone])
 				if ttype == Animation.TYPE_ROTATION_3D:
 					anim.track_set_path(i, NodePath(new_path))
-					var ql: Quaternion = corr_l[bone]
-					var qm: Quaternion = corr_m[bone]
-					for k in range(anim.track_get_key_count(i)):
-						var v: Quaternion = anim.track_get_key_value(i, k)
-						anim.track_set_key_value(i, k, ql * v * qm)
 				elif ttype == Animation.TYPE_POSITION_3D and bone == "pelvis":
 					anim.track_set_path(i, NodePath(new_path))
-					for k in range(anim.track_get_key_count(i)):
-						var pv: Vector3 = anim.track_get_key_value(i, k)
-						anim.track_set_key_value(i, k, drest + (pv - srest) * ratio)
 				else:
 					anim.remove_track(i)
+			# pass 2: joint-position retarget (see header comment)
+			var src_rot := {}   # source bone -> source rotation track idx
+			var src_pos := {}   # source bone -> source position track idx
+			var tgt_rot := {}   # source bone -> converted track idx in anim
+			for i in range(src_anim.get_track_count()):
+				var tp := src_anim.track_get_path(i)
+				if tp.get_subname_count() == 0:
+					continue
+				var bn := String(tp.get_subname(0))
+				if not map.has(bn):
+					continue
+				var tt := src_anim.track_get_type(i)
+				if tt == Animation.TYPE_ROTATION_3D:
+					src_rot[bn] = i
+				elif tt == Animation.TYPE_POSITION_3D:
+					src_pos[bn] = i
+			for i in range(anim.get_track_count()):
+				if anim.track_get_type(i) != Animation.TYPE_ROTATION_3D:
+					continue
+				var tp := anim.track_get_path(i)
+				if tp.get_subname_count() == 0:
+					continue
+				var bn := String(tp.get_subname(0))
+				if map_r.has(bn):
+					tgt_rot[map_r[bn]] = i
+			# records for every mapped bone (tracked or not: untracked
+			# intermediates still anchor their children at their own rest)
+			var recs := {}
+			for src_bn in map:
+				var si: int = ps.find_bone(src_bn)
+				var di: int = skel.find_bone(map[src_bn])
+				if si < 0 or di < 0:
+					continue
+				var kids: Array = []
+				for j in range(ps.get_bone_count()):
+					if ps.get_bone_parent(j) == si:
+						var cn := String(ps.get_bone_name(j))
+						if map.has(cn) and skel.find_bone(map[cn]) >= 0:
+							kids.append(cn)
+				recs[src_bn] = {"si": si, "di": di, "kids": kids, "tracked": src_rot.has(src_bn)}
+			var order: Array = recs.keys()
+			order.sort_custom(func(a: String, c: String) -> bool:
+				return _depth(ps, a) < _depth(ps, c))
+			# rest anchors for the root's translation scaling
+			var srest_w := Vector3.ZERO
+			var drest_w := Vector3.ZERO
+			var root_bn: String = order[0] if order.size() > 0 else ""
+			if root_bn != "":
+				srest_w = _src_joint_pos(ps, {}, {}, src_anim, recs[root_bn]["si"], 0.0)
+				drest_w = _joint_rest_pos(skel, recs[root_bn]["di"])
+				# drop every mapped bone's copied position track except the
+				# root: non-root bone positions come from the rig's own rest
+				# offsets, driven by rotations only. Keeping the source-scale
+				# values made playback teleport bones to source-frame
+				# positions (the flared-forearm look).
+				var drop := []
+				for i in range(anim.get_track_count()):
+					if anim.track_get_type(i) != Animation.TYPE_POSITION_3D:
+						continue
+					var tp := anim.track_get_path(i)
+					var bn2 := String(tp.get_subname(0)) if tp.get_subname_count() > 0 else ""
+					if bn2 != "" and recs.has(bn2) and bn2 != root_bn:
+						drop.push_back(i)
+				drop.sort()
+				drop.reverse()
+				for i in drop:
+					anim.remove_track(i)
+			for bn in order:
+				var rec: Dictionary = recs[bn]
+				var tti: int = tgt_rot[bn] if rec["tracked"] else -1
+				var n_keys := anim.track_get_key_count(tti) if tti >= 0 else 0
+				# source chain root-first, up to the skeleton's topmost ancestor
+				var s_chain: Array = []
+				var j: int = rec["si"]
+				while j >= 0:
+					s_chain.push_front(j)
+					j = ps.get_bone_parent(j)
+				# rig parent chain root-first (excludes the bone itself)
+				var t_chain_p: Array = []
+				var pj: int = skel.get_bone_parent(rec["di"])
+				while pj >= 0:
+					t_chain_p.push_front(pj)
+					pj = skel.get_bone_parent(pj)
+				for k in range(n_keys):
+					var t: float = anim.track_get_key_time(tti, k)
+					# source world rotation and position of this bone at t
+					var rs := Quaternion.IDENTITY
+					var sp := Vector3.ZERO
+					var bsi: int = rec["si"]
+					for sj in s_chain:
+						var jn := String(ps.get_bone_name(sj))
+						var org: Vector3 = (Vector3(src_anim.position_track_interpolate(src_pos[jn], t)) if src_pos.has(jn) else ps.get_bone_rest(sj).origin)
+						sp = sp + (rs * org)
+						if sj == bsi:
+							break
+						var loc: Quaternion
+						if src_rot.has(jn):
+							loc = Quaternion(src_anim.rotation_track_interpolate(src_rot[jn], t))
+						else:
+							loc = ps.get_bone_rest(sj).basis.get_rotation_quaternion()
+						rs = rs * loc
+					# rig playback state of the parent chain at t
+					var wq := Quaternion.IDENTITY
+					for tj in t_chain_p:
+						var pn := String(skel.get_bone_name(tj))
+						var ploc: Quaternion
+						if map_r.has(pn) and tgt_rot.has(map_r[pn]):
+							ploc = Quaternion(anim.rotation_track_interpolate(tgt_rot[map_r[pn]], t))
+						else:
+							ploc = skel.get_bone_rest(tj).basis.get_rotation_quaternion()
+						wq = wq * ploc
+					# solve this bone's world rotation
+					var world_q: Quaternion
+					if rec["kids"].is_empty():
+						# leaf: carry the source's world orientation over
+						world_q = rs
+					else:
+						var vs: Array = []
+						var us: Array = []
+						for cn in rec["kids"]:
+							var ci: int = ps.find_bone(cn)
+							var tci: int = skel.find_bone(map[cn])
+							var v: Vector3 = skel.get_bone_rest(tci).origin
+							var u: Vector3 = (_src_joint_pos(ps, src_rot, src_pos, src_anim, ci, t) - sp) * ratio
+							if v.length() < 0.0001 or u.length() < 0.0001:
+								continue
+							vs.append(v.normalized())
+							us.append(u.normalized())
+						if vs.size() == 1:
+							world_q = _swing(vs[0], us[0])
+						elif vs.size() > 1:
+							world_q = _horn(vs, us)
+						else:
+							world_q = rs
+						if not world_q.is_finite() or world_q.length() < 0.5:
+							world_q = rs
+					var local_q: Quaternion = (wq.inverse() * world_q) if not t_chain_p.is_empty() else world_q
+					if tti >= 0:
+						for kk in range(anim.track_get_key_count(tti)):
+							anim.track_set_key_value(tti, kk, local_q)
+				# root translation: re-anchor at the rig's own rest height so
+				# the body neither sinks nor floats (keys at their own times)
+				if bn == root_bn and src_pos.has(bn):
+					var pos_tti := -1
+					for i in range(anim.get_track_count()):
+						var tp := anim.track_get_path(i)
+						if anim.track_get_type(i) == Animation.TYPE_POSITION_3D and tp.get_subname_count() > 0 and String(tp.get_subname(0)) == map[bn]:
+							pos_tti = i
+							break
+					if pos_tti >= 0:
+						for k in range(anim.track_get_key_count(pos_tti)):
+							var t: float = anim.track_get_key_time(pos_tti, k)
+							var anchored: Vector3 = drest_w + (_src_joint_pos(ps, src_rot, src_pos, src_anim, recs[bn]["si"], t) - srest_w) * ratio
+							anim.track_set_key_value(pos_tti, k, anchored)
 			anim.loop_mode = Animation.LOOP_LINEAR if wanted[clip] else Animation.LOOP_NONE
 			if lib.has_animation(clip):
 				lib.remove_animation(clip)

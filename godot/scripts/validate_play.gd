@@ -186,59 +186,49 @@ func _run() -> void:
 	chk(n_vis > 0, "move tiles paint on the floor at hunt start (per-action overlay)")
 	var btn0: String = String(play.mode_btns[0].text)
 	chk(btn0.contains("×"), "action buttons carry per-action tile counts (" + btn0.replace("\n", " / ") + ")")
-	# world-space retarget: carrying the source rest through the L/M map must
-	# rebuild the target's world rest for every mapped bone (arms on axis)
+	# joint-position retarget: the mapped idle must put the rig's arm segments
+	# where the pack puts its own (forearm hanging down, not flared out;
+	# Steve's Dec 21 report)
 	var UAL := load("res://scripts/ual_retarget.gd")
 	var pack_inst: Node = (load("res://animation/UAL1_Standard.glb") as PackedScene).instantiate()
 	var ps2: Skeleton3D = UAL._find_skel(pack_inst)
-	var pet: Node3D = null
+	var pa2: AnimationPlayer = UAL._find_anim(pack_inst)
+	var pet2: Node3D = null
 	for b in G.busters:
 		if b.name == "Peter":
-			pet = b.node
-	var skel2: Skeleton3D = UAL._find_skel(pet) if pet != null else null
-	if ps2 != null and skel2 != null:
-		var swr: Dictionary = UAL._world_rests(ps2)
-		var twr: Dictionary = UAL._world_rests(skel2)
-		var order: Array = []
-		for i in range(ps2.get_bone_count()):
-			if UAL.BONE_MAP.has(String(ps2.get_bone_name(i))) and skel2.find_bone(UAL.BONE_MAP[String(ps2.get_bone_name(i))]) >= 0:
-				order.append(i)
-		order.sort_custom(func(a: int, c: int) -> bool:
-			var da: int = 0
-			var j := a
-			while ps2.get_bone_parent(j) >= 0:
-				j = ps2.get_bone_parent(j)
-				da += 1
-			var dc: int = 0
-			var k := c
-			while ps2.get_bone_parent(k) >= 0:
-				k = ps2.get_bone_parent(k)
-				dc += 1
-			return da < dc)
-		var newt := {}
-		var bad := 0
-		for i in order:
-			var bname := String(ps2.get_bone_name(i))
-			var di: int = skel2.find_bone(UAL.BONE_MAP[bname])
-			var sp: int = ps2.get_bone_parent(i)
-			var dp: int = skel2.get_bone_parent(di)
-			var parent_w: Quaternion = Quaternion.IDENTITY
-			if sp >= 0:
-				var spname := String(ps2.get_bone_name(sp))
-				parent_w = newt[spname] if newt.has(spname) else (twr[dp] if dp >= 0 else Quaternion.IDENTITY)
-			var wd_p: Quaternion = twr[dp] if dp >= 0 else Quaternion.IDENTITY
-			var ws_p: Quaternion = swr[sp] if sp >= 0 else Quaternion.IDENTITY
-			var L: Quaternion = wd_p.inverse() * ws_p
-			var M: Quaternion = twr[di].inverse() * swr[i]
-			var src_local: Quaternion = ps2.get_bone_rest(i).basis.get_rotation_quaternion()
-			var w: Quaternion = parent_w * L * src_local * M.inverse()
-			newt[bname] = w
-			if w.angle_to(twr[di]) > 0.02:
-				bad += 1
-		chk(order.size() >= 20 and bad == 0, "retarget world-rest map lands on the rig frame (%d mapped bones, %d off)" % [order.size(), bad])
-	else:
-		chk(false, "retarget world-rest map: pack or squad skeleton missing")
+			pet2 = b.node
+	var skel2: Skeleton3D = UAL._find_skel(pet2) if pet2 != null else null
+	var arm_ok := false
+	var arm_note := "pack or squad skeleton missing"
+	if ps2 != null and skel2 != null and pa2 != null:
+		var res2: Dictionary = UAL.retarget(pet2, ["res://animation/UAL1_Standard.glb"], {"Idle": true})
+		if res2.get("added", 0) >= 1:
+			var ap2: AnimationPlayer = UAL._find_anim(pet2)
+			var anim2: Animation = ap2.get_animation("ual/Idle")
+			var src2: Animation = pa2.get_animation("Idle")
+			var se: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("lowerarm_l"), 0.0)
+			var sh: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("hand_l"), 0.0)
+			var sd: Vector3 = (sh["p"] - se["p"]).normalized()
+			var te: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Elbow"), 0.0)
+			var th: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Wrist"), 0.0)
+			var td: Vector3 = (th["p"] - te["p"]).normalized()
+			var ang: float = rad_to_deg(td.angle_to(sd))
+			# upper arm direction too, plus the arm hangs down and keeps the
+			# rig's own length (a correct retarget copies segment directions,
+			# not lengths)
+			var ts_: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Shoulder"), 0.0)
+			var ss_: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("upperarm_l"), 0.0)
+			var se_: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("lowerarm_l"), 0.0)
+			var tud: Vector3 = (te["p"] - ts_["p"]).normalized()
+			var sud: Vector3 = (se_["p"] - ss_["p"]).normalized()
+			var uang: float = rad_to_deg(tud.angle_to(sud))
+			var hang_ok: bool = th["p"].y < ts_["p"].y
+			var arm_len: float = (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Elbow")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Shoulder"))).length() + (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Wrist")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Elbow"))).length()
+			var stretch_rel: float = (th["p"] - ts_["p"]).length() / maxf(arm_len, 0.0001)
+			arm_ok = ang < 15.0 and uang < 20.0 and hang_ok and stretch_rel < 1.15
+			arm_note = "forearm %.1f deg, upper arm %.1f deg, hang %s, stretch %.2f" % [ang, uang, "ok" if hang_ok else "UP", stretch_rel]
 	pack_inst.free()
+	chk(arm_ok, "mapped idle puts the forearm where the pack does (" + arm_note + ")")
 	# UI pass 4: comm window, bounded fading status line, bar breathing room
 	var logpnl: Panel = play.get("log_bg")
 	chk(logpnl != null and play.get("comm_chip") != null and play.get("comm_name") != null and play.get("comm_latest") != null, "comm window header present (chip, name, latest report)")
