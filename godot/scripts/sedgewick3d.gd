@@ -45,22 +45,12 @@ var framing_anchor: Node3D   # node the camera fit and backdrop park behind (the
 
 func _ready() -> void:
 	_spawn_cast()
-	# Dunc's painting carries the furniture now, so the 3D prop sprites that
-	# doubled it are retired; the scene file keeps them for a one-line restore.
-	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
-		get_node(prop_name).visible = false
-	# The backdrop quad becomes Dunc's painting on a camera-facing screen:
-	# sized and aimed per frame in _place_backdrop, uv-windowed once here.
-	var screen: MeshInstance3D = $Backdrop
-	var pmat: StandardMaterial3D = screen.get_surface_override_material(0)
-	pmat.albedo_texture = load(BACKDROP_TEX)
-	pmat.uv1_scale = Vector3(PAINTING_U1 - PAINTING_U0, PAINTING_V1 - PAINTING_V0, 1.0)
-	pmat.uv1_offset = Vector3(PAINTING_U0, PAINTING_V0, 0.0)
-	# The 3D floor goes invisible except for the shadows it catches, so the
-	# cast grounds directly onto the painted floor.
-	var catcher := ShaderMaterial.new()
-	catcher.shader = load("res://shaders/shadow_catcher.gdshader")
-	$Floor.material_override = catcher
+	# Real-room build (Steve, Dec 21): the ballroom is true geometry now -
+	# Dunc's parquet tile as the visible, lit floor and his wall band as a
+	# fixed back wall - so the cast stands IN the room and the camera pull
+	# recedes honestly by construction. The camera-glued painting screen
+	# and the invisible shadow-catcher floor are both retired.
+	_build_room()
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-55, -25, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -213,48 +203,53 @@ const LOCKED_V0 := 0.28
 const LOCKED_V1 := 0.62
 
 func _place_backdrop(cam: Camera3D) -> void:
-	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
-	var cp: Vector3 = cam.global_position
-	var dir: Vector3 = -cam.global_transform.basis.z
-	var paabb: AABB = _merged_aabb(framing_anchor)
-	var d_cast: float = (paabb.get_center() - cp).length()
-	var d: float = d_cast + SCREEN_SETBACK
-	var screen: MeshInstance3D = $Backdrop
-	var mesh := screen.mesh as QuadMesh
-	var hh: float = d * half_v * SCREEN_MARGIN
-	var hw: float = hh * (1600.0 / 900.0)
-	mesh.size = Vector2(hw * 2.0, hh * 2.0)
-	var t: float = deg_to_rad(get_meta("cam_aim_deg", 0.0))
-	screen.global_position = cp + dir * d
-	# Backdrop parallax: a screen glued to the frustum reads as the cast
-	# deflating in front of a frozen painting (Steve, Dec 20 PM). The window
-	# starts as a close-up at cast scale and breathes open to the painting's
-	# full edges as the framing pulls back, so the room zooms out WITH the
-	# camera instead of sitting frozen behind a shrinking cast.
-	var e: float = clampf((get_meta("cam_pitch", PITCH_DEG) - PITCH_DEG) / (PULL_PITCH_DEG - PITCH_DEG), 0.0, 1.0)
-	var u0: float = lerpf(LOCKED_U0, 0.0, e)
-	var u1: float = lerpf(LOCKED_U1, 1.0, e)
-	var v0: float = lerpf(LOCKED_V0, 0.0, e)
-	var v1: float = lerpf(LOCKED_V1, 1.0, e)
-	var pm2: StandardMaterial3D = screen.get_surface_override_material(0)
-	pm2.uv1_scale = Vector3(u1 - u0, v1 - v0, 1.0)
-	pm2.uv1_offset = Vector3(u0, v0, 0.0)
-	# face the camera exactly: +z column = -dir, y column = UP orthogonalized
-	screen.global_transform.basis = Basis(Vector3(1, 0, 0), Vector3(0, cos(t), -sin(t)), Vector3(0, sin(t), cos(t)))
+	# The room is real geometry now, so there is no per-frame backdrop work;
+	# this keeps only the cast lean that used to ride along (the play slice
+	# still calls it every frame, and the pull loop keeps its calls).
 	_apply_cast_pitch(cam)
-	if _backdrop_prints:
-		print("[sedgewick3d] screen: %.1f x %.1f, %.1f behind the cast, aim %.1f deg" % [hw * 2.0, hh * 2.0, SCREEN_SETBACK, rad_to_deg(t)])
 
-# The rigs lean back into the camera's live depression so we read faces and
-# proton packs instead of crowns; the lean tracks the aim through the pull.
-func _unhandled_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key and key.pressed and not key.echo and key.keycode == KEY_T:
-		var steps: Array[float] = [0.4, 0.6, 0.8, 1.0]
-		var i: int = steps.find(CHAR_PITCH_FACTOR)
-		CHAR_PITCH_FACTOR = steps[(i + 1) % steps.size()]
-		print("[sedgewick3d] lean factor -> %.1f" % CHAR_PITCH_FACTOR)
-		_apply_cast_pitch($Camera3D)
+# Real-room build (Steve, Dec 21): Dunc's separate ballroom elements become
+# actual geometry - the parquet tile as a lit floor that takes real shadows,
+# the wall band as a fixed vertical back wall - and the iso furniture props
+# stand on the real floor again.
+const WALL_Z := -3.6          # wall stands ~1 unit behind the board's back row
+const WALL_W := 20.0          # covers the play slice's pan range with margin
+const WALL_H := 4.0           # the pull reveal reads its lower ~2.2 units
+const WALL_BAND_TEX := "res://assets/ballroom/ballroom-wall-band.png"
+const BAND_TILE_W := 9.3333   # one horizontal repeat of the band, in units
+
+func _build_room() -> void:
+	# Floor: the scene's parquet tile stops being an invisible shadow
+	# catcher and becomes the visible, lit ground; real shadows land on it.
+	$Floor.material_override = null
+	# Back wall: the retired camera-screen quad reborn as a fixed vertical
+	# wall. No glue, no tilt, no per-frame repositioning.
+	var wall: MeshInstance3D = $Backdrop
+	var wmesh := wall.mesh as QuadMesh
+	wmesh.size = Vector2(WALL_W, WALL_H)
+	wall.global_position = Vector3(0.0, WALL_H * 0.5, WALL_Z)
+	var wmat: StandardMaterial3D = wall.get_surface_override_material(0)
+	wmat.albedo_texture = load(WALL_BAND_TEX)
+	wmat.uv1_scale = Vector3(WALL_W / BAND_TILE_W, 1.0, 1.0)
+	wmat.uv1_offset = Vector3.ZERO
+	# Furniture: tables flank the back line, a palm holds the right corner,
+	# and Dunc's stage-piano sits stage-left against the wall.
+	var tbl_l := get_node("PropBanquetL") as Sprite3D
+	tbl_l.position = Vector3(-3.2, 0.478, -3.1)
+	tbl_l.visible = true
+	var tbl_r := get_node("PropBanquetR") as Sprite3D
+	tbl_r.position = Vector3(3.2, 0.478, -3.1)
+	tbl_r.visible = true
+	var palm := get_node("PropPalm") as Sprite3D
+	palm.position = Vector3(4.6, 0.49, -2.95)
+	palm.visible = true
+	var stage := Sprite3D.new()
+	stage.texture = load("res://assets/ballroom/stage-piano.png")
+	stage.pixel_size = 0.00184
+	stage.position = Vector3(-4.9, 1.025, -3.2)
+	stage.name = "PropStage"
+	add_child(stage)
+
 func _apply_cast_pitch(cam: Camera3D) -> void:
 	for node: Node3D in _cast_nodes():
 
