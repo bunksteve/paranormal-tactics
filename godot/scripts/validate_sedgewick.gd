@@ -21,6 +21,7 @@ func _process(_d: float) -> bool:
 	if frames < 385:
 		return false
 	fails_total += _hold_checks()
+	fails_total += _camera_dressing_checks()
 	if OS.get_environment("FO_FORCE_PLAY") == "1":
 		scene.get_node("Play").begin_play(scene, true)
 		fails_total += _play_framing_checks()
@@ -115,6 +116,50 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 			print("PASS %s fully in frame (%s)" % [it[0], label])
 		else:
 			print("FAIL %s off-frame (%s)" % [it[0], label]); fails += 1
+	return fails
+
+# Camera dressing (Steve, Dec 21): scroll zoom + Q/W orbit around the fit's
+# aim pivot. The gate solves the real play fit, then drives zoom and orbit to
+# their clamps and requires the camera to stay inside the set (never below
+# the wall tops while outside the room footprint) with the board pivot still
+# framed.
+func _camera_dressing_checks() -> int:
+	var fails := 0
+	var play: Node = scene.get_node_or_null("Play")
+	if play == null:
+		print("FAIL camera dressing: no Play node"); return 1
+	var cam: Camera3D = scene.get_node("Camera3D")
+	scene._solve_fit_box(cam, scene.PULL_PITCH_DEG, play._board_box(), 0.06, 0.10, 0.08)
+	var fit_tf: Transform3D = cam.global_transform
+	var pivot: Vector3 = play._board_box().get_center()
+	pivot.z -= 1.8
+	play.cam_pivot = pivot
+	play.cam_fit_tf = fit_tf
+	play.cam_dressed = true
+	for z in [0.45, 1.0, 1.6]:
+		play.zoom_factor = z
+		play.orbit_yaw = 0.0
+		cam.global_transform = play._apply_camera_dressing(fit_tf)
+		var o: Vector3 = cam.global_position
+		var ok: bool = o.y > 0.5 and (o.y >= 6.6 or (absf(o.x) <= 7.5 and o.z > -8.6 and o.z < 7.1))
+		var pf: float = scene._project_frac(cam, pivot)
+		if ok and pf > 0.0 and pf < 1.0:
+			print("PASS camera dressing zoom %.2f inside the set (cam %.1f %.1f %.1f)" % [z, o.x, o.y, o.z])
+		else:
+			print("FAIL camera dressing zoom %.2f (cam %.1f %.1f %.1f, pivot frac %.2f)" % [z, o.x, o.y, o.z, pf]); fails += 1
+	play.zoom_factor = 1.6
+	for sgn in [-1.0, 1.0]:
+		play.orbit_yaw = sgn * play._max_yaw()
+		cam.global_transform = play._apply_camera_dressing(fit_tf)
+		var o2: Vector3 = cam.global_position
+		var ok2: bool = o2.y > 0.5 and (o2.y >= 6.6 or (absf(o2.x) <= 7.5 and o2.z > -8.6 and o2.z < 7.1))
+		var pf2: float = scene._project_frac(cam, pivot)
+		if ok2 and pf2 > 0.0 and pf2 < 1.0:
+			print("PASS camera dressing orbit %.0f deg inside the set (cam %.1f %.1f %.1f)" % [rad_to_deg(absf(play.orbit_yaw)), o2.x, o2.y, o2.z])
+		else:
+			print("FAIL camera dressing orbit (cam %.1f %.1f %.1f, pivot frac %.2f)" % [o2.x, o2.y, o2.z, pf2]); fails += 1
+	play.zoom_factor = 1.0
+	play.orbit_yaw = 0.0
 	return fails
 
 func _locked_checks() -> int:
