@@ -242,47 +242,65 @@ func _place_backdrop(cam: Camera3D) -> void:
 	# slice still calls it every frame, and the hold loop keeps its calls).
 	_apply_cast_pitch(cam)
 
-# Atlas room mesh (built from the World Labs Atlas posed RGBD Steve shot):
-# baked furniture, real parquet under the cast, stage front about 4 units
-# behind the board's back row, the whole board seated on the baked parquet.
-const ATLAS_ROOM_SCENE := "res://assets/ballroom/atlas_room.glb"
-# The Atlas render captured the parquet strip by the stage wall; the floor in
-# front of the board continues as Dunc's parquet tile, world-triplanar and
-# tinted toward the capture's warm read (the render's frustum ends there -
-# more Atlas views extend it).
+# The real ballroom (Steve's modeled environment, Dec 21): a true 3D room with
+# modeled wall panels, columns, the stage with grand piano and drums, arched
+# windows onto the night city, and a full parquet floor already at y=0.
+# Replaces the Atlas depth-bake bridge entirely.
+const ROOM_SCENE := "res://assets/ballroom_v2/ballroom_map.glb"
+const TABLE_SET_SCENE := "res://assets/ballroom_v2/banquet_table_set.glb"
+# The model ships rough placeholder materials (the team's texture pass is in
+# flight), so the dance floor keeps Dunc's parquet tile, world-triplanar and
+# tinted the way the slice already read, until that pass lands.
 const CARPET_TILE_TEX := "res://assets/ballroom/ballroom-parquet-floor-tile-1024.png"
 const CARPET_UV_SCALE := 0.75   # parquet repeats per unit; the plank-size knob
-const CARPET_TINT := Color(1.44, 1.6, 1.95)  # matched to the capture's near-edge wood  # lifts Dunc's tile toward the capture's warmth
+const CARPET_TINT := Color(1.44, 1.6, 1.95)
 
 func _build_room() -> void:
 	$Backdrop.queue_free()
 	$Floor.queue_free()
-	var room: Node3D = (load(ATLAS_ROOM_SCENE) as PackedScene).instantiate()
-	room.name = "AtlasRoom"
+	var room: Node3D = (load(ROOM_SCENE) as PackedScene).instantiate()
+	room.name = "AtlasRoom"   # the gate keys on this node name
 	add_child(room)
-	var mnodes := room.find_children("*", "MeshInstance3D", true, false)
-	if mnodes.size() > 0:
-		var mesh_node: MeshInstance3D = mnodes[0]
-		var mat := mesh_node.mesh.surface_get_material(0)
-		if mat is StandardMaterial3D:
-			(mat as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	# carpet continuation where the Atlas frustum ends
-	var ext := MeshInstance3D.new()
-	ext.name = "CarpetExtend"
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(14.0, 8.3)
-	ext.mesh = pm
-	var em := StandardMaterial3D.new()
-	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	em.albedo_texture = load(CARPET_TILE_TEX)
-	em.albedo_color = CARPET_TINT
-	em.uv1_triplanar = true
-	em.uv1_world_triplanar = true
-	em.uv1_scale = Vector3.ONE * CARPET_UV_SCALE
-	em.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	ext.material_override = em
-	ext.position = Vector3(0.0, -0.004, 2.05)
-	add_child(ext)
+	_apply_parquet(room)
+	_place_tables()
+
+func _apply_parquet(room: Node3D) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(CARPET_TILE_TEX)
+	mat.albedo_color = CARPET_TINT
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE * CARPET_UV_SCALE
+	mat.roughness = 0.9
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	for node in room.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = node
+		for s in range(mi.mesh.get_surface_count()):
+			var sm := mi.mesh.surface_get_material(s)
+			if sm and sm.resource_name == "Parquet_Honey_Oak":
+				mi.set_surface_override_material(s, mat)
+
+# Tables ring the dance floor, per the model's measured layout: along the back
+# windows wall, down the east wall, and along the west wall south of the stage
+# (the stage block runs x -9.0..-4.7, z -8.0..-0.55).
+func _place_tables() -> void:
+	var set_scene: PackedScene = load(TABLE_SET_SCENE)
+	var spots: Array = [
+		[Vector3(-3.0, 0, -7.3), 0.0],
+		[Vector3(1.0, 0, -7.3), PI],
+		[Vector3(5.0, 0, -7.3), 0.0],
+		[Vector3(6.9, 0, -4.8), PI * 0.5],
+		[Vector3(6.9, 0, -1.2), -PI * 0.5],
+		[Vector3(6.9, 0, 2.4), PI * 0.5],
+		[Vector3(-6.9, 0, 2.0), -PI * 0.5],
+		[Vector3(-6.9, 0, 5.2), PI * 0.5],
+	]
+	for i in range(spots.size()):
+		var t: Node3D = set_scene.instantiate()
+		t.name = "BanquetTable%d" % (i + 1)
+		t.position = spots[i][0]
+		t.rotation.y = spots[i][1]
+		add_child(t)
 
 func _apply_cast_pitch(cam: Camera3D) -> void:
 	for node: Node3D in _cast_nodes():

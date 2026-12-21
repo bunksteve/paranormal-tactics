@@ -86,8 +86,8 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 		print("PASS %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x])
 	else:
 		print("FAIL %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x]); fails += 1
-	# Atlas room (Steve, Dec 21): the room is a fixed 3D mesh with real
-	# depth; the cast must stand on its floor and inside the baked parquet.
+	# Ballroom model (Steve, Dec 21): the room is a fixed 3D mesh with real
+	# depth; the cast must stand on its floor and inside the parquet.
 	var roomn: Node = scene.get_node_or_null("AtlasRoom")
 	var room_ok: bool = roomn != null and (roomn as Node3D).find_children("*", "MeshInstance3D", true, false).size() > 0
 	var paabb2: AABB = scene._merged_aabb(scene.peter)
@@ -95,9 +95,9 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 	var no_sections: bool = scene.get_node_or_null("WallSection0") == null
 	var no_band: bool = scene.get_node_or_null("WallBand") == null
 	if room_ok and ground_ok:
-		print("PASS %s atlas room fixed in scene, cast grounded on its floor" % label)
+		print("PASS %s ballroom model fixed in scene, cast grounded on its floor" % label)
 	else:
-		print("FAIL %s atlas room/cast placement (room %s, cast at %.2f %.2f %.2f)" % [label, room_ok, paabb2.position.x, paabb2.position.y, paabb2.position.z]); fails += 1
+		print("FAIL %s ballroom model/cast placement (room %s, cast at %.2f %.2f %.2f)" % [label, room_ok, paabb2.position.x, paabb2.position.y, paabb2.position.z]); fails += 1
 	if label == "pull" and no_sections and no_band:
 		print("PASS pull final frame carries no band or section magenta")
 	elif label == "pull":
