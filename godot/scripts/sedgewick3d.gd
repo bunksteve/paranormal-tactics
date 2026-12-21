@@ -202,48 +202,39 @@ func _apply_cam(cam: Camera3D, s: float, t: float, p: float) -> void:
 # Dunc's painting is the frame: a camera-facing screen at native aspect,
 # sized to cover the whole frustum plus margin, parked just behind the cast.
 # No wall band, no sections, no magenta anywhere near the final frame.
-# Steve Dec 20 PM: the locked 35-degree framing still read as the cast
-# towering over a dollhouse room. The painting now STARTS zoomed in at cast
-# scale (the central wall: stage edge, windows, tables, the wall/floor line)
-# and breathes out to the full room as the camera pulls back - the zoom-out
-# IS the pull (painted content shrinks ~2.9x across it, the cast ~3.4x).
-const LOCKED_U0 := 0.315
-const LOCKED_U1 := 0.685
-const LOCKED_V0 := 0.28
-const LOCKED_V1 := 0.62
+# Steve Dec 20 PM, second attempt: the painting is a REAL wall - vertical,
+# fixed in the room, static texture. No billboard tilt (that is what skewed
+# it last time), no screen-glue, no uv animation. The camera move is real,
+# so now the wall obeys the same perspective as the cast: the locked shot
+# crops it to a close-up by geometry alone and it recedes with the camera
+# like everything else. WALL_WIDTH is sized with room for the play slice's
+# side-to-side framing too.
+const WALL_WIDTH := 15.0
+var _wall_done := false
+var _wall_pos: Vector3
 
 func _place_backdrop(cam: Camera3D) -> void:
-	var half_v: float = tan(deg_to_rad(cam.fov) * 0.5)
-	var cp: Vector3 = cam.global_position
-	var dir: Vector3 = -cam.global_transform.basis.z
 	var paabb: AABB = _merged_aabb(framing_anchor)
-	var d_cast: float = (paabb.get_center() - cp).length()
-	var d: float = d_cast + SCREEN_SETBACK
+	var ac: Vector3 = paabb.get_center()
+	if not _wall_done:
+		var xform: Transform3D = cam.global_transform
+		_solve_fit(cam, PITCH_DEG, HEIGHT_FRAC, FEET_FRAC)
+		var cp0: Vector3 = cam.global_position
+		var dir0: Vector3 = -cam.global_transform.basis.z
+		cam.global_transform = xform
+		_wall_pos = cp0 + dir0 * ((ac - cp0).length() + SCREEN_SETBACK)
+		_wall_done = true
 	var screen: MeshInstance3D = $Backdrop
 	var mesh := screen.mesh as QuadMesh
-	var hh: float = d * half_v * SCREEN_MARGIN
-	var hw: float = hh * (1600.0 / 900.0)
-	mesh.size = Vector2(hw * 2.0, hh * 2.0)
-	var t: float = deg_to_rad(get_meta("cam_aim_deg", 0.0))
-	screen.global_position = cp + dir * d
-	# Backdrop parallax: a screen glued to the frustum reads as the cast
-	# deflating in front of a frozen painting (Steve, Dec 20 PM). The window
-	# starts as a close-up at cast scale and breathes open to the painting's
-	# full edges as the framing pulls back, so the room zooms out WITH the
-	# camera instead of sitting frozen behind a shrinking cast.
-	var e: float = clampf((get_meta("cam_pitch", PITCH_DEG) - PITCH_DEG) / (PULL_PITCH_DEG - PITCH_DEG), 0.0, 1.0)
-	var u0: float = lerpf(LOCKED_U0, 0.0, e)
-	var u1: float = lerpf(LOCKED_U1, 1.0, e)
-	var v0: float = lerpf(LOCKED_V0, 0.0, e)
-	var v1: float = lerpf(LOCKED_V1, 1.0, e)
+	mesh.size = Vector2(WALL_WIDTH, WALL_WIDTH / ASPECT)
+	screen.global_position = _wall_pos
+	screen.global_transform.basis = Basis()
 	var pm2: StandardMaterial3D = screen.get_surface_override_material(0)
-	pm2.uv1_scale = Vector3(u1 - u0, v1 - v0, 1.0)
-	pm2.uv1_offset = Vector3(u0, v0, 0.0)
-	# face the camera exactly: +z column = -dir, y column = UP orthogonalized
-	screen.global_transform.basis = Basis(Vector3(1, 0, 0), Vector3(0, cos(t), -sin(t)), Vector3(0, sin(t), cos(t)))
+	pm2.uv1_scale = Vector3(PAINTING_U1 - PAINTING_U0, PAINTING_V1 - PAINTING_V0, 1.0)
+	pm2.uv1_offset = Vector3(PAINTING_U0, PAINTING_V0, 0.0)
 	_apply_cast_pitch(cam)
 	if _backdrop_prints:
-		print("[sedgewick3d] screen: %.1f x %.1f, %.1f behind the cast, aim %.1f deg" % [hw * 2.0, hh * 2.0, SCREEN_SETBACK, rad_to_deg(t)])
+		print("[sedgewick3d] wall: %.1f x %.1f vertical at z %.2f" % [WALL_WIDTH, WALL_WIDTH / ASPECT, _wall_pos.z])
 
 # The rigs lean back into the camera's live depression so we read faces and
 # proton packs instead of crowns; the lean tracks the aim through the pull.
