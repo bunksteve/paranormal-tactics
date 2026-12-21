@@ -27,8 +27,8 @@ func _pitch(cam: Camera3D) -> float:
 	var to_feet := -cam.global_position
 	return rad_to_deg(atan2(-to_feet.y, Vector2(to_feet.x, to_feet.z).length()))
 
-const PROPS_LOCKED := ["PropBanquetL", "PropBanquetR"]   # in the locked cinematic frame
-const PROPS_PULL := ["PropBanquetL", "PropBanquetR", "PropPalm"]   # full room view; stage + far dressing may poke in from the edges
+const PROPS_LOCKED := []   # 3D props retired: Dunc's painting carries the furniture
+const PROPS_PULL := []
 
 func _grounded_checks(fails: int, label: String, props: Array) -> int:
 	var peter: Node3D = scene.peter
@@ -82,34 +82,31 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 		print("PASS %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x])
 	else:
 		print("FAIL %s cast lean-back %.1f deg (want %.1f)" % [label, scene.peter.rotation_degrees.x, want_x]); fails += 1
-	# Real room (Steve, Dec 21): the wall is fixed geometry at WALL_Z - no
-	# glue, no tilt - and the frame must fit it at its own plane; the floor
-	# is the lit parquet, no longer a shadow catcher; no band or section
-	# magenta anywhere.
-	var walln: MeshInstance3D = scene.get_node("Backdrop")
+	# Hero screen must cover the whole frustum, sit behind the cast, and the
+	# floor must be the shadow catcher; no band or section magenta anywhere.
+	var screenn: MeshInstance3D = scene.get_node("Backdrop")
 	var half_v2: float = tan(deg_to_rad(cam.fov) * 0.5)
 	var cp2: Vector3 = cam.global_position
-	var wmesh2 := walln.mesh as QuadMesh
-	var pose_ok: bool = absf(walln.global_position.z - scene.WALL_Z) < 0.001 \
-		and absf(walln.global_position.y - scene.WALL_H * 0.5) < 0.001 \
-		and walln.global_transform.basis == Basis.IDENTITY \
-		and wmesh2.size == Vector2(scene.WALL_W, scene.WALL_H)
-	var dfloor: float = cp2.z - scene.WALL_Z
-	var hw2: float = dfloor * half_v2 * scene.ASPECT
-	var pitch2: float = rad_to_deg(asin(clampf(cam.global_transform.basis.z.y, -1.0, 1.0)))   # basis.z points behind a pitched-down cam
-	var y_top: float = cp2.y - dfloor * tan(deg_to_rad(maxf(pitch2 - rad_to_deg(half_v2), 0.01)))
-	var cover_ok: bool = hw2 <= scene.WALL_W * 0.5 + 0.001 and y_top <= scene.WALL_H + 0.001
-	var floor_ok: bool = scene.get_node("Floor").material_override == null
+	var paabb2: AABB = scene._merged_aabb(scene.peter)
+	var d_cast2: float = (paabb2.get_center() - cp2).length()
+	var d2: float = d_cast2 + scene.SCREEN_SETBACK
+	var sm: QuadMesh = screenn.mesh
+	var hh2: float = d2 * half_v2
+	var hw2: float = hh2 * scene.ASPECT
+	var cover_ok: bool = sm.size.x >= hw2 * 2.0 * 0.999 and sm.size.y >= hh2 * 2.0 * 0.999
+	var behind_ok: bool = (screenn.global_position - cp2).length() > d_cast2
+	var fmat: Material = scene.get_node("Floor").material_override
+	var catcher_ok: bool = fmat is ShaderMaterial and "shadow_to_opacity" in (fmat as ShaderMaterial).shader.code
 	var no_sections: bool = scene.get_node_or_null("WallSection0") == null
 	var no_band: bool = scene.get_node_or_null("WallBand") == null
-	if pose_ok and cover_ok:
-		print("PASS %s wall is fixed real geometry, frame fits it at its plane" % label)
+	if cover_ok and behind_ok:
+		print("PASS %s hero screen covers the frame (%.1f x %.1f at %.1f behind the cast)" % [label, sm.size.x, sm.size.y, d2 - d_cast2])
 	else:
-		print("FAIL %s wall pose/coverage (pose %s, hw %.1f, top %.1f)" % [label, pose_ok, hw2, y_top]); fails += 1
-	if floor_ok:
-		print("PASS %s floor is the lit parquet (real room)" % label)
+		print("FAIL %s hero screen gap (size %s, d %.1f)" % [label, sm.size, d2]); fails += 1
+	if catcher_ok:
+		print("PASS %s floor is an invisible shadow catcher" % label)
 	else:
-		print("FAIL %s floor is not the lit parquet" % label); fails += 1
+		print("FAIL %s floor is not a shadow catcher" % label); fails += 1
 	if label == "pull" and no_sections and no_band:
 		print("PASS pull final frame carries no band or section magenta")
 	elif label == "pull":
