@@ -161,6 +161,7 @@ func begin_play(root_node: Node3D, force := false) -> void:
 	# this snap the play camera inherits whatever fit the intro left behind,
 	# and the cast can slide out of frame (Steve's Dec 21 screenshots).
 	root.framing_anchor = proxy
+	root.lean_override = 0.0   # play stands the cast upright in the real room
 	root._solve_fit_box(cam, root.PULL_PITCH_DEG, _board_box(), 0.06, 0.10, 0.08)
 	_build_hud()
 	_reset_game()

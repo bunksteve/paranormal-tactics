@@ -308,6 +308,11 @@ func _place_tables() -> void:
 		t.rotation.y = spots[i][1]
 		add_child(t)
 
+# Lean override: <0 rides CHAR_PITCH_FACTOR (the locked card lean); the play
+# slice sets 0.0 so the 3D cast stands upright on the floor, XCOM-style
+# (Steve, Dec 21: "the angle of the GBs are now off in the 3D space").
+var lean_override := -1.0
+
 func _apply_cast_pitch(cam: Camera3D) -> void:
 	for node: Node3D in _cast_nodes():
 
@@ -316,7 +321,8 @@ func _apply_cast_pitch(cam: Camera3D) -> void:
 		var dep: float = rad_to_deg(atan2(-to_mid.y, Vector2(to_mid.x, to_mid.z).length()))
 		var yaw: float = node.rotation.y
 		var target: float = SLIMER_HOVER if node == slimer else 0.0
-		node.rotation = Vector3(-deg_to_rad(dep * CHAR_PITCH_FACTOR), yaw, 0.0)
+		var factor := lean_override if lean_override >= 0.0 else CHAR_PITCH_FACTOR
+		node.rotation = Vector3(-deg_to_rad(dep * factor), yaw, 0.0)
 		# relative re-seat: the lean swings the rig's lowest point, so land it
 		# back on the target from the measured world AABB (never _ground, which
 		# assumes a fresh spawn at y=0 and drifts when re-applied)

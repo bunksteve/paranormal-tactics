@@ -212,6 +212,14 @@ func _play_framing_checks() -> int:
 		print("PASS play board corners in frame (x %.3f y %.3f from center)" % [worst_x, worst_y])
 	else:
 		print("FAIL play board corners out of frame (x %.3f y %.3f from center)" % [worst_x, worst_y]); fails += 1
+	var lean_worst := 0.0
+	for b in scene.get_node("Play").cast_nodes():
+		lean_worst = maxf(lean_worst, absf(rad_to_deg(b.rotation.x)))
+		var fp: float = (cam.unproject_position(b.global_position) / vp).y
+	if lean_worst < 2.0:
+		print("PASS play cast upright (worst lean %.2f deg)" % lean_worst)
+	else:
+		print("FAIL play cast leaning %.2f deg (want upright)" % lean_worst); fails += 1
 	for b in scene.get_node("Play").cast_nodes():
 		var fp: float = (cam.unproject_position(b.global_position) / vp).y
 		if fp > 0.2 and fp < 0.95:
