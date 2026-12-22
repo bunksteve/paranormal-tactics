@@ -560,38 +560,74 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts
 # its basecolor JPEG shredded mid-file (the normal + metalRough PNGs survived,
 # re-pointed), so PROVISIONAL_WAND_MATERIAL flat-shades it in the squad's
 # gunmetal recolor until Dunc re-exports with intact textures.
-const PROVISIONAL_WAND_MATERIAL := true
+const PROVISIONAL_WAND_MATERIAL := false
 const WAND_SCENE := "res://models/proton_wand_v3.glb"
 # [hand bone, grip distance down the bone]: Winston's rig has no wrist bones,
 # so his wand rides the forearm leaf (palm sits ~0.17 down the bone).
-const WAND_HAND := {"Peter": ["R_Wrist", 0.03], "Ray": ["L_Wrist", 0.03], "Egon": ["R_Wrist", 0.03], "Winston": ["R_Elbow", 0.17]}
+const WAND_HAND := {"Peter": ["R_Elbow", "R_Wrist", 0.03], "Ray": ["L_Elbow", "L_Wrist", 0.03], "Egon": ["R_Elbow", "R_Wrist", 0.03], "Winston": ["R_Elbow", "R_Elbow", 0.17]}
 # The squad rigs carry the source mocap's own baked wand geometry (weighted to
 # prop bones bone_24..bone_31, hanging static at the right hip); collapse it so
 # the new wand is the only one.
 const WAND_OLD_BONES := ["bone_24", "bone_25", "bone_26", "bone_27", "bone_28", "bone_29", "bone_30", "bone_31"]
 
+# Poses where the forearm line reads wrong: Peter's crossed-arms idle leaves
+# the forearm pointing across the chest, so the wand hangs down-forward there
+# instead of spearing out sideways. Keys are converted (ual/) clip names.
+const WAND_TIP_OVERRIDE := {"ual/Idle_FoldArms_Loop": Vector3(0.0, -1.0, 0.35)}
+
+static func update_wand(n: Node3D) -> void:
+	if not n.has_meta("wand"):
+		return
+	var wand: Node3D = n.get_meta("wand")
+	if not is_instance_valid(wand):
+		return
+	var skel: Skeleton3D = _find_skel(n)
+	if skel == null:
+		return
+	var fbi: int = skel.find_bone(String(n.get_meta("wand_forearm")))
+	var abi: int = skel.find_bone(String(n.get_meta("wand_anchor")))
+	if fbi < 0 or abi < 0:
+		return
+	var dir: Vector3 = (skel.global_transform.basis * skel.get_bone_global_pose(fbi).basis.y).normalized()
+	var cur := ""
+	var ap: AnimationPlayer = _find_anim(n)
+	if ap != null:
+		cur = String(ap.current_animation)
+	if cur != "" and WAND_TIP_OVERRIDE.has(cur):
+		dir = (n.global_transform.basis * WAND_TIP_OVERRIDE[cur]).normalized()
+	var up := Vector3.UP
+	if absf(dir.dot(up)) > 0.98:
+		up = Vector3.RIGHT
+	var pos: Vector3 = skel.global_transform * skel.get_bone_global_pose(abi).origin + dir * float(n.get_meta("wand_grip"))
+	wand.global_transform = Transform3D(Basis.looking_at(dir, up), pos)
+
 static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	var cfg: Array = WAND_HAND.get(buster_name, [])
 	if cfg.is_empty():
 		return false
-	var hand_bone: String = cfg[0]
+	var f_bone: String = cfg[0]
+	var a_bone: String = cfg[1]
 	var skel: Skeleton3D = _find_skel(n)
-	if skel == null or skel.find_bone(hand_bone) < 0:
+	if skel == null or skel.find_bone(f_bone) < 0 or skel.find_bone(a_bone) < 0:
 		return false
-	if skel.has_node("wand_socket"):
+	if n.has_meta("wand"):
 		return true
 	var ps: PackedScene = load(WAND_SCENE)
 	if ps == null:
 		return false
-	var ba := BoneAttachment3D.new()
-	ba.name = "wand_socket"
-	ba.bone_name = hand_bone
-	skel.add_child(ba)
 	var wand: Node3D = ps.instantiate()
-	ba.add_child(wand)
-	# Wand -Z (tip) rides the hand bone's +Y (down the fingers), grip a hair
-	# past the wrist joint; same constant for both hands.
-	wand.transform = Transform3D(Basis(Quaternion(Vector3(1, 0, 0), deg_to_rad(90.0))), Vector3(0, cfg[1], 0))
+	wand.name = "wand_prop"
+	n.add_child(wand)
+	wand.top_level = true
+	# The wand is NOT pinned to a hand bone: update_wand() re-aims it every
+	# frame along the forearm line (elbow bone's +Y), grip just past the
+	# anchor joint. The hand's finger axis flips skyward during the walk
+	# cycle, which is what pointed the wand at the ceiling.
+	n.set_meta("wand", wand)
+	n.set_meta("wand_forearm", f_bone)
+	n.set_meta("wand_anchor", a_bone)
+	n.set_meta("wand_grip", cfg[2])
+	update_wand(n)
 	if PROVISIONAL_WAND_MATERIAL:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(0.24, 0.25, 0.27)

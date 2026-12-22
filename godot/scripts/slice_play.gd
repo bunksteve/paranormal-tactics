@@ -273,6 +273,7 @@ func _build_world() -> void:
 		var ap: AnimationPlayer = root._find_anim(n)
 		if ap:
 			var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS, {"legs_rest": true})
+			_damp_spine(ap, UalRetarget._find_skel(n), "ual/Fixing_Kneeling", 0.5)
 			if wired.get("added", 0) > 0:
 				n.set_meta("walk_anim", UalRetarget.native_clip(ap))
 				ap.play("ual/Idle_Loop")
@@ -289,6 +290,7 @@ func _build_world() -> void:
 		if pwired.get("added", 0) > 0:
 			root.peter.set_meta("ual_wired", true)
 			root.peter.set_meta("walk_anim", UalRetarget.native_clip(pap))
+			_damp_spine(pap, UalRetarget._find_skel(root.peter), "ual/Fixing_Kneeling", 0.5)
 			_wire_ual_restore(pap, root.peter)
 	UalRetarget.attach_wand(root.peter, "Peter")
 	if pap and pap.has_animation("ual/Idle_FoldArms_Loop"):
@@ -1521,6 +1523,29 @@ func _on_ual_finished(anim_name: StringName, ap: AnimationPlayer, n: Node3D) -> 
 	if String(anim_name).begins_with("ual/") and String(anim_name) != _idle_clip_for(n):
 		_pose_idle_node(n)
 
+# The pack's kneel-and-reach pose folds the torso about twice as far as a
+# natural kneel on these short-limbed rigs (head down at chest height, which
+# Steve read as "bent in half"). Blend the spine's local rotations halfway
+# back toward rest for that clip; the neck stays free so he still looks down
+# at what he is inspecting.
+func _damp_spine(ap: AnimationPlayer, skel: Skeleton3D, clip: String, f: float) -> void:
+	if ap == null or skel == null or not ap.has_animation(clip):
+		return
+	var a: Animation = ap.get_animation(clip)
+	for sb in ["Spine1", "Spine2", "Spine3"]:
+		var bi: int = skel.find_bone(sb)
+		if bi < 0:
+			continue
+		var rest_q: Quaternion = skel.get_bone_rest(bi).basis.get_rotation_quaternion()
+		for ti in range(a.get_track_count()):
+			if a.track_get_type(ti) != Animation.TYPE_ROTATION_3D:
+				continue
+			if not String(a.track_get_path(ti)).ends_with(":" + sb):
+				continue
+			for k in range(a.track_get_key_count(ti)):
+				var q: Quaternion = a.track_get_key_value(ti, k)
+				a.track_set_key_value(ti, k, rest_q.slerp(q, f))
+
 func _pose_for_action(bi: int, action: String) -> void:
 	var clip := ""
 	match action:
@@ -1665,6 +1690,8 @@ func _start_shake(n: int) -> void:
 func _process(dt: float) -> void:
 	if not playing:
 		return
+	for b in G.busters:
+		UalRetarget.update_wand(b.node)
 	if status_ttl > 0.0:
 		status_ttl = maxf(0.0, status_ttl - dt)
 		status_label.modulate.a = minf(status_label.modulate.a, maxf(0.0, status_ttl / 2.0))

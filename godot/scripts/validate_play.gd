@@ -330,11 +330,12 @@ func _run() -> void:
 		var bname: String = String(b.name)
 		var bnode: Node3D = b.node
 		var bskel: Skeleton3D = UalRetarget._find_skel(bnode)
-		var ba: BoneAttachment3D = (bskel.get_node("wand_socket") as BoneAttachment3D) if (bskel != null and bskel.has_node("wand_socket")) else null
-		var ok := ba != null
+		if bnode != null:
+			UalRetarget.update_wand(bnode)
+		var ok: bool = bnode != null and bnode.has_meta("wand")
 		var min_y := 999.0
-		if ba != null:
-			var st: Array = [ba]
+		if ok:
+			var st: Array = [bnode.get_meta("wand")]
 			while not st.is_empty():
 				var cn: Node = st.pop_back()
 				if cn is MeshInstance3D:
