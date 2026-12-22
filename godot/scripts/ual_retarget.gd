@@ -643,6 +643,23 @@ static func update_wand(n: Node3D) -> void:
 	elif cur in ["Interact", "Kneel", "Yes"]:
 		var act_dir := (char_basis * Vector3(side * 0.32, 0.16, 0.93).normalized()).normalized()
 		dir = sock_dir.lerp(act_dir, 0.75).normalized()
+	# Two-handed stances (Idle / Aim): run the barrel straight from the rear grip
+	# (hand_wand_socket) through the front support hand (hand_support_target), so the
+	# forward barrel sits dead centre in the support palm (Steve: "hands don't quite
+	# hold the barrels"). Only when the support hand is ahead of the grip along the
+	# barrel (>= 8 cm) and within a natural two-hand span.
+	if cur in ["Idle", "Aim"]:
+		var sup_path: NodePath = n.get_meta("wand_support", NodePath())
+		var support: Node3D = n.get_node_or_null(sup_path) if sup_path != NodePath() else null
+		if support == null:
+			support = _find_socket(n, "hand_support_target")
+			if support != null:
+				n.set_meta("wand_support", support.get_path())
+		if support != null:
+			var to_support: Vector3 = support.global_position - socket.global_position
+			var span := to_support.length()
+			if span > 0.08 and span < 0.40:
+				dir = to_support / span
 	var up := Vector3.UP
 	if absf(dir.dot(up)) > 0.98:
 		up = Vector3.RIGHT
