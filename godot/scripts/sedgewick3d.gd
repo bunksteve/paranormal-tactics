@@ -8,10 +8,12 @@ const PITCH_DEG := 35.0      # Court-locked camera elevation
 const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
-const SLIMER_SCALE := 0.8    # Steve: Slimer reads a touch big; tune here
+const SLIMER_SCALE := 0.63   # Dunc's authored height for Slimer v2 (cast v2)
 var CHAR_PITCH_FACTOR := 0.8  # lean-back fraction of the camera depression so faces and packs read, not crowns (Steve Dec 20 ~1:48 AM); T cycles it live for the second-opinion session
 const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
 const PULL_PITCH_DEG := 55.0   # reveal target: XCOM-style back-iso (Steve's Dec 20 ref shot)
+const UalRetarget := preload("res://scripts/ual_retarget.gd")
+const UAL_PACKS := ["res://animation/UAL1_Standard.glb", "res://animation/UAL2_Standard.glb"]
 const PULL_HEIGHT_FRAC := 0.125  # Steve Dec 20 ~1:48 AM: "scale could come up a touch" (was 0.10)  # busters ~10% of frame, per the ref
 const PULL_FEET_FRAC := 0.64   # seats the composition low so the wall props stay framed
 const PULL_HOLD_FRAMES := 25   # hold the locked shot ~0.4s before pulling
@@ -65,7 +67,16 @@ func _ready() -> void:
 	_place_backdrop($Camera3D)   # first pass leans the cast into the aim
 	_fit_camera()                # re-solve framing on the leaned geometry
 	_place_backdrop($Camera3D)
-	_play_looped(_find_anim(peter))
+	var pap: AnimationPlayer = _find_anim(peter)
+	if pap and not peter.has_meta("ual_wired"):
+		var pwired: Dictionary = UalRetarget.retarget(peter, UAL_PACKS, {"Idle_Loop": true}, {"legs_rest": true})
+		if pwired.get("added", 0) > 0:
+			peter.set_meta("ual_wired", true)
+			pap.play("ual/Idle_Loop")
+		else:
+			_play_looped(pap)
+	else:
+		_play_looped(pap)
 	var ap2: AnimationPlayer = _find_anim(slimer)
 	if ap2:
 		ap2.speed_scale = 0.5 # Slimer's walk reads as a hover bob; slow it
@@ -537,19 +548,38 @@ func _project_xy(cam: Camera3D, wp: Vector3) -> Vector2:
 	return Vector2(0.5 + 0.5 * (local.x / depth) / (half_v * aspect), 0.5 - 0.5 * (local.y / depth) / half_v)
 
 func _merged_aabb(n: Node) -> AABB:
+	# The v2 cast rigs (Dunc's Dec 22 delivery) bind their skinned meshes in the
+	# skeleton's own unit space while the node chain carries a corrective scale
+	# (~0.0059), so MeshInstance.get_aabb() * global_transform under-measures a
+	# rigged character by ~100x. Measure the skeleton's bone rests instead; a
+	# mesh's static bounds are only trusted when it has no skeleton above it
+	# (props like the trap placeholder).
 	var out := AABB()
 	var first := true
 	var stack: Array = [n]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
-		if cur is MeshInstance3D:
-			var mi := cur as MeshInstance3D
-			var box: AABB = mi.global_transform * mi.get_aabb()
-			if first:
-				out = box
+		if cur is Skeleton3D:
+			var sk := cur as Skeleton3D
+			for bi in range(sk.get_bone_count()):
+				var bp: Vector3 = (sk.global_transform * sk.get_bone_global_rest(bi)).origin
+				var pad := AABB(bp - Vector3(0.14, 0.14, 0.14), Vector3(0.28, 0.28, 0.28))
+				out = pad if first else out.merge(pad)
 				first = false
-			else:
-				out = out.merge(box)
+			continue
+		if cur is MeshInstance3D:
+			var skinned := false
+			var up: Node = cur.get_parent()
+			while up != null:
+				if up is Skeleton3D or (up is MeshInstance3D and (up as MeshInstance3D).skin != null):
+					skinned = true
+					break
+				up = up.get_parent()
+			if not skinned:
+				var mi := cur as MeshInstance3D
+				var box: AABB = mi.global_transform * mi.get_aabb()
+				out = box if first else out.merge(box)
+				first = false
 		for c in cur.get_children():
 			stack.append(c)
 	return out

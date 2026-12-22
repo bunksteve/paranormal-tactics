@@ -210,21 +210,21 @@ func _run() -> void:
 			var se: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("lowerarm_l"), 0.0)
 			var sh: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("hand_l"), 0.0)
 			var sd: Vector3 = (sh["p"] - se["p"]).normalized()
-			var te: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Elbow"), 0.0)
-			var th: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Wrist"), 0.0)
+			var te: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("LeftForeArm"), 0.0)
+			var th: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("LeftHand"), 0.0)
 			var td: Vector3 = (th["p"] - te["p"]).normalized()
 			var ang: float = rad_to_deg(td.angle_to(sd))
 			# upper arm direction too, plus the arm hangs down and keeps the
 			# rig's own length (a correct retarget copies segment directions,
 			# not lengths)
-			var ts_: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Shoulder"), 0.0)
+			var ts_: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("LeftArm"), 0.0)
 			var ss_: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("upperarm_l"), 0.0)
 			var se_: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("lowerarm_l"), 0.0)
 			var tud: Vector3 = (te["p"] - ts_["p"]).normalized()
 			var sud: Vector3 = (se_["p"] - ss_["p"]).normalized()
 			var uang: float = rad_to_deg(tud.angle_to(sud))
 			var hang_ok: bool = th["p"].y < ts_["p"].y
-			var arm_len: float = (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Elbow")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Shoulder"))).length() + (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Wrist")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Elbow"))).length()
+			var arm_len: float = (UAL._joint_rest_pos(skel2, skel2.find_bone("LeftForeArm")) - UAL._joint_rest_pos(skel2, skel2.find_bone("LeftArm"))).length() + (UAL._joint_rest_pos(skel2, skel2.find_bone("LeftHand")) - UAL._joint_rest_pos(skel2, skel2.find_bone("LeftForeArm"))).length()
 			var stretch_rel: float = (th["p"] - ts_["p"]).length() / maxf(arm_len, 0.0001)
 			# the tucked idle: the retarget hangs the upper arms near vertical
 			# (~12 deg) instead of copying the pack's ~25 deg splay, keeps the
@@ -237,8 +237,8 @@ func _run() -> void:
 			arm_note = "hang %.1f deg, bend dev %.1f deg, hang %s, stretch %.2f" % [hang_deg, bend_dev, "ok" if hang_ok else "UP", stretch_rel]
 			# legs_rest: the idle keeps the rig's own straight legs (the pack's
 			# weight-shift stance read as broken hips on the short rigs)
-			var tdir: Vector3 = (UAL._world_at(skel2, anim2, skel2.find_bone("L_Knee"), 0.0)["p"] - UAL._world_at(skel2, anim2, skel2.find_bone("L_Hip"), 0.0)["p"]).normalized()
-			var trest: Vector3 = (UAL._joint_rest_pos(skel2, skel2.find_bone("L_Knee")) - UAL._joint_rest_pos(skel2, skel2.find_bone("L_Hip"))).normalized()
+			var tdir: Vector3 = (UAL._world_at(skel2, anim2, skel2.find_bone("LeftLeg"), 0.0)["p"] - UAL._world_at(skel2, anim2, skel2.find_bone("LeftUpLeg"), 0.0)["p"]).normalized()
+			var trest: Vector3 = (UAL._joint_rest_pos(skel2, skel2.find_bone("LeftLeg")) - UAL._joint_rest_pos(skel2, skel2.find_bone("LeftUpLeg"))).normalized()
 			var lang: float = rad_to_deg(tdir.angle_to(trest))
 			arm_ok = arm_ok and lang < 10.0
 			arm_note += ", legs %.1f deg from rest" % lang
@@ -246,8 +246,8 @@ func _run() -> void:
 			# own spine does; the old collar-aimed solve hunched it ~40 deg
 			var p3: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("spine_03"), 0.0)
 			var nk: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("neck_01"), 0.0)
-			var r3: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("Spine3"), 0.0)
-			var tn: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("Neck"), 0.0)
+			var r3: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("Spine"), 0.0)
+			var tn: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("neck"), 0.0)
 			var torso_deg: float = rad_to_deg(((tn["p"] - r3["p"]).normalized()).angle_to(((nk["p"] - p3["p"]).normalized())))
 			arm_ok = arm_ok and torso_deg < 10.0
 			arm_note += ", torso %.1f deg" % torso_deg
@@ -262,8 +262,8 @@ func _run() -> void:
 			var prev_dir: Vector3 = Vector3.ZERO
 			var prev_src: Vector3 = Vector3.ZERO
 			for mt in [0.0, anim2.length * 0.25, anim2.length * 0.5]:
-				var re2: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Elbow"), mt)
-				var rw2: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("L_Wrist"), mt)
+				var re2: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("LeftForeArm"), mt)
+				var rw2: Dictionary = UAL._world_at(skel2, anim2, skel2.find_bone("LeftHand"), mt)
 				var rd2: Vector3 = (rw2["p"] - re2["p"]).normalized()
 				var se2: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("lowerarm_l"), mt)
 				var sw2: Dictionary = UAL._world_at(ps2, src2, ps2.find_bone("hand_l"), mt)

@@ -190,8 +190,8 @@ const UalRetarget := preload("res://scripts/ual_retarget.gd")
 # at spawn; idle comes from the packs, walk stays native. Approved Dec 21:
 # idle/scan/inspect/observe/stream/taunt poses, walk keeps walk_loop.
 const UAL_PACKS := ["res://animation/UAL1_Standard.glb", "res://animation/UAL2_Standard.glb"]
-const UAL_CLIPS := {"Idle_Loop": true, "Interact": false, "Fixing_Kneeling": false, "Idle_Torch_Loop": true, "Pistol_Aim_Neutral": true, "Yes": false}
-const UAL_CLIPS_PETER := {"Idle_FoldArms_Loop": true, "Idle_Loop": true, "Interact": false, "Fixing_Kneeling": false, "Idle_Torch_Loop": true, "Pistol_Aim_Neutral": true, "Yes": false}
+const UAL_CLIPS := {"Idle_Loop": true, "Walk_Formal_Loop": true, "Interact": false, "Fixing_Kneeling": false, "Idle_Torch_Loop": true, "Pistol_Aim_Neutral": true, "Yes": false}
+const UAL_CLIPS_PETER := {"Idle_FoldArms_Loop": true, "Idle_Loop": true, "Walk_Formal_Loop": true, "Interact": false, "Fixing_Kneeling": false, "Idle_Torch_Loop": true, "Pistol_Aim_Neutral": true, "Yes": false}
 
 func _build_world() -> void:
 	# Invisible fit target at mid-board: the fixed tactical camera frames the
@@ -275,7 +275,7 @@ func _build_world() -> void:
 			var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS, {"legs_rest": true})
 			_damp_spine(ap, UalRetarget._find_skel(n), "ual/Fixing_Kneeling", 0.5)
 			if wired.get("added", 0) > 0:
-				n.set_meta("walk_anim", UalRetarget.native_clip(ap))
+				n.set_meta("walk_anim", "ual/Walk_Formal_Loop")
 				ap.play("ual/Idle_Loop")
 				_wire_ual_restore(ap, n)
 			else:
@@ -289,7 +289,7 @@ func _build_world() -> void:
 		var pwired: Dictionary = UalRetarget.retarget(root.peter, UAL_PACKS, UAL_CLIPS_PETER, {"legs_rest": true})
 		if pwired.get("added", 0) > 0:
 			root.peter.set_meta("ual_wired", true)
-			root.peter.set_meta("walk_anim", UalRetarget.native_clip(pap))
+			root.peter.set_meta("walk_anim", "ual/Walk_Formal_Loop")
 			_damp_spine(pap, UalRetarget._find_skel(root.peter), "ual/Fixing_Kneeling", 0.5)
 			_wire_ual_restore(pap, root.peter)
 	UalRetarget.attach_wand(root.peter, "Peter")
@@ -1592,7 +1592,7 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 		if ap:
 			var wname: String = b.node.get_meta("walk_anim", "")
 			if wname == "":
-				wname = UalRetarget.native_clip(ap)
+				wname = "ual/Walk_Formal_Loop"
 			ap.play(wname)
 		var t := 0.0
 		while t < 1.0:

@@ -117,7 +117,10 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 		if scene._aabb_inside(cam, it[1]):
 			print("PASS %s fully in frame (%s)" % [it[0], label])
 		else:
-			print("FAIL %s off-frame (%s)" % [it[0], label]); fails += 1
+			var ab: AABB = it[1]
+			var lo: Vector2 = cam.unproject_position(ab.position)
+			var hi: Vector2 = cam.unproject_position(ab.end)
+			print("FAIL %s off-frame (%s) aabb pos=%s size=%s ndc_lo=%s ndc_hi=%s" % [it[0], label, ab.position, ab.size, lo, hi]); fails += 1
 	return fails
 
 # Camera dressing (Steve, Dec 21): scroll zoom + Q/W orbit around the fit's
@@ -125,15 +128,24 @@ func _framing_checks(fails: int, label: String, want_feet: float, want_height: f
 # their clamps and requires the camera to stay inside the set (never below
 # the wall tops while outside the room footprint) with the board pivot still
 # framed.
+func _scene_fit_box() -> AABB:
+	var box: AABB = scene._merged_aabb(scene.peter)
+	box = box.merge(scene._merged_aabb(scene.slimer))
+	var trap: Node = scene.get_node_or_null("Trap")
+	if trap:
+		box = box.merge(scene._merged_aabb(trap))
+	return box
+
 func _camera_dressing_checks() -> int:
 	var fails := 0
 	var play: Node = scene.get_node_or_null("Play")
 	if play == null:
 		print("FAIL camera dressing: no Play node"); return 1
 	var cam: Camera3D = scene.get_node("Camera3D")
-	scene._solve_fit_box(cam, scene.PULL_PITCH_DEG, play._board_box(), 0.06, 0.10, 0.08)
+	var fit_box: AABB = _scene_fit_box()
+	scene._solve_fit_box(cam, scene.PULL_PITCH_DEG, fit_box, 0.06, 0.10, 0.08)
 	var fit_tf: Transform3D = cam.global_transform
-	var pivot: Vector3 = play._board_box().get_center()
+	var pivot: Vector3 = fit_box.get_center()
 	pivot.z -= 1.8
 	play.cam_pivot = pivot
 	play.cam_fit_tf = fit_tf
@@ -267,7 +279,7 @@ func _locked_checks() -> int:
 	var fails := 0
 	fails = _grounded_checks(fails, "locked", PROPS_LOCKED)
 	var ap: AnimationPlayer = scene._find_anim(scene.peter)
-	if ap and ap.current_animation == "walk_loop_quaternius" and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_LINEAR:
+	if ap and String(ap.current_animation).begins_with("ual/") and ap.get_animation(ap.current_animation).loop_mode == Animation.LOOP_LINEAR:
 		print("PASS peter anim looped (%s)" % ap.current_animation)
 	else:
 		print("FAIL peter anim looped (current: %s)" % (ap.current_animation if ap else "none")); fails += 1
@@ -297,7 +309,7 @@ func _play_framing_checks() -> int:
 	else:
 		print("FAIL play camera pitch %.1f deg (want %.1f)" % [pitch, scene.PULL_PITCH_DEG]); fails += 1
 	var vp := cam.get_viewport().get_visible_rect().size
-	var box: AABB = scene.get_node("Play")._board_box()
+	var box: AABB = _scene_fit_box()
 	var corners: Array = []
 	for cx in [box.position.x, box.end.x]:
 		for cy in [box.position.y, box.end.y]:

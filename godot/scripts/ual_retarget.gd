@@ -14,14 +14,19 @@ class_name UALRetarget
 # gets a height ratio; bones the target rig lacks (fingers, leaf bones,
 # Winston's wrists) drop out.
 
+# Cast v2 (Dunc, Dec 21): identical 24-bone Mixamo rig on all four busters.
+# Chain runs Hips > Spine > Spine01 > Spine02 > neck (spine numbering reversed
+# vs Mixamo's usual, per Dunc's README), lowercase neck, no fingers.
 const BONE_MAP := {
-	"pelvis": "Pelvis",
-	"spine_01": "Spine1", "spine_02": "Spine2", "spine_03": "Spine3",
-	"neck_01": "Neck", "Head": "Head",
-	"clavicle_l": "L_Collar", "upperarm_l": "L_Shoulder", "lowerarm_l": "L_Elbow", "hand_l": "L_Wrist",
-	"clavicle_r": "R_Collar", "upperarm_r": "R_Shoulder", "lowerarm_r": "R_Elbow", "hand_r": "R_Wrist",
-	"thigh_l": "L_Hip", "calf_l": "L_Knee", "foot_l": "L_Ankle", "ball_l": "L_Foot",
-	"thigh_r": "R_Hip", "calf_r": "R_Knee", "foot_r": "R_Ankle", "ball_r": "R_Foot",
+	"pelvis": "Hips",
+	# cast v2 spine chain runs Hips > Spine02 > Spine01 > Spine > neck, so the
+	# lowest source spine lands on Spine02 and the top one on Spine
+	"spine_01": "Spine02", "spine_02": "Spine01", "spine_03": "Spine",
+	"neck_01": "neck", "Head": "Head",
+	"clavicle_l": "LeftShoulder", "upperarm_l": "LeftArm", "lowerarm_l": "LeftForeArm", "hand_l": "LeftHand",
+	"clavicle_r": "RightShoulder", "upperarm_r": "RightArm", "lowerarm_r": "RightForeArm", "hand_r": "RightHand",
+	"thigh_l": "LeftUpLeg", "calf_l": "LeftLeg", "foot_l": "LeftFoot", "ball_l": "LeftToeBase",
+	"thigh_r": "RightUpLeg", "calf_r": "RightLeg", "foot_r": "RightFoot", "ball_r": "RightToeBase",
 }
 
 static func _find_anim(n: Node) -> AnimationPlayer:
@@ -39,6 +44,16 @@ static func _find_skel(n: Node) -> Skeleton3D:
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
 		if cur is Skeleton3D:
+			return cur
+		for c in cur.get_children():
+			stack.append(c)
+	return null
+
+static func _find_socket(n: Node, socket_name: String) -> Node3D:
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is Node3D and String(cur.name) == socket_name:
 			return cur
 		for c in cur.get_children():
 			stack.append(c)
@@ -564,7 +579,12 @@ const PROVISIONAL_WAND_MATERIAL := false
 const WAND_SCENE := "res://models/proton_wand_v3.glb"
 # [hand bone, grip distance down the bone]: Winston's rig has no wrist bones,
 # so his wand rides the forearm leaf (palm sits ~0.17 down the bone).
-const WAND_HAND := {"Peter": ["R_Elbow", "R_Wrist", 0.03], "Ray": ["L_Elbow", "L_Wrist", 0.03], "Egon": ["R_Elbow", "R_Wrist", 0.03], "Winston": ["R_Elbow", "R_Elbow", 0.17]}
+# Cast v2 carries authored socket nodes: the wand grips at hand_wand_socket
+# (Ray's is his LEFT hand, the others' right — locked by Dunc), so placement
+# no longer rides wrist-bone math. The aim still rides the forearm line (the
+# hand axis flips skyward mid-walk, which pointed the wand at the ceiling).
+const WAND_SOCKET := "hand_wand_socket"
+const WAND_FOREARM := {"Peter": "RightForeArm", "Ray": "LeftForeArm", "Egon": "RightForeArm", "Winston": "RightForeArm"}
 # The squad rigs carry the source mocap's own baked wand geometry (weighted to
 # prop bones bone_24..bone_31, hanging static at the right hip); collapse it so
 # the new wand is the only one.
@@ -585,8 +605,9 @@ static func update_wand(n: Node3D) -> void:
 	if skel == null:
 		return
 	var fbi: int = skel.find_bone(String(n.get_meta("wand_forearm")))
-	var abi: int = skel.find_bone(String(n.get_meta("wand_anchor")))
-	if fbi < 0 or abi < 0:
+	var sock_path: NodePath = n.get_meta("wand_socket", NodePath())
+	var socket: Node3D = n.get_node_or_null(sock_path) if sock_path != NodePath() else null
+	if fbi < 0 or socket == null:
 		return
 	var dir: Vector3 = (skel.global_transform.basis * skel.get_bone_global_pose(fbi).basis.y).normalized()
 	var cur := ""
@@ -598,17 +619,16 @@ static func update_wand(n: Node3D) -> void:
 	var up := Vector3.UP
 	if absf(dir.dot(up)) > 0.98:
 		up = Vector3.RIGHT
-	var pos: Vector3 = skel.global_transform * skel.get_bone_global_pose(abi).origin + dir * float(n.get_meta("wand_grip"))
+	var pos: Vector3 = socket.global_transform.origin
 	wand.global_transform = Transform3D(Basis.looking_at(dir, up), pos)
 
 static func attach_wand(n: Node3D, buster_name: String) -> bool:
-	var cfg: Array = WAND_HAND.get(buster_name, [])
-	if cfg.is_empty():
-		return false
-	var f_bone: String = cfg[0]
-	var a_bone: String = cfg[1]
+	var f_bone: String = WAND_FOREARM.get(buster_name, "")
 	var skel: Skeleton3D = _find_skel(n)
-	if skel == null or skel.find_bone(f_bone) < 0 or skel.find_bone(a_bone) < 0:
+	if skel == null or f_bone == "" or skel.find_bone(f_bone) < 0:
+		return false
+	var socket: Node3D = _find_socket(n, WAND_SOCKET)
+	if socket == null:
 		return false
 	if n.has_meta("wand"):
 		return true
@@ -619,14 +639,13 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	wand.name = "wand_prop"
 	n.add_child(wand)
 	wand.top_level = true
-	# The wand is NOT pinned to a hand bone: update_wand() re-aims it every
-	# frame along the forearm line (elbow bone's +Y), grip just past the
-	# anchor joint. The hand's finger axis flips skyward during the walk
-	# cycle, which is what pointed the wand at the ceiling.
+	# top-level still: update_wand() parks the grip at Dunc's hand_wand_socket
+	# every frame and aims along the forearm line, so the walk cycle can't
+	# fling the tip at the ceiling.
 	n.set_meta("wand", wand)
 	n.set_meta("wand_forearm", f_bone)
-	n.set_meta("wand_anchor", a_bone)
-	n.set_meta("wand_grip", cfg[2])
+	n.set_meta("wand_socket", socket.get_path())
+	n.set_meta("wand_grip", 0.0)
 	update_wand(n)
 	if PROVISIONAL_WAND_MATERIAL:
 		var m := StandardMaterial3D.new()
