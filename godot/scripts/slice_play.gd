@@ -146,6 +146,30 @@ var help_rtl: RichTextLabel
 var overlay_dim: ColorRect
 var overlay_panel: PanelContainer
 var overlay_rtl: RichTextLabel
+# Duncan UI final bundle references
+var top_bar: Panel
+var top_funds_lbl: Label
+var top_turn_lbl: Label
+var top_dist_icon: TextureRect
+var top_dist_lbl: Label
+var obj_panel: Panel
+var squad_card: Panel
+var squad_thumbs: Array = []
+var squad_thumb_frames: Array = []
+var card_portrait: TextureRect
+var card_tape_lbl: Label
+var card_name_lbl: Label
+var card_role_lbl: Label
+var card_ap_pips: Array = []
+var card_ap_lbl: Label
+var card_heat_img: TextureRect
+var card_heat_lbl: Label
+var card_trap_lbl: Label
+var mode_btn_icons: Array = []
+var mode_btn_titles: Array = []
+var mode_btn_subs: Array = []
+var end_turn_btn: TextureButton
+var hint_panel: Panel
 
 # ---------------------------------------------------------------- world
 func begin_play(root_node: Node3D, force := false) -> void:
@@ -1914,7 +1938,7 @@ func _process(dt: float) -> void:
 		if lbl != "":
 			tip_label.text = lbl
 			var sc_f: float = maxf(ui.scale.x, 0.5)
-			var ui_pos := mpos / sc_f
+			var ui_pos := (mpos - ui.position) / sc_f
 			tip_bg.position = ui_pos + Vector2(14, 18)
 			tip_label.position = ui_pos + Vector2(20, 21)
 			tip_bg.size = Vector2(22.0 + lbl.length() * 7.8, 24)
@@ -1967,28 +1991,36 @@ func _tex(p: String) -> Texture2D:
 		_tex_cache[p] = load(p)
 	return _tex_cache[p]
 
-func _mk_panel(pos: Vector2, size: Vector2, gold_header := false) -> Panel:
+const UI_DIR := "res://assets/ui/"
+const BUSTER_FULL_NAMES := {
+	"Peter": "PETER VENKMAN",
+	"Ray": "RAY STANTZ",
+	"Egon": "EGON SPENGLER",
+	"Winston": "WINSTON ZEDDEMORE",
+}
+const BUSTER_LAST_NAMES := {
+	"Peter": "VENKMAN",
+	"Ray": "STANTZ",
+	"Egon": "SPENGLER",
+	"Winston": "ZEDDEMORE",
+}
+
+func _sb_tex(file_name: String, m: int = 24) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = _tex(UI_DIR + file_name)
+	sb.texture_margin_left = m
+	sb.texture_margin_top = m
+	sb.texture_margin_right = m
+	sb.texture_margin_bottom = m
+	return sb
+
+func _mk_panel(pos: Vector2, size: Vector2, style_file: String = "panel_normal.png", margin: int = 26) -> Panel:
 	var pnl := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.045, 0.075, 0.92)
-	sb.set_corner_radius_all(6)
-	sb.border_width_top = 1
-	sb.border_width_bottom = 1
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_color = Color(0.45, 0.38, 0.18, 0.5)
-	pnl.add_theme_stylebox_override("panel", sb)
+	pnl.add_theme_stylebox_override("panel", _sb_tex(style_file, margin))
 	pnl.position = pos
 	pnl.size = size
 	pnl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(pnl)
-	if gold_header:
-		var strip := ColorRect.new()
-		strip.color = Color(0.72, 0.57, 0.18, 1.0)
-		strip.position = Vector2(0, 0)
-		strip.size = Vector2(size.x, 22)
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pnl.add_child(strip)
 	return pnl
 
 func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
@@ -1998,24 +2030,32 @@ func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 	b.size = size
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 11)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.12, 0.18, 0.92)
-	sb.set_corner_radius_all(4)
-	sb.border_width_top = 1
-	sb.border_width_bottom = 1
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_color = Color(0.55, 0.45, 0.2, 0.8)
-	b.add_theme_stylebox_override("normal", sb)
-	var sb2: StyleBoxFlat = sb.duplicate()
-	sb2.bg_color = Color(0.17, 0.21, 0.3, 0.95)
-	b.add_theme_stylebox_override("hover", sb2)
-	b.add_theme_stylebox_override("pressed", sb2)
-	b.add_theme_color_override("font_color", Color(0.91, 0.84, 0.62))
-	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
-	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.95, 0.75))
+	b.add_theme_stylebox_override("normal", _sb_tex("button_normal.png", 18))
+	b.add_theme_stylebox_override("hover", _sb_tex("button_hover.png", 18))
+	b.add_theme_stylebox_override("pressed", _sb_tex("button_selected.png", 18))
+	b.add_theme_stylebox_override("disabled", _sb_tex("button_disabled.png", 18))
+	b.add_theme_color_override("font_color", Color("#EEF2F2"))
+	b.add_theme_color_override("font_hover_color", Color("#F2C230"))
+	b.add_theme_color_override("font_pressed_color", Color("#38D6E8"))
 	b.pressed.connect(cb)
 	return b
+
+func _select_buster_idx(idx: int) -> void:
+	if busy or G.mode == "over":
+		return
+	if idx >= 0 and idx < G.busters.size():
+		G.sel = idx
+		refresh_hud()
+
+func _fit_ui() -> void:
+	if ui == null or get_viewport() == null:
+		return
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+	if vp_sz.x <= 0 or vp_sz.y <= 0:
+		return
+	var fit_s: float = clampf(minf(vp_sz.x / 1280.0, vp_sz.y / 720.0), 0.5, 2.5)
+	ui.scale = Vector2(fit_s, fit_s)
+	ui.position = (vp_sz - Vector2(1280.0, 720.0) * fit_s) * 0.5
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -2023,131 +2063,162 @@ func _build_hud() -> void:
 	ui = Control.new()
 	ui.position = Vector2.ZERO
 	ui.size = Vector2(1280, 720)
-	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
-	var fit_s: float = clampf(minf(vp_sz.x / 1280.0, vp_sz.y / 720.0), 0.72, 1.15)
-	ui.scale = Vector2(fit_s, fit_s)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(ui)
-	# squad panel, top-left
-	var squad := _mk_panel(Vector2(12, 10), Vector2(256, 178))
-	squad_hdr = _mk_label(12, COL_GOLD)
-	squad_hdr.position = Vector2(30, 7)
-	squad.add_child(squad_hdr)
-	var sq_ic := TextureRect.new()
-	sq_ic.position = Vector2(8, 4)
-	sq_ic.size = Vector2(16, 16)
-	sq_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sq_ic.stretch_mode = TextureRect.STRETCH_SCALE
-	sq_ic.texture = _tex("res://assets/comm/comm_squad.png")
-	sq_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	squad.add_child(sq_ic)
-	for i in range(SQUAD.size()):
-		var pr := TextureRect.new()
-		pr.position = Vector2(10, 30 + i * 29 + 2)
-		pr.size = Vector2(24, 24)
-		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pr.stretch_mode = TextureRect.STRETCH_SCALE
-		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pr.texture = _tex(COMM_PORTRAITS.get(String(SQUAD[i]["name"]).to_lower(), ""))
-		squad.add_child(pr)
-		var rtl := RichTextLabel.new()
-		rtl.bbcode_enabled = true
-		rtl.scroll_active = false
-		rtl.position = Vector2(42, 30 + i * 29)
-		rtl.size = Vector2(200, 28)
-		rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rtl.add_theme_font_size_override("normal_font_size", 13)
-		rtl.add_theme_font_size_override("bold_font_size", 13)
-		squad.add_child(rtl)
-		squad_rtls.append(rtl)
-	squad_det = _mk_label(11, Color(0.85, 0.8, 0.68))
-	squad_det.position = Vector2(12, 152)
-	squad.add_child(squad_det)
-	# clock / stamina box, top-center
-	var clockp := _mk_panel(Vector2(462, 10), Vector2(356, 74))
-	clock_lbl = _mk_label(13, Color(0.95, 0.92, 0.8))
-	clock_lbl.position = Vector2(0, 6)
-	clock_lbl.size = Vector2(356, 18)
-	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clockp.add_child(clock_lbl)
-	var pw_ic := TextureRect.new()
-	pw_ic.position = Vector2(8, 6)
-	pw_ic.size = Vector2(16, 16)
-	pw_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pw_ic.stretch_mode = TextureRect.STRETCH_SCALE
-	pw_ic.texture = _tex("res://assets/comm/comm_power.png")
-	pw_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clockp.add_child(pw_ic)
+	_fit_ui()
+	if not get_viewport().size_changed.is_connected(Callable(self, "_fit_ui")):
+		get_viewport().size_changed.connect(Callable(self, "_fit_ui"))
+
+	# 1. SLIM TOP MISSION BAR (1248 x 38)
+	top_bar = _mk_panel(Vector2(16, 10), Vector2(1248, 38), "panel_normal.png", 18)
+	var loc_tape := TextureRect.new()
+	loc_tape.position = Vector2(10, 6)
+	loc_tape.size = Vector2(216, 26)
+	loc_tape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	loc_tape.stretch_mode = TextureRect.STRETCH_SCALE
+	loc_tape.texture = _tex(UI_DIR + "label_tape_blank.png")
+	loc_tape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(loc_tape)
+	var loc_lbl := Label.new()
+	loc_lbl.text = "SEDGEWICK HOTEL — BALLROOM"
+	loc_lbl.position = Vector2(14, 10)
+	loc_lbl.size = Vector2(208, 18)
+	loc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var loc_ls := LabelSettings.new()
+	loc_ls.font_size = 11
+	loc_ls.font_color = Color("#0B0E11")
+	loc_lbl.label_settings = loc_ls
+	loc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(loc_lbl)
+
+	var fn_ic := TextureRect.new()
+	fn_ic.position = Vector2(244, 10)
+	fn_ic.size = Vector2(18, 18)
+	fn_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fn_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fn_ic.texture = _tex("res://assets/comm/comm_money.png")
+	fn_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(fn_ic)
+	top_funds_lbl = _mk_label(13, Color("#EEF2F2"))
+	top_funds_lbl.position = Vector2(266, 9)
+	top_funds_lbl.size = Vector2(150, 20)
+	top_bar.add_child(top_funds_lbl)
+
+	var pke_ic := TextureRect.new()
+	pke_ic.position = Vector2(436, 9)
+	pke_ic.size = Vector2(20, 20)
+	pke_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pke_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pke_ic.texture = _tex("res://assets/comm/comm_pke_radar.png")
+	pke_ic.modulate = Color("#38D6E8")
+	pke_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(pke_ic)
+	clock_lbl = _mk_label(12, Color("#38D6E8"))
+	clock_lbl.position = Vector2(462, 4)
+	clock_lbl.size = Vector2(240, 16)
+	top_bar.add_child(clock_lbl)
 	var cbg := ColorRect.new()
-	cbg.color = Color(0, 0, 0, 0.55)
-	cbg.position = Vector2(18, 30)
-	cbg.size = Vector2(320, 12)
+	cbg.color = Color(0.04, 0.06, 0.08, 0.85)
+	cbg.position = Vector2(462, 23)
+	cbg.size = Vector2(220, 8)
 	cbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clockp.add_child(cbg)
+	top_bar.add_child(cbg)
 	clock_fill = ColorRect.new()
-	clock_fill.color = COL_GOOD
-	clock_fill.position = Vector2(19, 31)
-	clock_fill.size = Vector2(0, 10)
+	clock_fill.color = Color("#7ED957")
+	clock_fill.position = Vector2(463, 24)
+	clock_fill.size = Vector2(0, 6)
 	clock_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clockp.add_child(clock_fill)
-	for k in range(3):
-		var tick := ColorRect.new()
-		tick.color = Color(0.08, 0.08, 0.08, 0.9)
-		tick.position = Vector2(18.0 + 320.0 * [0.4, 0.7, 0.9][k], 30)
-		tick.size = Vector2(2, 12)
-		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		clockp.add_child(tick)
-	clock_sub = _mk_label(10, Color(0.75, 0.72, 0.62))
-	clock_sub.position = Vector2(0, 48)
-	clock_sub.size = Vector2(356, 14)
-	clock_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clockp.add_child(clock_sub)
-	# mission panel, top-right
-	var mission := _mk_panel(Vector2(910, 10), Vector2(358, 226), true)
-	var mh := _mk_label(11, Color(0.1, 0.08, 0.04))
-	mh.text = "MISSION: SEDGEWICK HOTEL · BALLROOM"
-	mh.position = Vector2(12, 3)
-	mh.size = Vector2(334, 16)
-	mission.add_child(mh)
+	top_bar.add_child(clock_fill)
+	clock_sub = _mk_label(10, Color("#9AA7AD"))
+	clock_sub.position = Vector2(690, 11)
+	clock_sub.size = Vector2(160, 16)
+	top_bar.add_child(clock_sub)
+
+	top_turn_lbl = _mk_label(13, Color("#EEF2F2"))
+	top_turn_lbl.position = Vector2(880, 9)
+	top_turn_lbl.size = Vector2(110, 20)
+	top_bar.add_child(top_turn_lbl)
+
+	top_dist_icon = TextureRect.new()
+	top_dist_icon.position = Vector2(1010, 6)
+	top_dist_icon.size = Vector2(84, 26)
+	top_dist_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	top_dist_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top_dist_icon.texture = _tex(UI_DIR + "disturbance_quiet.png")
+	top_dist_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(top_dist_icon)
+	top_dist_lbl = _mk_label(12, Color("#F2C230"))
+	top_dist_lbl.position = Vector2(1100, 9)
+	top_dist_lbl.size = Vector2(138, 20)
+	top_bar.add_child(top_dist_lbl)
+
+	# 2. COMPACT OBJECTIVE BANNER (top-left under top bar, 348 x 60)
+	obj_panel = _mk_panel(Vector2(16, 54), Vector2(348, 60), "objective_banner.png", 18)
+	var obj_tape := TextureRect.new()
+	obj_tape.position = Vector2(12, 7)
+	obj_tape.size = Vector2(78, 18)
+	obj_tape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	obj_tape.stretch_mode = TextureRect.STRETCH_SCALE
+	obj_tape.texture = _tex(UI_DIR + "label_tape_blank.png")
+	obj_tape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_panel.add_child(obj_tape)
+	var obj_tl := Label.new()
+	obj_tl.text = "OBJECTIVE"
+	obj_tl.position = Vector2(12, 8)
+	obj_tl.size = Vector2(78, 16)
+	obj_tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var obj_ls := LabelSettings.new()
+	obj_ls.font_size = 10
+	obj_ls.font_color = Color("#0B0E11")
+	obj_tl.label_settings = obj_ls
+	obj_tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_panel.add_child(obj_tl)
 	mission_rtl = RichTextLabel.new()
 	mission_rtl.bbcode_enabled = true
 	mission_rtl.scroll_active = false
-	mission_rtl.position = Vector2(12, 26)
-	mission_rtl.size = Vector2(334, 192)
+	mission_rtl.position = Vector2(14, 26)
+	mission_rtl.size = Vector2(322, 30)
 	mission_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mission_rtl.add_theme_font_size_override("normal_font_size", 12)
-	mission_rtl.add_theme_font_size_override("bold_font_size", 12)
-	mission_rtl.add_theme_font_size_override("italics_font_size", 12)
-	mission_rtl.add_theme_color_override("default_color", Color(0.85, 0.82, 0.72))
-	mission.add_child(mission_rtl)
-	# event log below the mission panel
-	log_bg = _mk_panel(Vector2(910, 244), Vector2(358, 202))
-	# XCOM-style comm header: portrait chip, speaker, latest report
+	mission_rtl.add_theme_font_size_override("normal_font_size", 11)
+	mission_rtl.add_theme_font_size_override("bold_font_size", 11)
+	mission_rtl.add_theme_color_override("default_color", Color("#EEF2F2"))
+	obj_panel.add_child(mission_rtl)
+
+	# 3. COMPACT COMM LOG (top-right, 304 x 146, auto-fades when idle)
+	log_bg = _mk_panel(Vector2(960, 54), Vector2(304, 146), "panel_normal.png", 20)
 	comm_chip = ColorRect.new()
 	comm_chip.position = Vector2(10, 8)
-	comm_chip.size = Vector2(44, 44)
+	comm_chip.size = Vector2(40, 40)
 	comm_chip.color = COMM_FALLBACK
 	comm_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_bg.add_child(comm_chip)
 	comm_art = TextureRect.new()
 	comm_art.position = Vector2(10, 8)
-	comm_art.size = Vector2(44, 44)
+	comm_art.size = Vector2(40, 40)
 	comm_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	comm_art.stretch_mode = TextureRect.STRETCH_SCALE
 	comm_art.visible = false
 	comm_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_bg.add_child(comm_art)
-	comm_letter = _mk_label(20, Color(0.07, 0.08, 0.12))
-	comm_letter.position = Vector2(10, 17)
-	comm_letter.size = Vector2(44, 26)
+	var comm_fr := TextureRect.new()
+	comm_fr.position = Vector2(8, 6)
+	comm_fr.size = Vector2(44, 44)
+	comm_fr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	comm_fr.stretch_mode = TextureRect.STRETCH_SCALE
+	comm_fr.texture = _tex(UI_DIR + "portrait_frame.png")
+	comm_fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_bg.add_child(comm_fr)
+	comm_letter = _mk_label(18, Color("#0B0E11"))
+	comm_letter.position = Vector2(10, 16)
+	comm_letter.size = Vector2(40, 24)
 	comm_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	log_bg.add_child(comm_letter)
-	comm_name = _mk_label(12, COL_GOLD)
-	comm_name.position = Vector2(62, 10)
-	comm_name.size = Vector2(286, 16)
+	comm_name = _mk_label(11, Color("#F2C230"))
+	comm_name.position = Vector2(58, 8)
+	comm_name.size = Vector2(214, 15)
 	log_bg.add_child(comm_name)
 	var an_ic := TextureRect.new()
-	an_ic.position = Vector2(334, 10)
+	an_ic.position = Vector2(278, 8)
 	an_ic.size = Vector2(16, 16)
 	an_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	an_ic.stretch_mode = TextureRect.STRETCH_SCALE
@@ -2156,104 +2227,285 @@ func _build_hud() -> void:
 	log_bg.add_child(an_ic)
 	comm_latest = RichTextLabel.new()
 	comm_latest.bbcode_enabled = true
-	comm_latest.position = Vector2(62, 28)
-	comm_latest.size = Vector2(286, 30)
+	comm_latest.position = Vector2(58, 24)
+	comm_latest.size = Vector2(236, 26)
 	comm_latest.scroll_active = false
 	comm_latest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	comm_latest.add_theme_font_size_override("normal_font_size", 12)
-	comm_latest.add_theme_font_size_override("bold_font_size", 12)
-	comm_latest.add_theme_color_override("default_color", Color(0.95, 0.92, 0.8))
+	comm_latest.add_theme_font_size_override("normal_font_size", 11)
+	comm_latest.add_theme_font_size_override("bold_font_size", 11)
+	comm_latest.add_theme_color_override("default_color", Color("#EEF2F2"))
 	log_bg.add_child(comm_latest)
 	var comm_sep := ColorRect.new()
-	comm_sep.position = Vector2(10, 60)
-	comm_sep.size = Vector2(338, 1)
-	comm_sep.color = Color(0.45, 0.38, 0.18, 0.4)
+	comm_sep.position = Vector2(10, 54)
+	comm_sep.size = Vector2(284, 1)
+	comm_sep.color = Color("#46525C")
 	comm_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_bg.add_child(comm_sep)
-	# history: everything stays here, scrollable (nothing fades away lost)
 	log_rtl = RichTextLabel.new()
 	log_rtl.bbcode_enabled = true
 	log_rtl.scroll_following = true
-	log_rtl.position = Vector2(10, 66)
-	log_rtl.size = Vector2(338, 126)
+	log_rtl.position = Vector2(10, 58)
+	log_rtl.size = Vector2(284, 80)
 	log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_rtl.add_theme_font_size_override("normal_font_size", 11)
-	log_rtl.add_theme_font_size_override("bold_font_size", 11)
-	log_rtl.add_theme_font_size_override("italics_font_size", 11)
-	log_rtl.add_theme_color_override("default_color", Color(0.88, 0.86, 0.78))
+	log_rtl.add_theme_font_size_override("normal_font_size", 10)
+	log_rtl.add_theme_font_size_override("bold_font_size", 10)
+	log_rtl.add_theme_font_size_override("italics_font_size", 10)
+	log_rtl.add_theme_color_override("default_color", Color("#9AA7AD"))
 	log_bg.add_child(log_rtl)
-	# objective line
-	status_label = _mk_label(14, Color(0.98, 0.96, 0.88))
-	status_label.position = Vector2(280, 588)
-	status_label.size = Vector2(720, 20)
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	# 4. BOTTOM-LEFT SQUAD THUMBS + ACTIVE BUSTER CARD (compact 284 x 208)
+	squad_thumbs = []
+	squad_thumb_frames = []
+	squad_rtls = []
+	for i in range(SQUAD.size()):
+		var tb := Button.new()
+		tb.position = Vector2(16 + i * 54, 498)
+		tb.size = Vector2(46, 46)
+		tb.flat = true
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.pressed.connect(Callable(self, "_select_buster_idx").bind(i))
+		ui.add_child(tb)
+		var pr := TextureRect.new()
+		pr.position = Vector2(2, 2)
+		pr.size = Vector2(42, 42)
+		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr.stretch_mode = TextureRect.STRETCH_SCALE
+		pr.texture = _tex(COMM_PORTRAITS.get(String(SQUAD[i]["name"]).to_lower(), ""))
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(pr)
+		var pfr := TextureRect.new()
+		pfr.position = Vector2.ZERO
+		pfr.size = Vector2(46, 46)
+		pfr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pfr.stretch_mode = TextureRect.STRETCH_SCALE
+		pfr.texture = _tex(UI_DIR + "portrait_frame.png")
+		pfr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(pfr)
+		squad_thumbs.append(tb)
+		squad_thumb_frames.append(pfr)
+		# Hidden compatibility RTL so any legacy squad_rtls reference stays safe
+		var dummy_rtl := RichTextLabel.new()
+		dummy_rtl.visible = false
+		tb.add_child(dummy_rtl)
+		squad_rtls.append(dummy_rtl)
+
+	squad_card = _mk_panel(Vector2(16, 550), Vector2(288, 158), "panel_selected.png", 24)
+	squad_hdr = _mk_label(10, Color("#9AA7AD"))
+	squad_hdr.visible = false
+	squad_card.add_child(squad_hdr)
+	card_portrait = TextureRect.new()
+	card_portrait.position = Vector2(14, 14)
+	card_portrait.size = Vector2(88, 88)
+	card_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card_portrait.stretch_mode = TextureRect.STRETCH_SCALE
+	card_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(card_portrait)
+	var cfr := TextureRect.new()
+	cfr.position = Vector2(11, 11)
+	cfr.size = Vector2(94, 94)
+	cfr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cfr.stretch_mode = TextureRect.STRETCH_SCALE
+	cfr.texture = _tex(UI_DIR + "portrait_frame.png")
+	cfr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(cfr)
+	var ctape := TextureRect.new()
+	ctape.position = Vector2(14, 112)
+	ctape.size = Vector2(88, 22)
+	ctape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ctape.stretch_mode = TextureRect.STRETCH_SCALE
+	ctape.texture = _tex(UI_DIR + "label_tape_blank.png")
+	ctape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(ctape)
+	card_tape_lbl = Label.new()
+	card_tape_lbl.position = Vector2(14, 114)
+	card_tape_lbl.size = Vector2(88, 18)
+	card_tape_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tls := LabelSettings.new()
+	tls.font_size = 11
+	tls.font_color = Color("#0B0E11")
+	card_tape_lbl.label_settings = tls
+	card_tape_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(card_tape_lbl)
+
+	card_name_lbl = _mk_label(15, Color("#EEF2F2"))
+	card_name_lbl.position = Vector2(114, 14)
+	card_name_lbl.size = Vector2(166, 20)
+	squad_card.add_child(card_name_lbl)
+	card_role_lbl = _mk_label(10, Color("#9AA7AD"))
+	card_role_lbl.position = Vector2(114, 34)
+	card_role_lbl.size = Vector2(166, 15)
+	squad_card.add_child(card_role_lbl)
+
+	var ap_hdr := _mk_label(11, Color("#9AA7AD"))
+	ap_hdr.text = "AP"
+	ap_hdr.position = Vector2(114, 58)
+	ap_hdr.size = Vector2(24, 18)
+	squad_card.add_child(ap_hdr)
+	card_ap_pips = []
+	for pi in range(2):
+		var pip := TextureRect.new()
+		pip.position = Vector2(140 + pi * 24, 55)
+		pip.size = Vector2(22, 22)
+		pip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pip.texture = _tex(UI_DIR + "ap_pip_on.png")
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		squad_card.add_child(pip)
+		card_ap_pips.append(pip)
+	card_ap_lbl = _mk_label(12, Color("#38D6E8"))
+	card_ap_lbl.position = Vector2(194, 57)
+	card_ap_lbl.size = Vector2(76, 18)
+	squad_card.add_child(card_ap_lbl)
+
+	var ht_hdr := _mk_label(10, Color("#9AA7AD"))
+	ht_hdr.text = "PACK HEAT"
+	ht_hdr.position = Vector2(114, 84)
+	ht_hdr.size = Vector2(80, 14)
+	squad_card.add_child(ht_hdr)
+	card_heat_img = TextureRect.new()
+	card_heat_img.position = Vector2(114, 100)
+	card_heat_img.size = Vector2(112, 24)
+	card_heat_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card_heat_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card_heat_img.texture = _tex(UI_DIR + "pack_heat_0.png")
+	card_heat_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(card_heat_img)
+	card_heat_lbl = _mk_label(11, Color("#FF8A2A"))
+	card_heat_lbl.position = Vector2(232, 103)
+	card_heat_lbl.size = Vector2(44, 18)
+	squad_card.add_child(card_heat_lbl)
+
+	card_trap_lbl = _mk_label(11, Color("#F2C230"))
+	card_trap_lbl.position = Vector2(114, 130)
+	card_trap_lbl.size = Vector2(164, 18)
+	squad_card.add_child(card_trap_lbl)
+	squad_det = card_trap_lbl
+
+	# 5. BOTTOM CENTER-RIGHT: HINT BAR + END TURN + DUNCAN ACTION CARDS
+	hint_panel = _mk_panel(Vector2(320, 566), Vector2(444, 28), "panel_normal.png", 12)
+	status_label = _mk_label(12, Color("#EEF2F2"))
+	status_label.position = Vector2(12, 5)
+	status_label.size = Vector2(420, 18)
 	status_label.clip_text = true
-	ui.add_child(status_label)
-	# action bar, bottom
-	var bar := _mk_panel(Vector2(206, 608), Vector2(868, 102))
+	hint_panel.add_child(status_label)
+
+	end_turn_btn = TextureButton.new()
+	end_turn_btn.position = Vector2(1088, 550)
+	end_turn_btn.size = Vector2(176, 46)
+	end_turn_btn.ignore_texture_size = true
+	end_turn_btn.stretch_mode = TextureButton.STRETCH_SCALE
+	end_turn_btn.texture_normal = _tex(UI_DIR + "end_turn_button.png")
+	end_turn_btn.focus_mode = Control.FOCUS_NONE
+	end_turn_btn.pressed.connect(Callable(self, "_do_end_turn"))
+	ui.add_child(end_turn_btn)
+
+	# Transparent holder for bar_panel compatibility
+	bar_panel = Panel.new()
+	bar_panel.position = Vector2(320, 602)
+	bar_panel.size = Vector2(944, 106)
+	bar_panel.self_modulate = Color(1, 1, 1, 0)
+	bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bar_panel)
+
 	mode_btns = []
+	mode_btn_icons = []
+	mode_btn_titles = []
+	mode_btn_subs = []
 	for i in range(4):
-		var bt := _mk_btn("", Vector2(10 + i * 158, 4), Vector2(150, 54), Callable(self, "_on_mode_btn").bind(i + 1))
-		bar.add_child(bt)
+		var bt := _mk_btn("", Vector2(i * 102, 0), Vector2(94, 106), Callable(self, "_on_mode_btn").bind(i + 1))
+		bar_panel.add_child(bt)
+		var ic := TextureRect.new()
+		ic.position = Vector2(29, 14)
+		ic.size = Vector2(36, 36)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bt.add_child(ic)
+		var tl := _mk_label(12, Color("#EEF2F2"))
+		tl.position = Vector2(4, 56)
+		tl.size = Vector2(86, 18)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bt.add_child(tl)
+		var sl := _mk_label(10, Color("#9AA7AD"))
+		sl.position = Vector2(4, 76)
+		sl.size = Vector2(86, 20)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bt.add_child(sl)
 		mode_btns.append(bt)
-	var ebtn := _mk_btn("E · END TURN\nnext phase", Vector2(652, 4), Vector2(140, 54), Callable(self, "_do_end_turn"))
-	bar.add_child(ebtn)
-	bar_panel = bar
-	var row2 := [["P · SPRING TRAP", 10, 140, Callable(self, "_do_spring")], ["V · VENT HEAT", 158, 130, Callable(self, "_do_vent_btn")], ["T · TAUNT (PETER)", 296, 150, Callable(self, "_do_taunt_key")], ["K · PEEK", 454, 100, Callable(self, "_do_peek_btn")], ["TAB · CYCLE BUSTER", 562, 200, Callable(self, "_cycle_buster")]]
-	var r2i := {"P · SPRING TRAP": "res://assets/comm/comm_trap.png", "V · VENT HEAT": "res://assets/comm/comm_vent.png"}
-	for r in row2:
-		var b2 := _mk_btn(r[0], Vector2(10 + r[1], 66), Vector2(r[2], 26), r[3])
-		var rtx: Texture2D = _tex(String(r2i.get(r[0], "")))
-		if rtx != null:
-			b2.icon = rtx
-			b2.add_theme_constant_override("icon_max_width", 13)
-		bar.add_child(b2)
-	bar.add_child(_mk_btn("H · HELP", Vector2(782, 66), Vector2(76, 26), Callable(self, "_toggle_help")))
-	# prop tooltip under the cursor
+		mode_btn_icons.append(ic)
+		mode_btn_titles.append(tl)
+		mode_btn_subs.append(sl)
+
+	# Compact utility buttons styled with Duncan's button_normal / hover 9-slice
+	var utils := [
+		["P · SPRING", Vector2(422, 0), Vector2(124, 48), Callable(self, "_do_spring"), "res://assets/comm/comm_trap.png"],
+		["V · VENT", Vector2(554, 0), Vector2(114, 48), Callable(self, "_do_vent_btn"), "res://assets/comm/comm_vent.png"],
+		["T · TAUNT", Vector2(676, 0), Vector2(114, 48), Callable(self, "_do_taunt_key"), ""],
+		["K · PEEK", Vector2(422, 56), Vector2(124, 48), Callable(self, "_do_peek_btn"), ""],
+		["TAB · NEXT", Vector2(554, 56), Vector2(114, 48), Callable(self, "_cycle_buster"), "res://assets/comm/comm_squad.png"],
+		["H · HELP", Vector2(676, 56), Vector2(114, 48), Callable(self, "_toggle_help"), ""],
+	]
+	for u in utils:
+		var ub := _mk_btn(String(u[0]), u[1], u[2], u[3])
+		if String(u[4]) != "":
+			var utx: Texture2D = _tex(String(u[4]))
+			if utx != null:
+				ub.icon = utx
+				ub.add_theme_constant_override("icon_max_width", 16)
+		bar_panel.add_child(ub)
+
+	# Prop & XCOM tile reach tooltip under cursor
 	tip_bg = ColorRect.new()
-	tip_bg.color = Color(0.05, 0.06, 0.09, 0.92)
-	tip_bg.size = Vector2(150, 25)
+	tip_bg.color = Color(0.06, 0.08, 0.11, 0.94)
+	tip_bg.size = Vector2(160, 24)
 	tip_bg.visible = false
 	tip_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(tip_bg)
-	tip_label = _mk_label(14, COL_GOLD)
+	ui.add_child(tip_bg)
+	tip_label = _mk_label(11, Color("#F2C230"))
 	tip_label.visible = false
-	hud.add_child(tip_label)
-	# help overlay
-	help_box = Control.new()
+	ui.add_child(tip_label)
+
+	# Help overlay
+	help_box = _mk_panel(Vector2(220, 120), Vector2(840, 440), "panel_normal.png", 28)
 	help_box.visible = false
-	help_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(help_box)
-	var hb := ColorRect.new()
-	hb.color = Color(0, 0, 0, 0.82)
-	hb.size = Vector2(1280, 720)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	help_box.add_child(hb)
+	var hh := _mk_label(15, Color("#F2C230"))
+	hh.text = "SEDGEWICK BALLROOM — FIELD MANUAL  (H to close)"
+	hh.position = Vector2(24, 16)
+	help_box.add_child(hh)
 	help_rtl = RichTextLabel.new()
 	help_rtl.bbcode_enabled = true
-	help_rtl.position = Vector2(90, 60)
-	help_rtl.size = Vector2(1100, 620)
+	help_rtl.position = Vector2(24, 48)
+	help_rtl.size = Vector2(792, 370)
 	help_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	help_rtl.add_theme_font_size_override("normal_font_size", 14)
-	help_rtl.add_theme_font_size_override("bold_font_size", 14)
-	help_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
-	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · Scroll zoom · Q/W orbit · K peek under the seep haze · L cycle lighting presets · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
+	help_rtl.add_theme_font_size_override("normal_font_size", 13)
+	help_rtl.add_theme_font_size_override("bold_font_size", 13)
+	help_rtl.add_theme_color_override("default_color", Color("#EEF2F2"))
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight) · 3 Inspect a prop (gold tiles; stand adjacent) · 4 Observe (range 4, quiet, spends remaining turn)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness, +5 Ray, +10 crossed streams; drags under 50%) · 3 Scan (locks weakness) · 4 Deploy trap (clear tile next to buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring trap · V vent pack heat · T Peter's taunt · Scroll zoom · Q/W orbit · K peek · L lighting presets · H help · R restart"
 	help_box.add_child(help_rtl)
-	# end overlay
+
+	# Invoice / defeat overlay
 	overlay_dim = ColorRect.new()
-	overlay_dim.color = Color(0, 0, 0, 0.6)
+	overlay_dim.color = Color(0, 0, 0, 0.72)
 	overlay_dim.size = Vector2(1280, 720)
 	overlay_dim.visible = false
 	overlay_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(overlay_dim)
 	overlay_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.965, 0.937, 0.859)
-	sb.set_content_margin_all(18)
-	sb.set_corner_radius_all(4)
-	overlay_panel.add_theme_stylebox_override("panel", sb)
-	overlay_panel.position = Vector2(240, 40)
-	overlay_panel.size = Vector2(800, 640)
+	var osb := StyleBoxFlat.new()
+	osb.bg_color = Color("#F6EED8")
+	osb.set_corner_radius_all(4)
+	osb.border_width_top = 3
+	osb.border_width_bottom = 3
+	osb.border_width_left = 3
+	osb.border_width_right = 3
+	osb.border_color = Color("#967D55")
+	osb.content_margin_left = 26
+	osb.content_margin_right = 26
+	osb.content_margin_top = 20
+	osb.content_margin_bottom = 20
+	overlay_panel.add_theme_stylebox_override("panel", osb)
+	overlay_panel.position = Vector2(360, 120)
+	overlay_panel.size = Vector2(560, 480)
 	overlay_panel.visible = false
 	overlay_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(overlay_panel)
@@ -2262,7 +2514,7 @@ func _build_hud() -> void:
 	overlay_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay_rtl.add_theme_font_size_override("normal_font_size", 14)
 	overlay_rtl.add_theme_font_size_override("bold_font_size", 14)
-	overlay_rtl.add_theme_color_override("default_color", Color(0.16, 0.13, 0.09))
+	overlay_rtl.add_theme_color_override("default_color", Color("#1C1A18"))
 	overlay_panel.add_child(overlay_rtl)
 
 func _comm_of(bb: String) -> Dictionary:
@@ -2337,85 +2589,98 @@ func _toggle_help() -> void:
 
 func refresh_hud() -> void:
 	_refresh_overlays()
-	squad_hdr.text = "SQUAD · ROUND %d" % (G.hunt.round if G.mode == "hunt" else G.round)
+	var rd: int = G.hunt.round if G.mode == "hunt" else G.round
+	squad_hdr.text = "SQUAD · ROUND %d" % rd
+	top_turn_lbl.text = "TURN  %d" % rd
+	var inv := compute_invoice()
+	top_funds_lbl.text = "INVOICE  $%d" % maxi(0, 5000 - int(inv.damage))
+
+	# Mode buttons (Duncan button_normal / button_selected 9-slice + cyan selection discipline)
 	var keys: Array = ["move", "scan", "inspect", "observe"] if G.mode == "hunt" else ["move", "stream", "scan", "trap"]
-	var names: Array = ["1 · MOVE", "2 · PKE SCAN", "3 · INSPECT", "4 · OBSERVE"] if G.mode == "hunt" else ["1 · MOVE", "2 · STREAM", "3 · SCAN", "4 · DEPLOY TRAP"]
-	var subs: Array = ["4 steps per AP", "Range 3, clear sight", "Gold tiles are props", "Range 4, quiet"] if G.mode == "hunt" else ["4 steps per AP", "Range %d, clear line" % STREAM_RANGE, "Lock the weakness", "Clear tile next to you"]
+	var titles: Array = ["MOVE", "SCAN", "INSPECT", "OBSERVE"] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"]
 	var midx: int = keys.find(G.mode_action)
-	var cnts := {}
 	var selb: Dictionary = _sel()
-	for k in keys:
-		cnts[k] = _tile_list(_tiles_for(selb, k)).size()
+	var sb_norm := _sb_tex("button_normal.png", 18)
+	var sb_sel := _sb_tex("button_selected.png", 18)
 	for i in range(4):
-		mode_btns[i].text = names[i] + " ×" + str(cnts[keys[i]]) + "\n" + subs[i]
-		var itex: Texture2D = _tex(MODE_ICONS.get(String(keys[i]), ""))
+		var k := String(keys[i])
+		var cnt: int = _tile_list(_tiles_for(selb, k)).size()
+		var is_sel: bool = (i == midx)
+		mode_btns[i].add_theme_stylebox_override("normal", sb_sel if is_sel else sb_norm)
+		var itex: Texture2D = _tex(MODE_ICONS.get(k, ""))
 		if itex != null:
-			mode_btns[i].icon = itex
-			mode_btns[i].add_theme_constant_override("icon_max_width", 14)
-		mode_btns[i].modulate = Color(1.5, 1.32, 0.85) if i == midx else Color.WHITE
+			mode_btn_icons[i].texture = itex
+			mode_btn_icons[i].modulate = Color("#38D6E8") if is_sel else Color("#EEF2F2")
+		mode_btn_titles[i].text = titles[i]
+		mode_btn_titles[i].label_settings.font_color = Color("#38D6E8") if is_sel else Color("#EEF2F2")
+		mode_btn_subs[i].text = "[%d] · %d tiles" % [i + 1, cnt]
+		mode_btn_subs[i].label_settings.font_color = Color("#F2C230") if cnt > 0 else Color("#9AA7AD")
+
+	# Squad thumbs highlight
 	for i in range(SQUAD.size()):
-		var b: Dictionary = G.busters[i]
-		var selr: bool = (i == G.sel)
-		var bar := ""
-		for j in range(b.ap):
-			bar += "▮"
-		for j in range(2 - b.ap):
-			bar += "▯"
-		var heat := ""
-		for j in range(b.heat):
-			heat += "🔥"
-		var mode_word := ""
-		if selr and G.mode != "over":
-			var nms: Array = ["MOVE", "SCAN", "INSPECT", "OBSERVE"] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"]
-			var kidx: int = keys.find(G.mode_action)
-			mode_word = nms[kidx] if kidx >= 0 else ""
-		var line := ("[color=#e8c747]▸ %s[/color]" % b.name) if selr else ("[color=#cfc7b0]%s[/color]" % b.name)
-		if mode_word != "":
-			line += "  [color=#9a917d]%s[/color]" % mode_word
-		line += "  [color=%s]%s[/color]" % ["#7fd48a" if b.ap > 0 else "#8a4a3a", bar]
-		line += "  [color=#8a8672]T%d[/color]" % b.traps
-		if heat != "":
-			line += "  %s" % heat
-		squad_rtls[i].text = line
-	var s: Dictionary = _sel()
-	var hb2 := ""
-	for j in range(s.heat):
-		hb2 += "▮"
-	for j in range(3 - s.heat):
-		hb2 += "▯"
-	var det := "PACK HEAT " + hb2
-	if s.slimed:
-		det += "  ·  SLIMED −1 AP"
-	if G.mode == "combat" and G.ghost.revealed and not G.ghost.caught:
-		det += "  ·  SLIMER %d%%" % G.ghost.stam
-	squad_det.text = det
+		var is_cur: bool = (i == G.sel)
+		squad_thumb_frames[i].modulate = Color("#38D6E8") if is_cur else Color(0.55, 0.62, 0.68, 0.75)
+		squad_thumbs[i].modulate = Color.WHITE if is_cur else Color(0.75, 0.78, 0.82, 0.9)
+
+	# Active Ghostbuster card (Duncan panel_selected + portrait_frame + AP pips + pack_heat_0..3)
+	var bn := String(selb.name)
+	card_portrait.texture = _tex(COMM_PORTRAITS.get(bn.to_lower(), ""))
+	card_tape_lbl.text = String(BUSTER_LAST_NAMES.get(bn, bn.to_upper()))
+	card_name_lbl.text = String(BUSTER_FULL_NAMES.get(bn, bn.to_upper()))
+	card_role_lbl.text = String(selb.role).to_upper()
+	for pi in range(2):
+		card_ap_pips[pi].texture = _tex(UI_DIR + ("ap_pip_on.png" if pi < int(selb.ap) else "ap_pip_off.png"))
+	card_ap_lbl.text = "%d / 2" % int(selb.ap)
+	var h_clamped: int = clampi(int(selb.heat), 0, 3)
+	card_heat_img.texture = _tex(UI_DIR + "pack_heat_%d.png" % h_clamped)
+	card_heat_lbl.text = "%d / 3" % h_clamped
+	var trap_str := "TRAPS: %d" % int(selb.traps)
+	if selb.slimed:
+		trap_str += "  ·  SLIMED"
+	card_trap_lbl.text = trap_str
+
+	# Top bar PKE / Disturbance / Slimer meter
 	if G.mode == "hunt":
 		var ck: int = G.hunt.clock
-		var stage_word := "AMBIENT HUM"
-		if ck >= 90:
-			stage_word = "MANIFEST IMMINENT"
-		elif ck >= 70:
-			stage_word = "ACTIVE"
+		var dist_file := "disturbance_quiet.png"
+		var dist_word := "QUIET"
+		var dist_col := Color("#7ED957")
+		if ck >= 70:
+			dist_file = "disturbance_activity.png"
+			dist_word = "ACTIVITY"
+			dist_col = Color("#D7261E")
 		elif ck >= 40:
-			stage_word = "UNEASY"
-		clock_lbl.text = "ROUND %d · HUNT · %s" % [G.hunt.round, stage_word]
-		clock_sub.text = "THE CLOCK · %d / 100 PKE" % ck
-		clock_fill.size.x = 318.0 * float(ck) / 100.0
-		clock_fill.color = COL_GOOD if ck < 40 else (COL_GOLD if ck < 70 else COL_BAD)
+			dist_file = "disturbance_unease.png"
+			dist_word = "UNEASE"
+			dist_col = Color("#F2C230")
+		top_dist_icon.texture = _tex(UI_DIR + dist_file)
+		top_dist_lbl.text = dist_word
+		top_dist_lbl.label_settings.font_color = dist_col
+		clock_lbl.text = "PKE  %d / 100" % ck
+		clock_sub.text = "HUNT PHASE"
+		clock_fill.size.x = 218.0 * float(ck) / 100.0
+		clock_fill.color = dist_col
 	elif G.mode == "combat":
-		clock_lbl.text = "ROUND %d · COMBAT" % G.round
-		clock_sub.text = "SLIMER · %d%% — spring under 50" % G.ghost.stam
-		clock_fill.size.x = 318.0 * float(G.ghost.stam) / 100.0
-		clock_fill.color = COL_GOOD if G.ghost.stam > 50 else (COL_GOLD if G.ghost.stam > 25 else COL_BAD)
+		top_dist_icon.texture = _tex(UI_DIR + "disturbance_activity.png")
+		top_dist_lbl.text = "COMBAT"
+		top_dist_lbl.label_settings.font_color = Color("#D7261E")
+		clock_lbl.text = "SLIMER  %d%%" % int(G.ghost.stam)
+		clock_sub.text = "SPRING UNDER 50%"
+		clock_fill.size.x = 218.0 * float(G.ghost.stam) / 100.0
+		clock_fill.color = Color("#7ED957") if G.ghost.stam > 50 else (Color("#F2C230") if G.ghost.stam > 25 else Color("#D7261E"))
 	else:
-		clock_lbl.text = "CASE CLOSED" if G.ghost.caught else "THE BALLROOM WON"
+		clock_lbl.text = "CASE CLOSED" if G.ghost.caught else "BALLROOM LOST"
 		clock_sub.text = ""
 		clock_fill.size.x = 0.0
-	var inv := compute_invoice()
+
+	# Compact objective banner text
 	var o1 := "■" if G.hunt.scans > 0 else "□"
 	var o2 := "■" if G.hunt.inspects > 0 else "□"
 	var o3 := "■" if (G.hunt.intel or G.ghost.revealed) else "□"
-	mission_rtl.text = "[i][color=#8f9ab0]Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"[/color][/i]\n\n%s Scan for PKE signatures (Range 3)\n%s Inspect unusual props\n%s Locate the Class V hidden entity\n[i][color=#9a917d]He's hiding in one of the ordinary things. The chandelier is too obvious.[/color][/i]\n\n[b][color=#e8c747]THE INVOICE: $5,000[/color][/b]\n[color=#8a8672]Evidence %d/5 · %d team turns · damage $%d[/color]" % [o1, o2, o3, inv.evidence, inv.team_turns, inv.damage]
+	if G.mode == "hunt":
+		mission_rtl.text = "%s Scan PKE  ·  %s Inspect props  ·  %s Locate entity  [color=#9AA7AD](%d/5)[/color]" % [o1, o2, o3, inv.evidence]
+	else:
+		mission_rtl.text = "Wrangle Slimer under 50%%, deploy a Ghost Trap, and spring it!  [color=#F2C230](Damage $%d)[/color]" % int(inv.damage)
 
 func _tiles_for(b: Dictionary, key: String) -> Dictionary:
 	# the per-action reachable tile set for one buster; shared by the floor
