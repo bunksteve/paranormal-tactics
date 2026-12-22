@@ -648,7 +648,7 @@ static func update_wand(n: Node3D) -> void:
 	# forward barrel sits dead centre in the support palm (Steve: "hands don't quite
 	# hold the barrels"). Only when the support hand is ahead of the grip along the
 	# barrel (>= 8 cm) and within a natural two-hand span.
-	if cur in ["Idle", "Aim"]:
+	if cur in ["Idle", "Aim", "Walk", "Stomp"]:
 		var sup_path: NodePath = n.get_meta("wand_support", NodePath())
 		var support: Node3D = n.get_node_or_null(sup_path) if sup_path != NodePath() else null
 		if support == null:
@@ -665,6 +665,20 @@ static func update_wand(n: Node3D) -> void:
 		up = Vector3.RIGHT
 	var pos: Vector3 = socket.global_transform.origin
 	wand.global_transform = Transform3D(Basis.looking_at(dir, up), pos)
+	# Keep Proton Pack locked to pack_socket (top_level so it never distorts grounding AABB)
+	if n.has_meta("pack") and n.has_meta("pack_socket"):
+		var pk: Node3D = n.get_meta("pack")
+		var psock: Node3D = n.get_node_or_null(n.get_meta("pack_socket"))
+		if is_instance_valid(pk) and psock != null:
+			var pbasis: Basis = psock.global_transform.basis.orthonormalized()
+			pk.global_transform = Transform3D(pbasis, psock.global_transform.origin)
+	# Keep PKE Meter locked to dominant hand during Scan + pulse its emissive lights
+	if n.has_meta("pke"):
+		var pke: Node3D = n.get_meta("pke")
+		if is_instance_valid(pke) and pke.visible:
+			var pke_dir: Vector3 = (char_basis * Vector3(side * 0.12, 0.28, 0.95).normalized()).normalized()
+			pke.global_transform = Transform3D(Basis.looking_at(pke_dir, Vector3.UP), pos)
+			_pulse_pke_lights(pke)
 
 static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	var f_bone: String = WAND_FOREARM.get(buster_name, "")
@@ -725,3 +739,114 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 			if bi >= 0:
 				skel.set_bone_pose_scale(bi, Vector3.ONE * 0.001)
 	return true
+
+
+# ---- proton pack + PKE meter v2 (Duncan's approved props) ----
+const PACK_SCENE := "res://models/proton_pack.glb"
+const PACK_SCALE := 0.72
+const PKE_SCENE := "res://models/pke_meter_v2.glb"
+const PKE_SCALE := 1.25
+
+static func attach_pack(n: Node3D) -> bool:
+	if n.has_meta("pack"):
+		return true
+	var psock: Node3D = _find_socket(n, "pack_socket")
+	if psock == null:
+		return false
+	var ps: PackedScene = load(PACK_SCENE)
+	if ps == null:
+		return false
+	var pack: Node3D = ps.instantiate()
+	pack.name = "pack_prop"
+	# Scale lives on child nodes so top-level global_transform sync never wipes it
+	for ch in pack.get_children():
+		if ch is Node3D:
+			(ch as Node3D).scale = Vector3.ONE * PACK_SCALE
+			(ch as Node3D).position = Vector3(0.0, -0.14, 0.0)
+	n.add_child(pack)
+	pack.top_level = true
+	n.set_meta("pack", pack)
+	n.set_meta("pack_socket", psock.get_path())
+	var pbasis: Basis = psock.global_transform.basis.orthonormalized()
+	pack.global_transform = Transform3D(pbasis, psock.global_transform.origin)
+	return true
+
+static func attach_pke(n: Node3D) -> bool:
+	if n.has_meta("pke"):
+		return true
+	var ps: PackedScene = load(PKE_SCENE)
+	if ps == null:
+		return false
+	var pke: Node3D = ps.instantiate()
+	pke.name = "pke_prop"
+	for ch in pke.get_children():
+		if ch is Node3D:
+			(ch as Node3D).scale = Vector3.ONE * PKE_SCALE
+			(ch as Node3D).rotation = Vector3(deg_to_rad(-20.0), PI, 0.0)
+	# Prepare emissive materials on Duncan's 8 PKE light meshes for live blinking
+	var light_mats: Array = []
+	var st: Array = [pke]
+	while not st.is_empty():
+		var cur: Node = st.pop_back()
+		if cur is MeshInstance3D:
+			var nm := String(cur.name)
+			if nm.begins_with("Light_"):
+				var mi := cur as MeshInstance3D
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var em := StandardMaterial3D.new()
+				em.emission_enabled = true
+				if nm.contains("Amber"):
+					em.albedo_color = Color(1.0, 0.72, 0.15)
+					em.emission = Color(1.0, 0.68, 0.12)
+				elif nm.contains("Wing") or nm.contains("Crown"):
+					em.albedo_color = Color(0.25, 1.0, 0.45)
+					em.emission = Color(0.25, 1.0, 0.45)
+				else:
+					em.albedo_color = Color(0.35, 1.0, 0.65)
+					em.emission = Color(0.30, 1.0, 0.55)
+				em.emission_energy_multiplier = 2.4
+				mi.material_override = em
+				light_mats.append(em)
+		for k in cur.get_children():
+			st.append(k)
+	pke.set_meta("pke_light_mats", light_mats)
+	pke.visible = false
+	n.add_child(pke)
+	pke.top_level = true
+	n.set_meta("pke", pke)
+	return true
+
+static func set_pke_active(n: Node3D, active: bool) -> void:
+	if n == null:
+		return
+	var wand: Node3D = n.get_meta("wand") if n.has_meta("wand") else null
+	var pke: Node3D = n.get_meta("pke") if n.has_meta("pke") else null
+	if wand != null and is_instance_valid(wand):
+		wand.visible = not active
+	if pke != null and is_instance_valid(pke):
+		pke.visible = active
+		var ap: AnimationPlayer = _find_anim(pke)
+		if ap != null:
+			if active:
+				if ap.has_animation("Open"):
+					ap.play("Open")
+					if ap.has_animation("Scan_Loop"):
+						ap.get_animation("Scan_Loop").loop_mode = Animation.LOOP_LINEAR
+						ap.queue("Scan_Loop")
+				elif ap.has_animation("Scan_Loop"):
+					ap.get_animation("Scan_Loop").loop_mode = Animation.LOOP_LINEAR
+					ap.play("Scan_Loop")
+			else:
+				if ap.has_animation("Close"):
+					ap.play("Close")
+
+static func _pulse_pke_lights(pke: Node3D) -> void:
+	var mats: Array = pke.get_meta("pke_light_mats", [])
+	if mats.is_empty():
+		return
+	var t: float = float(Time.get_ticks_msec()) * 0.008
+	for i in range(mats.size()):
+		var m := mats[i] as StandardMaterial3D
+		if m != null:
+			var wave: float = 0.5 + 0.5 * sin(t + float(i) * 0.9)
+			m.emission_energy_multiplier = 0.8 + 2.8 * wave
