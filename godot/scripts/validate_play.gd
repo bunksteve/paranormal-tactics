@@ -334,14 +334,28 @@ func _run() -> void:
 			UalRetarget.update_wand(bnode)
 		var ok: bool = bnode != null and bnode.has_meta("wand")
 		var min_y := 999.0
+		var wmax := 0.0
 		if ok:
+			# descend for real: the old loop seeded the stack and never pushed
+			# children, so min_y stayed 999 and "above floor" passed vacuously
+			# while the prop rode whatever size it liked
 			var st: Array = [bnode.get_meta("wand")]
 			while not st.is_empty():
 				var cn: Node = st.pop_back()
 				if cn is MeshInstance3D:
 					var mi := cn as MeshInstance3D
-					min_y = minf(min_y, (mi.global_transform * mi.get_aabb()).position.y)
-			ok = ok and min_y > -0.02
+					var wab: AABB = mi.global_transform * mi.get_aabb()
+					min_y = minf(min_y, wab.position.y)
+					wmax = maxf(wmax, wab.size.x)
+					wmax = maxf(wmax, wab.size.y)
+					wmax = maxf(wmax, wab.size.z)
+				for c2 in cn.get_children():
+					st.push_back(c2)
+			# the prop is a ~0.5m wand on a ~1m buster; a full-size ride read
+			# as a 2m beam (the re-aim used to wipe the scale every frame)
+			if wmax <= 0.01 or wmax >= 0.75:
+				print("WANDSIZE ", bname, " wmax=", wmax, " min_y=", min_y)
+			ok = ok and min_y > -0.02 and wmax > 0.01 and wmax < 0.75
 		if bskel != null and bskel.find_bone("bone_24") >= 0:
 			for old_bn in UalRetarget.WAND_OLD_BONES:
 				var bi2 := bskel.find_bone(old_bn)

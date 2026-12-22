@@ -643,10 +643,14 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 		return false
 	var wand: Node3D = ps.instantiate()
 	wand.name = "wand_prop"
-	wand.scale = Vector3.ONE * WAND_SCALE
 	var wmesh: Node3D = wand.get_node_or_null("Mesh")
 	if wmesh:
+		# scale AND the axis correction live on the mesh child, never on the
+		# wand node: update_wand() rewrites the wand's global transform every
+		# frame, which wipes any scale parked on the node itself (the wands
+		# rode full-size again, Steve's Dec 22 second screenshot)
 		wmesh.rotation = Vector3(0.0, -PI / 2.0, 0.0)
+		wmesh.scale = Vector3.ONE * WAND_SCALE
 	n.add_child(wand)
 	wand.top_level = true
 	# top-level still: update_wand() parks the grip at Dunc's hand_wand_socket

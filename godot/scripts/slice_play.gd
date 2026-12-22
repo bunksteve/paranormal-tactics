@@ -1593,7 +1593,9 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 			var wname: String = b.node.get_meta("walk_anim", "")
 			if wname == "":
 				wname = "ual/Walk_Formal_Loop"
-			ap.play(wname)
+			# blend in: the hard cut into a mid-stride frame read as the legs
+			# distorting (Steve's Dec 22 second screenshot)
+			ap.play(wname, 0.2)
 		var t := 0.0
 		while t < 1.0:
 			var dt: float = get_process_delta_time()
@@ -1610,7 +1612,8 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 	if ap:
 		var want_idle := _idle_clip_for(b.node)
 		if ap.has_animation(want_idle):
-			ap.play(want_idle)
+			# blend out: the arrival cut froze a stride frame in place
+			ap.play(want_idle, 0.25)
 	root._place_backdrop(cam)
 
 func _anim_gmove(path: Array, gen0: int) -> void:
