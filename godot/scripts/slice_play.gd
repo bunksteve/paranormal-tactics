@@ -272,20 +272,33 @@ func _build_world() -> void:
 		n.set_meta("shadow", sh)
 		var ap: AnimationPlayer = root._find_anim(n)
 		if ap:
-			var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS, {"legs_rest": true})
-			_damp_spine(ap, UalRetarget._find_skel(n), "ual/Fixing_Kneeling", 0.5)
-			if wired.get("added", 0) > 0:
-				n.set_meta("walk_anim", "ual/Walk_Formal_Loop")
-				ap.play("ual/Idle_Loop")
+			if _has_native_clips(ap):
+				_configure_native_loops(ap)
+				n.set_meta("native_anims", true)
+				n.set_meta("walk_anim", "Walk")
+				ap.play("Idle")
 				_wire_ual_restore(ap, n)
 			else:
-				root._play_looped(ap)
-				ap.pause()
+				var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS, {"legs_rest": true})
+				_damp_spine(ap, UalRetarget._find_skel(n), "ual/Fixing_Kneeling", 0.5)
+				if wired.get("added", 0) > 0:
+					n.set_meta("walk_anim", "ual/Walk_Formal_Loop")
+					ap.play("ual/Idle_Loop")
+					_wire_ual_restore(ap, n)
+				else:
+					root._play_looped(ap)
+					ap.pause()
 		UalRetarget.attach_wand(n, String(s.name))
 		spawned.append(n)
-	# Peter rides the scene's own spawn; wire his pack once per session
+	# Peter rides the scene's own spawn; wire native clips or UAL fallback once per session
 	var pap: AnimationPlayer = root._find_anim(root.peter)
-	if pap and (not root.peter.get_meta("ual_wired", false) or not pap.has_animation("ual/Walk_Formal_Loop")):
+	if pap and _has_native_clips(pap):
+		_configure_native_loops(pap)
+		root.peter.set_meta("native_anims", true)
+		root.peter.set_meta("ual_wired", true)
+		root.peter.set_meta("walk_anim", "Walk")
+		_wire_ual_restore(pap, root.peter)
+	elif pap and (not root.peter.get_meta("ual_wired", false) or not pap.has_animation("ual/Walk_Formal_Loop")):
 		var pwired: Dictionary = UalRetarget.retarget(root.peter, UAL_PACKS, UAL_CLIPS_PETER, {"legs_rest": true})
 		if pwired.get("added", 0) > 0:
 			root.peter.set_meta("ual_wired", true)
@@ -293,8 +306,10 @@ func _build_world() -> void:
 			_damp_spine(pap, UalRetarget._find_skel(root.peter), "ual/Fixing_Kneeling", 0.5)
 			_wire_ual_restore(pap, root.peter)
 	UalRetarget.attach_wand(root.peter, "Peter")
-	if pap and pap.has_animation("ual/Idle_FoldArms_Loop"):
-		pap.play("ual/Idle_FoldArms_Loop")
+	if pap:
+		var pidle := _idle_clip_for(root.peter)
+		if pap.has_animation(pidle):
+			pap.play(pidle)
 	root.get_node("Trap").visible = false
 	root.slimer.visible = false
 	root.framing_anchor = proxy
@@ -1507,15 +1522,29 @@ func _ghost_phase() -> void:
 		_refresh_overlays()
 	busy = false
 
-# ---------------------------------------------------------------- ual poses
+# ---------------------------------------------------------------- native / ual poses
+func _has_native_clips(ap: AnimationPlayer) -> bool:
+	return ap != null and ap.has_animation("Idle") and ap.has_animation("Walk")
+
+func _configure_native_loops(ap: AnimationPlayer) -> void:
+	for nm in ["Idle", "Walk", "Aim", "Observe"]:
+		if ap.has_animation(nm):
+			ap.get_animation(nm).loop_mode = Animation.LOOP_LINEAR
+	for nm in ["Kneel", "Interact", "Yes"]:
+		if ap.has_animation(nm):
+			ap.get_animation(nm).loop_mode = Animation.LOOP_NONE
+
 func _idle_clip_for(n: Node3D) -> String:
+	if n != null and n.get_meta("native_anims", false):
+		return "Idle"
 	return "ual/Idle_FoldArms_Loop" if n == root.peter else "ual/Idle_Loop"
 
 func _pose_idle_node(n: Node3D) -> void:
 	var ap: AnimationPlayer = root._find_anim(n)
 	var want := _idle_clip_for(n)
 	if ap and ap.has_animation(want):
-		ap.play(want)
+		ap.speed_scale = 1.0
+		ap.play(want, 0.22)
 
 func _wire_ual_restore(ap: AnimationPlayer, n: Node3D) -> void:
 	if n.get_meta("ual_restore_wired", false):
@@ -1524,19 +1553,18 @@ func _wire_ual_restore(ap: AnimationPlayer, n: Node3D) -> void:
 	ap.animation_finished.connect(_on_ual_finished.bind(ap, n))
 
 func _on_ual_finished(anim_name: StringName, ap: AnimationPlayer, n: Node3D) -> void:
-	if String(anim_name).begins_with("ual/") and String(anim_name) != _idle_clip_for(n):
+	var nm := String(anim_name)
+	var idle_nm := _idle_clip_for(n)
+	if nm != idle_nm and (nm.begins_with("ual/") or n.get_meta("native_anims", false)):
 		_pose_idle_node(n)
 
-# The pack's kneel-and-reach pose folds the torso about twice as far as a
-# natural kneel on these short-limbed rigs (head down at chest height, which
-# Steve read as "bent in half"). Blend the spine's local rotations halfway
-# back toward rest for that clip; the neck stays free so he still looks down
-# at what he is inspecting.
+# Safe fallback damping for runtime-retargeted clips (supports cast v2 Spine02/Spine01/Spine
+# as well as legacy Spine1/Spine2/Spine3 bone names).
 func _damp_spine(ap: AnimationPlayer, skel: Skeleton3D, clip: String, f: float) -> void:
 	if ap == null or skel == null or not ap.has_animation(clip):
 		return
 	var a: Animation = ap.get_animation(clip)
-	for sb in ["Spine1", "Spine2", "Spine3"]:
+	for sb in ["Spine02", "Spine01", "Spine", "Spine1", "Spine2", "Spine3"]:
 		var bi: int = skel.find_bone(sb)
 		if bi < 0:
 			continue
@@ -1551,23 +1579,28 @@ func _damp_spine(ap: AnimationPlayer, skel: Skeleton3D, clip: String, f: float) 
 				a.track_set_key_value(ti, k, rest_q.slerp(q, f))
 
 func _pose_for_action(bi: int, action: String) -> void:
+	if bi < 0 or bi >= G.busters.size():
+		return
+	var b: Dictionary = G.busters[bi]
+	var native: bool = b.node.get_meta("native_anims", false)
 	var clip := ""
 	match action:
 		"scan":
-			clip = "ual/Interact"
+			clip = "Interact" if native else "ual/Interact"
 		"inspect":
-			clip = "ual/Fixing_Kneeling"
+			clip = "Kneel" if native else "ual/Fixing_Kneeling"
 		"observe":
-			clip = "ual/Idle_Torch_Loop"
+			clip = "Observe" if native else "ual/Idle_Torch_Loop"
 		"stream":
-			clip = "ual/Pistol_Aim_Neutral"
+			clip = "Aim" if native else "ual/Pistol_Aim_Neutral"
 		"taunt":
-			clip = "ual/Yes"
-	if clip == "" or bi < 0 or bi >= G.busters.size():
+			clip = "Yes" if native else "ual/Yes"
+	if clip == "":
 		return
-	var ap: AnimationPlayer = G.busters[bi].get("anim")
+	var ap: AnimationPlayer = b.get("anim")
 	if ap and ap.has_animation(clip):
-		ap.play(clip)
+		ap.speed_scale = 1.0
+		ap.play(clip, 0.18)
 
 func _restore_action_poses() -> void:
 	for b in G.busters:
@@ -1575,12 +1608,21 @@ func _restore_action_poses() -> void:
 		if ap == null:
 			continue
 		var cur := String(ap.current_animation)
-		if cur == "ual/Pistol_Aim_Neutral" or cur == "ual/Idle_Torch_Loop":
+		if cur in ["Aim", "Observe", "ual/Pistol_Aim_Neutral", "ual/Idle_Torch_Loop"]:
 			_pose_idle_node(b.node)
 
 # ---------------------------------------------------------------- anims
 func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 	var ap: AnimationPlayer = b.anim
+	if ap and not path.is_empty():
+		var wname: String = b.node.get_meta("walk_anim", "")
+		if wname == "":
+			wname = "Walk" if b.node.get_meta("native_anims", false) else "ual/Walk_Formal_Loop"
+		if ap.has_animation(wname):
+			ap.speed_scale = 1.65 if b.node.get_meta("native_anims", false) else 1.0
+			# Start the walk clip ONCE for the whole path (never restart on each 0.16s tile!)
+			if String(ap.current_animation) != wname or not ap.is_playing():
+				ap.play(wname, 0.15)
 	for step in path:
 		if gen != gen0:
 			return
@@ -1589,13 +1631,6 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 		var yaw := atan2(to.x - from.x, to.z - from.z) + FACING_YAW
 		b.node.rotation.y = lerp_angle(b.node.rotation.y, yaw, 1.0)
 		root._place_backdrop(cam)
-		if ap:
-			var wname: String = b.node.get_meta("walk_anim", "")
-			if wname == "":
-				wname = "ual/Walk_Formal_Loop"
-			# blend in: the hard cut into a mid-stride frame read as the legs
-			# distorting (Steve's Dec 22 second screenshot)
-			ap.play(wname, 0.2)
 		var t := 0.0
 		while t < 1.0:
 			var dt: float = get_process_delta_time()
@@ -1610,9 +1645,9 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 		b.shadow.position.x = to.x
 		b.shadow.position.z = to.z + 0.12
 	if ap:
+		ap.speed_scale = 1.0
 		var want_idle := _idle_clip_for(b.node)
 		if ap.has_animation(want_idle):
-			# blend out: the arrival cut froze a stride frame in place
 			ap.play(want_idle, 0.25)
 	root._place_backdrop(cam)
 

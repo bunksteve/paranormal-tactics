@@ -58,9 +58,9 @@ func _ready() -> void:
 	_build_room()
 	apply_lighting_preset("moody")
 	var key: DirectionalLight3D = $KeyLight
-	key.rotation_degrees = Vector3(-62, -18, 0)
+	key.rotation_degrees = Vector3(-52, -24, 0)
 	var fill: DirectionalLight3D = $FillLight
-	fill.rotation_degrees = Vector3(-40, 172, 0)   # cold moon raking in through the north windows
+	fill.rotation_degrees = Vector3(-34, 155, 0)   # cold moon raking in through the north windows
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_fit_camera()
@@ -68,10 +68,10 @@ func _ready() -> void:
 	_fit_camera()                # re-solve framing on the leaned geometry
 	_place_backdrop($Camera3D)
 	var pap: AnimationPlayer = _find_anim(peter)
-	# scene-scoped meta: "ual_wired" is the play layer's "fully wired" flag on
-	# this same node, and this scene only needs the idle -- claiming that flag
-	# here made the play layer skip Peter's walk wiring (his glide, Dec 22)
-	if pap and not peter.has_meta("sedgewick_ual_wired"):
+	if pap and pap.has_animation("Idle") and pap.has_animation("Walk"):
+		pap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+		pap.play("Idle")
+	elif pap and not peter.has_meta("sedgewick_ual_wired"):
 		var pwired: Dictionary = UalRetarget.retarget(peter, UAL_PACKS, {"Idle_Loop": true}, {"legs_rest": true})
 		if pwired.get("added", 0) > 0:
 			peter.set_meta("sedgewick_ual_wired", true)
@@ -81,9 +81,14 @@ func _ready() -> void:
 	else:
 		_play_looped(pap)
 	var ap2: AnimationPlayer = _find_anim(slimer)
-	if ap2:
-		ap2.speed_scale = 0.5 # Slimer's walk reads as a hover bob; slow it
-	_play_looped(ap2)
+	if ap2 and ap2.has_animation("Idle"):
+		ap2.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+		ap2.speed_scale = 1.0
+		ap2.play("Idle")
+	else:
+		if ap2:
+			ap2.speed_scale = 0.5
+		_play_looped(ap2)
 
 	# Hover settling: the walk clip drops the rig root the frame it starts, so
 	# let the pose settle, then lift Slimer until his lowest point holds
@@ -277,36 +282,52 @@ const SCONCE_ENERGY := 2.4      # amber sconce pool strength for the moody pass
 const LIGHT_PRESET_ORDER := ["moody", "noir", "ember", "worklight"]
 const LIGHT_PRESETS := {
 	"moody": {
-		"ambient_color": Color(0.09, 0.085, 0.105), "ambient_energy": 0.22,
-		"key_energy": 0.95, "key_color": Color(1.0, 0.76, 0.52),
-		"fill_energy": 0.28, "fill_color": Color(0.62, 0.72, 0.95),
-		"sconce_energy": 3.0, "pool_energy": 1.4,
-		"fog_density": 0.030, "fog_color": Color(0.04, 0.03, 0.035),
+		"ambient_color": Color(0.11, 0.14, 0.22), "ambient_energy": 0.12,
+		"key_energy": 0.72, "key_color": Color(1.0, 0.78, 0.52),
+		"fill_energy": 0.22, "fill_color": Color(0.48, 0.66, 1.0),
+		"sconce_energy": 2.8, "pool_energy": 1.6,
+		"stage_energy": 5.5, "moon_energy": 3.2, "candle_energy": 1.4, "rim_energy": 1.4,
+		"fog_density": 0.012, "fog_color": Color(0.045, 0.055, 0.085),
+		"vfog_enabled": true, "vfog_density": 0.018, "vfog_albedo": Color(0.32, 0.36, 0.48),
+		"glow_intensity": 0.55, "exposure": 1.05,
 	},
 	"noir": {
-		"ambient_color": Color(0.06, 0.07, 0.115), "ambient_energy": 0.08,
-		"key_energy": 1.35, "key_color": Color(0.85, 0.9, 1.05),
-		"fill_energy": 0.12, "fill_color": Color(0.55, 0.65, 0.95),
-		"sconce_energy": 1.5, "pool_energy": 0.9,
-		"fog_density": 0.05, "fog_color": Color(0.02, 0.025, 0.04),
+		"ambient_color": Color(0.05, 0.07, 0.14), "ambient_energy": 0.05,
+		"key_energy": 0.45, "key_color": Color(0.75, 0.86, 1.0),
+		"fill_energy": 0.16, "fill_color": Color(0.38, 0.58, 1.0),
+		"sconce_energy": 1.1, "pool_energy": 0.9,
+		"stage_energy": 3.0, "moon_energy": 5.2, "candle_energy": 0.8, "rim_energy": 2.2,
+		"fog_density": 0.022, "fog_color": Color(0.02, 0.03, 0.06),
+		"vfog_enabled": true, "vfog_density": 0.030, "vfog_albedo": Color(0.22, 0.30, 0.52),
+		"glow_intensity": 0.68, "exposure": 1.0,
 	},
 	"ember": {
-		"ambient_color": Color(0.14, 0.09, 0.06), "ambient_energy": 0.3,
-		"key_energy": 1.15, "key_color": Color(1.0, 0.68, 0.4),
-		"fill_energy": 0.2, "fill_color": Color(0.7, 0.6, 0.75),
-		"sconce_energy": 3.6, "pool_energy": 1.7,
-		"fog_density": 0.026, "fog_color": Color(0.06, 0.035, 0.02),
+		"ambient_color": Color(0.18, 0.11, 0.08), "ambient_energy": 0.18,
+		"key_energy": 0.95, "key_color": Color(1.0, 0.70, 0.38),
+		"fill_energy": 0.14, "fill_color": Color(0.62, 0.56, 0.78),
+		"sconce_energy": 3.8, "pool_energy": 2.0,
+		"stage_energy": 6.8, "moon_energy": 1.4, "candle_energy": 2.2, "rim_energy": 1.2,
+		"fog_density": 0.010, "fog_color": Color(0.07, 0.04, 0.025),
+		"vfog_enabled": true, "vfog_density": 0.014, "vfog_albedo": Color(0.45, 0.32, 0.22),
+		"glow_intensity": 0.62, "exposure": 1.08,
 	},
 	"worklight": {
-		"ambient_color": Color(0.85, 0.85, 0.85), "ambient_energy": 1.0,
-		"key_energy": 1.3, "key_color": Color(1, 1, 1),
-		"fill_energy": 0.7, "fill_color": Color(0.9, 0.9, 1.0),
-		"sconce_energy": 2.4, "pool_energy": 2.2,
+		"ambient_color": Color(0.85, 0.85, 0.85), "ambient_energy": 0.85,
+		"key_energy": 1.2, "key_color": Color(1, 1, 1),
+		"fill_energy": 0.6, "fill_color": Color(0.9, 0.92, 1.0),
+		"sconce_energy": 1.8, "pool_energy": 2.2,
+		"stage_energy": 3.0, "moon_energy": 0.0, "candle_energy": 0.6, "rim_energy": 0.4,
 		"fog_density": 0.0, "fog_color": Color(0.055, 0.042, 0.04),
+		"vfog_enabled": false, "vfog_density": 0.0, "vfog_albedo": Color(0.4, 0.4, 0.4),
+		"glow_intensity": 0.15, "exposure": 1.0,
 	},
 }
 var light_preset_idx := 0
 var sconce_lights: Array = []
+var stage_spots: Array = []
+var moon_spots: Array = []
+var candle_lights: Array = []
+var rim_light: SpotLight3D
 var pool_light: OmniLight3D
 var sconce_energy_now := SCONCE_ENERGY
 
@@ -325,6 +346,11 @@ func apply_lighting_preset(pname: String = "") -> String:
 	env.ambient_light_energy = pr.ambient_energy
 	env.fog_density = pr.fog_density
 	env.fog_light_color = pr.fog_color
+	env.volumetric_fog_enabled = pr.vfog_enabled
+	env.volumetric_fog_density = pr.vfog_density
+	env.volumetric_fog_albedo = pr.vfog_albedo
+	env.glow_intensity = pr.glow_intensity
+	env.tonemap_exposure = pr.exposure
 	var keyl: DirectionalLight3D = $KeyLight
 	keyl.light_energy = pr.key_energy
 	keyl.light_color = pr.key_color
@@ -333,17 +359,24 @@ func apply_lighting_preset(pname: String = "") -> String:
 	fill.light_color = pr.fill_color
 	for omni in sconce_lights:
 		(omni as OmniLight3D).light_energy = pr.sconce_energy
+	for sp in stage_spots:
+		(sp as SpotLight3D).light_energy = pr.stage_energy
+	for ms in moon_spots:
+		(ms as SpotLight3D).light_energy = pr.moon_energy
+	for cl in candle_lights:
+		(cl as OmniLight3D).light_energy = pr.candle_energy
+	if rim_light and is_instance_valid(rim_light):
+		rim_light.light_energy = pr.rim_energy
 	if pool_light and is_instance_valid(pool_light):
 		pool_light.light_energy = pr.pool_energy
 	sconce_energy_now = pr.sconce_energy
 	return nm
 const CARPET_TINT := Color(1.44, 1.6, 1.95)
 
-# Moody lighting (Steve, Dec 21: "warm but spooky"): dim warm key + cold
-# moon shaft do the broads; the model's own eight wall sconces carry the warm
-# pools, one of them breathing very slightly; a soft pool holds the tactical
-# floor readable while the corners go dark. Omnis skip shadows - the
-# directional carries the shadow story.
+# Forward+ art-directed ballroom lighting: deep cool ambient, warm practical
+# sconce & candelabra pools, theatrical stage spots with soft shadows, cool
+# moonlight shafts raking through the arched windows, and a subtle rim on the
+# tactical cast so they pop cleanly off the dark herringbone parquet.
 var flicker_light: OmniLight3D
 var flicker_t := 0.0
 
@@ -351,7 +384,25 @@ func _process(dt: float) -> void:
 	if flicker_light and is_instance_valid(flicker_light):
 		flicker_t += dt
 		var w := 0.5 + 0.5 * sin(flicker_t * 1.7) * sin(flicker_t * 0.53 + 1.3)
-		flicker_light.light_energy = sconce_energy_now * (0.88 + 0.12 * w)
+		flicker_light.light_energy = sconce_energy_now * (0.86 + 0.14 * w)
+
+func _add_aimed_spot(nm: String, pos: Vector3, target: Vector3, col: Color, energy: float, rng_m: float, angle_deg: float, cast_shadows: bool) -> SpotLight3D:
+	var sp := SpotLight3D.new()
+	sp.name = nm
+	sp.light_color = col
+	sp.light_energy = energy
+	sp.spot_range = rng_m
+	sp.spot_angle = angle_deg
+	sp.spot_angle_attenuation = 1.6
+	sp.spot_attenuation = 1.3
+	sp.shadow_enabled = cast_shadows
+	if cast_shadows:
+		sp.shadow_blur = 2.0
+		sp.shadow_bias = 0.04
+	add_child(sp)
+	sp.global_position = pos
+	sp.look_at(target, Vector3.UP)
+	return sp
 
 func _light_the_room(room: Node3D) -> void:
 	var sconces: Array = []
@@ -359,24 +410,52 @@ func _light_the_room(room: Node3D) -> void:
 	for i in range(sconces.size()):
 		var omni := OmniLight3D.new()
 		omni.name = "SconceLight%d" % (i + 1)
-		omni.light_color = Color(1.0, 0.62, 0.38)
+		omni.light_color = Color(1.0, 0.60, 0.30)
 		omni.light_energy = SCONCE_ENERGY
-		omni.omni_range = 6.0
+		omni.omni_range = 6.5
+		omni.omni_attenuation = 1.6
 		omni.shadow_enabled = false
 		omni.position = (sconces[i] as Node3D).global_position + Vector3(0.0, 0.25, 0.0)
 		add_child(omni)
 		sconce_lights.append(omni)
 		if String((sconces[i] as Node3D).name) == "WallSconce.011":
 			flicker_light = omni   # the west-wall mid sconce breathes, deniable
+	# Theatrical warm stage spotlights (proscenium, grand piano, drum kit, crimson drapes)
+	stage_spots.append(_add_aimed_spot("StageSpot1", Vector3(-3.8, 5.2, -3.2), Vector3(-7.4, 0.9, -4.6), Color(1.0, 0.78, 0.46), 5.5, 13.0, 38.0, true))
+	stage_spots.append(_add_aimed_spot("StageSpot2", Vector3(-4.0, 4.8, -6.2), Vector3(-7.3, 1.0, -2.6), Color(1.0, 0.64, 0.38), 3.8, 12.0, 34.0, true))
+	# Cool moonlight shafts raking in through the arched back windows onto the dance floor
+	moon_spots.append(_add_aimed_spot("MoonSpot1", Vector3(-2.8, 4.9, -8.1), Vector3(-1.2, 0.0, 0.8), Color(0.46, 0.68, 1.0), 3.2, 16.0, 42.0, true))
+	moon_spots.append(_add_aimed_spot("MoonSpot2", Vector3(1.2, 4.9, -8.1), Vector3(2.4, 0.0, 1.2), Color(0.46, 0.68, 1.0), 3.2, 16.0, 42.0, true))
+	# Intimate warm candelabra pools over each banquet table (shadowless for crisp performance)
+	var table_spots: Array = [
+		Vector3(-3.0, 1.48, -7.3), Vector3(1.0, 1.48, -7.3), Vector3(5.0, 1.48, -7.3),
+		Vector3(6.9, 1.48, -4.8), Vector3(6.9, 1.48, -1.2), Vector3(6.9, 1.48, 2.4),
+		Vector3(-6.9, 1.48, 2.0), Vector3(-6.9, 1.48, 5.2),
+	]
+	for ti in range(table_spots.size()):
+		var cl := OmniLight3D.new()
+		cl.name = "CandleLight%d" % (ti + 1)
+		cl.light_color = Color(1.0, 0.64, 0.28)
+		cl.light_energy = 1.4
+		cl.omni_range = 2.8
+		cl.omni_attenuation = 2.0
+		cl.shadow_enabled = false
+		cl.position = table_spots[ti]
+		add_child(cl)
+		candle_lights.append(cl)
+	# Focused overhead chandelier pool over the tactical dance floor
 	var pool := OmniLight3D.new()
 	pool.name = "BoardPool"
-	pool.light_color = Color(1.0, 0.84, 0.66)
-	pool.light_energy = 1.5
-	pool.omni_range = 10.0
+	pool.light_color = Color(1.0, 0.86, 0.68)
+	pool.light_energy = 1.6
+	pool.omni_range = 9.0
+	pool.omni_attenuation = 1.8
 	pool.shadow_enabled = false
-	pool.position = Vector3(0.0, 5.6, 0.3)
+	pool.position = Vector3(0.0, 5.2, -0.4)
 	add_child(pool)
 	pool_light = pool
+	# Subtle cool-silver rim light behind the board so Ghostbusters & Slimer separate cleanly
+	rim_light = _add_aimed_spot("CastRimLight", Vector3(0.0, 3.6, -5.8), Vector3(0.0, 0.9, 0.6), Color(0.70, 0.82, 1.0), 1.4, 14.0, 52.0, false)
 
 func _collect_sconces(node: Node, out: Array) -> void:
 	# Only the eight outer sconce nodes carry a translation; the model nests
@@ -562,6 +641,8 @@ func _merged_aabb(n: Node) -> AABB:
 	var stack: Array = [n]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if cur != n and cur is Node3D and (cur as Node3D).top_level:
+			continue
 		if cur is Skeleton3D:
 			var sk := cur as Skeleton3D
 			for bi in range(sk.get_bone_count()):
