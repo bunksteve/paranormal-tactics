@@ -187,7 +187,8 @@ func _lighting_checks() -> int:
 		print("FAIL lighting: no board pool"); fails += 1
 	var key: DirectionalLight3D = scene.get_node("KeyLight")
 	var fill: DirectionalLight3D = scene.get_node("FillLight")
-	if key.light_energy <= 0.9 and key.light_color.r >= 0.95 and key.light_color.g <= 0.85:
+	# moody preset baseline (Dec 21 night): warm key pushed to 0.95 for drama
+	if key.light_energy <= 1.15 and key.light_color.r >= 0.9 and key.light_color.g <= 0.85:
 		print("PASS lighting: warm dim key (energy %.2f)" % key.light_energy)
 	else:
 		print("FAIL lighting: key not warm-dim (energy %.2f)" % key.light_energy); fails += 1
@@ -196,6 +197,15 @@ func _lighting_checks() -> int:
 	else:
 		print("FAIL lighting: fill not cold" ); fails += 1
 	var env: Environment = (scene.get_node("WorldEnv") as WorldEnvironment).environment
+	if scene.has_method("apply_lighting_preset") and scene.LIGHT_PRESET_ORDER.size() == 4:
+		var back: String = scene.apply_lighting_preset("noir")
+		var cold_ok: bool = env.ambient_light_energy < 0.2
+		scene.apply_lighting_preset("moody")
+		var warm_ok: bool = env.ambient_light_energy >= 0.15 and env.ambient_light_energy <= 0.45
+		if back == "noir" and cold_ok and warm_ok:
+			print("PASS lighting: presets cycle (noir->moody ambient %.2f)" % env.ambient_light_energy)
+		else:
+			print("FAIL lighting: preset cycle (noir cold=%s moody=%s)" % [cold_ok, warm_ok]); fails += 1
 	if env.ambient_light_energy <= 0.45 and env.fog_enabled:
 		print("PASS lighting: deep ambient %.2f + fog on" % env.ambient_light_energy)
 	else:

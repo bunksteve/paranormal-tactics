@@ -54,6 +54,7 @@ func _ready() -> void:
 	# floor at y=0 - so the camera moves honestly against it. The flat
 	# painting and the invisible shadow-catcher floor are both retired.
 	_build_room()
+	apply_lighting_preset("moody")
 	var key: DirectionalLight3D = $KeyLight
 	key.rotation_degrees = Vector3(-62, -18, 0)
 	var fill: DirectionalLight3D = $FillLight
@@ -255,6 +256,73 @@ const CARPET_TILE_TEX := "res://assets/ballroom/ballroom-parquet-floor-tile-1024
 const CARPET_UV_SCALE := 0.75   # parquet repeats per unit; the plank-size knob
 const FLOOR_OVERRIDE := false   # Dunc's tile stopgap; off while the model ships textured
 const SCONCE_ENERGY := 2.4      # amber sconce pool strength for the moody pass
+
+# Lighting presets (Steve's Dec 21 ask: more drama, plus knobs he can play
+# with himself). L in the play slice cycles; the dict below is the tuning
+# surface — edit a row, F5, see it. "moody" is the boot default.
+const LIGHT_PRESET_ORDER := ["moody", "noir", "ember", "worklight"]
+const LIGHT_PRESETS := {
+	"moody": {
+		"ambient_color": Color(0.09, 0.085, 0.105), "ambient_energy": 0.22,
+		"key_energy": 0.95, "key_color": Color(1.0, 0.76, 0.52),
+		"fill_energy": 0.28, "fill_color": Color(0.62, 0.72, 0.95),
+		"sconce_energy": 3.0, "pool_energy": 1.4,
+		"fog_density": 0.030, "fog_color": Color(0.04, 0.03, 0.035),
+	},
+	"noir": {
+		"ambient_color": Color(0.06, 0.07, 0.115), "ambient_energy": 0.08,
+		"key_energy": 1.35, "key_color": Color(0.85, 0.9, 1.05),
+		"fill_energy": 0.12, "fill_color": Color(0.55, 0.65, 0.95),
+		"sconce_energy": 1.5, "pool_energy": 0.9,
+		"fog_density": 0.05, "fog_color": Color(0.02, 0.025, 0.04),
+	},
+	"ember": {
+		"ambient_color": Color(0.14, 0.09, 0.06), "ambient_energy": 0.3,
+		"key_energy": 1.15, "key_color": Color(1.0, 0.68, 0.4),
+		"fill_energy": 0.2, "fill_color": Color(0.7, 0.6, 0.75),
+		"sconce_energy": 3.6, "pool_energy": 1.7,
+		"fog_density": 0.026, "fog_color": Color(0.06, 0.035, 0.02),
+	},
+	"worklight": {
+		"ambient_color": Color(0.85, 0.85, 0.85), "ambient_energy": 1.0,
+		"key_energy": 1.3, "key_color": Color(1, 1, 1),
+		"fill_energy": 0.7, "fill_color": Color(0.9, 0.9, 1.0),
+		"sconce_energy": 2.4, "pool_energy": 2.2,
+		"fog_density": 0.0, "fog_color": Color(0.055, 0.042, 0.04),
+	},
+}
+var light_preset_idx := 0
+var sconce_lights: Array = []
+var pool_light: OmniLight3D
+var sconce_energy_now := SCONCE_ENERGY
+
+func apply_lighting_preset(pname: String = "") -> String:
+	# "" cycles to the next preset; a name applies that one. Returns the name.
+	if pname != "":
+		var fi := LIGHT_PRESET_ORDER.find(pname)
+		if fi >= 0:
+			light_preset_idx = fi
+	else:
+		light_preset_idx = (light_preset_idx + 1) % LIGHT_PRESET_ORDER.size()
+	var nm: String = LIGHT_PRESET_ORDER[light_preset_idx]
+	var pr: Dictionary = LIGHT_PRESETS[nm]
+	var env: Environment = ($WorldEnv.environment as Environment)
+	env.ambient_light_color = pr.ambient_color
+	env.ambient_light_energy = pr.ambient_energy
+	env.fog_density = pr.fog_density
+	env.fog_light_color = pr.fog_color
+	var keyl: DirectionalLight3D = $KeyLight
+	keyl.light_energy = pr.key_energy
+	keyl.light_color = pr.key_color
+	var fill: DirectionalLight3D = $FillLight
+	fill.light_energy = pr.fill_energy
+	fill.light_color = pr.fill_color
+	for omni in sconce_lights:
+		(omni as OmniLight3D).light_energy = pr.sconce_energy
+	if pool_light and is_instance_valid(pool_light):
+		pool_light.light_energy = pr.pool_energy
+	sconce_energy_now = pr.sconce_energy
+	return nm
 const CARPET_TINT := Color(1.44, 1.6, 1.95)
 
 # Moody lighting (Steve, Dec 21: "warm but spooky"): dim warm key + cold
@@ -269,7 +337,7 @@ func _process(dt: float) -> void:
 	if flicker_light and is_instance_valid(flicker_light):
 		flicker_t += dt
 		var w := 0.5 + 0.5 * sin(flicker_t * 1.7) * sin(flicker_t * 0.53 + 1.3)
-		flicker_light.light_energy = SCONCE_ENERGY * (0.88 + 0.12 * w)
+		flicker_light.light_energy = sconce_energy_now * (0.88 + 0.12 * w)
 
 func _light_the_room(room: Node3D) -> void:
 	var sconces: Array = []
@@ -283,6 +351,7 @@ func _light_the_room(room: Node3D) -> void:
 		omni.shadow_enabled = false
 		omni.position = (sconces[i] as Node3D).global_position + Vector3(0.0, 0.25, 0.0)
 		add_child(omni)
+		sconce_lights.append(omni)
 		if String((sconces[i] as Node3D).name) == "WallSconce.011":
 			flicker_light = omni   # the west-wall mid sconce breathes, deniable
 	var pool := OmniLight3D.new()
@@ -293,6 +362,7 @@ func _light_the_room(room: Node3D) -> void:
 	pool.shadow_enabled = false
 	pool.position = Vector3(0.0, 5.6, 0.3)
 	add_child(pool)
+	pool_light = pool
 
 func _collect_sconces(node: Node, out: Array) -> void:
 	# Only the eight outer sconce nodes carry a translation; the model nests

@@ -1274,6 +1274,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_K:
 				peek_on = not peek_on
 				_refresh_peek()
+			KEY_L:
+				if root and root.has_method("apply_lighting_preset"):
+					var nm2: String = root.apply_lighting_preset()
+					set_status("Lighting: %s — L cycles. Tune LIGHT_PRESETS in sedgewick3d.gd." % nm2)
 			KEY_R:
 				if G.mode == "over":
 					_restart()
@@ -2055,7 +2059,7 @@ func _build_hud() -> void:
 	help_rtl.add_theme_font_size_override("normal_font_size", 14)
 	help_rtl.add_theme_font_size_override("bold_font_size", 14)
 	help_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
-	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · Scroll zoom · Q/W orbit · K peek under the seep haze · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · Scroll zoom · Q/W orbit · K peek under the seep haze · L cycle lighting presets · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
 	help_box.add_child(help_rtl)
 	# end overlay
 	overlay_dim = ColorRect.new()
@@ -2242,13 +2246,18 @@ func _tiles_for(b: Dictionary, key: String) -> Dictionary:
 	var tiles: Dictionary = {}
 	inspect_near_last = {}
 	if key == "move":
-		for d in DIR4:
-			if _walkable(b.x + d[0], b.y + d[1], b.name):
-				tiles[str(b.x + d[0]) + "," + str(b.y + d[1])] = true
-		for dd in DIR8:
-			if absi(dd[0]) + absi(dd[1]) == 2 and _walkable(b.x + dd[0], b.y + dd[1], b.name):
-				if bfs_path({"x": b.x, "y": b.y}, {"x": b.x + dd[0], "y": b.y + dd[1]}, 4, b.name).size() <= 2:
-					tiles[str(b.x + dd[0]) + "," + str(b.y + dd[1])] = true
+		# the guide shows the WHOLE 4-step reachable set, matching what a move
+		# click can actually reach (bfs_path is 4-connected; diagonals ride in
+		# as 2-step paths). The old paint was only the 8 nearest tiles.
+		for x2 in range(W):
+			for y2 in range(H):
+				if x2 == b.x and y2 == b.y:
+					continue
+				if not _walkable(x2, y2, b.name):
+					continue
+				var pth := bfs_path({"x": b.x, "y": b.y}, {"x": x2, "y": y2}, 4, b.name)
+				if not pth.is_empty() and pth.size() <= 4:
+					tiles[str(x2) + "," + str(y2)] = true
 	elif key == "scan":
 		if G.mode == "combat" and G.ghost.revealed and tdist(b, G.ghost) <= 3 and los(b, G.ghost):
 			tiles[str(G.ghost.x) + "," + str(G.ghost.y)] = true
@@ -2290,15 +2299,17 @@ func _refresh_overlays() -> void:
 		var q2: MeshInstance3D = overlay_pool[idx]
 		q2.visible = true
 		var key := str(t.x) + "," + str(t.y)
-		var col := Color(0.35, 0.65, 1.0, 0.18)
+		# alpha raised hard: faint tiles vanished against the moody ballroom
+		# (Steve's "the guides never came through", Dec 21 night)
+		var col := Color(0.35, 0.65, 1.0, 0.42)
 		if G.mode_action == "scan":
-			col = Color(0.35, 0.65, 1.0, 0.22)
+			col = Color(0.35, 0.65, 1.0, 0.34)
 		elif G.mode_action == "inspect":
-			col = Color(0.9, 0.7, 0.25, 0.32) if inspect_near.has(key) else Color(0.9, 0.7, 0.25, 0.10)
+			col = Color(0.9, 0.7, 0.25, 0.55) if inspect_near.has(key) else Color(0.9, 0.7, 0.25, 0.22)
 		elif G.mode_action == "observe":
-			col = Color(0.55, 0.85, 0.6, 0.18)
+			col = Color(0.55, 0.85, 0.6, 0.34)
 		elif G.mode_action == "stream":
-			col = Color(1.0, 0.35, 0.25, 0.3)
+			col = Color(1.0, 0.35, 0.25, 0.55)
 		(q2.material_override as StandardMaterial3D).albedo_color = col
 
 func _scan_tiles(b: Dictionary) -> Array:
