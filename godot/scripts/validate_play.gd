@@ -6,6 +6,7 @@ extends SceneTree
 # RESULT OK (0 fails) is the pass bar.
 
 var fails := 0
+const UalRetarget := preload("res://scripts/ual_retarget.gd")
 
 func chk(cond: bool, label: String) -> void:
 	if cond:
@@ -324,5 +325,28 @@ func _run() -> void:
 	await create_timer(4.5).timeout
 	var a1: float = play.status_label.modulate.a
 	chk(a0 > 0.9 and a1 < 0.2, "status line fades out instead of sitting on the play")
+	# proton wand: one on each buster's hand, baked source wand collapsed
+	for b in G.busters:
+		var bname: String = String(b.name)
+		var bnode: Node3D = b.node
+		var bskel: Skeleton3D = UalRetarget._find_skel(bnode)
+		var ba: BoneAttachment3D = (bskel.get_node("wand_socket") as BoneAttachment3D) if (bskel != null and bskel.has_node("wand_socket")) else null
+		var ok := ba != null
+		var min_y := 999.0
+		if ba != null:
+			var st: Array = [ba]
+			while not st.is_empty():
+				var cn: Node = st.pop_back()
+				if cn is MeshInstance3D:
+					var mi := cn as MeshInstance3D
+					min_y = minf(min_y, (mi.global_transform * mi.get_aabb()).position.y)
+			ok = ok and min_y > -0.02
+		if bskel != null and bskel.find_bone("bone_24") >= 0:
+			for old_bn in UalRetarget.WAND_OLD_BONES:
+				var bi2 := bskel.find_bone(old_bn)
+				if bi2 >= 0:
+					var sc: Vector3 = bskel.get_bone_pose_scale(bi2)
+					ok = ok and sc.length() < 0.01
+		chk(ok, "proton wand riding %s (mesh present, above floor, baked wand collapsed)" % bname)
 	print("RESULT %s (%d fails)" % ["OK" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)

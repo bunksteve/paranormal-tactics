@@ -280,6 +280,7 @@ func _build_world() -> void:
 			else:
 				root._play_looped(ap)
 				ap.pause()
+		UalRetarget.attach_wand(n, String(s.name))
 		spawned.append(n)
 	# Peter rides the scene's own spawn; wire his pack once per session
 	var pap: AnimationPlayer = root._find_anim(root.peter)
@@ -289,6 +290,7 @@ func _build_world() -> void:
 			root.peter.set_meta("ual_wired", true)
 			root.peter.set_meta("walk_anim", UalRetarget.native_clip(pap))
 			_wire_ual_restore(pap, root.peter)
+	UalRetarget.attach_wand(root.peter, "Peter")
 	if pap and pap.has_animation("ual/Idle_FoldArms_Loop"):
 		pap.play("ual/Idle_FoldArms_Loop")
 	root.get_node("Trap").visible = false

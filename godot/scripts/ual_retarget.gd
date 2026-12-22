@@ -553,3 +553,62 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts
 			added += 1
 		inst.free()
 	return {"added": added, "missing": missing}
+
+
+# ---- proton wand (Dunc's v3, Dec 21, Steve-approved) ----
+# Grip-origin, tip along -Z, sized for the 1.0-unit rigs. The GLB landed with
+# its basecolor JPEG shredded mid-file (the normal + metalRough PNGs survived,
+# re-pointed), so PROVISIONAL_WAND_MATERIAL flat-shades it in the squad's
+# gunmetal recolor until Dunc re-exports with intact textures.
+const PROVISIONAL_WAND_MATERIAL := true
+const WAND_SCENE := "res://models/proton_wand_v3.glb"
+# [hand bone, grip distance down the bone]: Winston's rig has no wrist bones,
+# so his wand rides the forearm leaf (palm sits ~0.17 down the bone).
+const WAND_HAND := {"Peter": ["R_Wrist", 0.03], "Ray": ["L_Wrist", 0.03], "Egon": ["R_Wrist", 0.03], "Winston": ["R_Elbow", 0.17]}
+# The squad rigs carry the source mocap's own baked wand geometry (weighted to
+# prop bones bone_24..bone_31, hanging static at the right hip); collapse it so
+# the new wand is the only one.
+const WAND_OLD_BONES := ["bone_24", "bone_25", "bone_26", "bone_27", "bone_28", "bone_29", "bone_30", "bone_31"]
+
+static func attach_wand(n: Node3D, buster_name: String) -> bool:
+	var cfg: Array = WAND_HAND.get(buster_name, [])
+	if cfg.is_empty():
+		return false
+	var hand_bone: String = cfg[0]
+	var skel: Skeleton3D = _find_skel(n)
+	if skel == null or skel.find_bone(hand_bone) < 0:
+		return false
+	if skel.has_node("wand_socket"):
+		return true
+	var ps: PackedScene = load(WAND_SCENE)
+	if ps == null:
+		return false
+	var ba := BoneAttachment3D.new()
+	ba.name = "wand_socket"
+	ba.bone_name = hand_bone
+	skel.add_child(ba)
+	var wand: Node3D = ps.instantiate()
+	ba.add_child(wand)
+	# Wand -Z (tip) rides the hand bone's +Y (down the fingers), grip a hair
+	# past the wrist joint; same constant for both hands.
+	wand.transform = Transform3D(Basis(Quaternion(Vector3(1, 0, 0), deg_to_rad(90.0))), Vector3(0, cfg[1], 0))
+	if PROVISIONAL_WAND_MATERIAL:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.24, 0.25, 0.27)
+		m.metallic = 0.15
+		m.roughness = 0.65
+		var stack: Array = [wand]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is MeshInstance3D:
+				(cur as MeshInstance3D).material_override = m
+			for kid in cur.get_children():
+				stack.append(kid)
+	# collapse the baked wand only where the source export actually has it
+	# (Peter's 32-bone rig; Egon/Ray lack the chain, Winston's bone_27+ are fingers)
+	if skel.find_bone("bone_24") >= 0:
+		for bn in WAND_OLD_BONES:
+			var bi := skel.find_bone(bn)
+			if bi >= 0:
+				skel.set_bone_pose_scale(bi, Vector3.ONE * 0.001)
+	return true
