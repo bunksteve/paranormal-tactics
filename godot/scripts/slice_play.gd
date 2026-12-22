@@ -1871,6 +1871,10 @@ func _process(dt: float) -> void:
 	if status_ttl > 0.0:
 		status_ttl = maxf(0.0, status_ttl - dt)
 		status_label.modulate.a = minf(status_label.modulate.a, maxf(0.0, status_ttl / 2.0))
+	if hint_panel != null and status_label != null:
+		# Never leave an empty dark hint bar sitting above the action cards.
+		hint_panel.visible = status_ttl > 0.0 and status_label.text.strip_edges() != "" and status_label.modulate.a > 0.02
+		hint_panel.modulate.a = status_label.modulate.a
 	# camera dressing: scroll zoom + Q/W orbit around the fit's aim pivot,
 	# re-applied every frame so the cast lean follows the moving camera
 	var turn := 0.0
@@ -2006,13 +2010,33 @@ const BUSTER_LAST_NAMES := {
 }
 
 func _sb_tex(file_name: String, m: int = 24) -> StyleBoxTexture:
+	return _sb_tex4(file_name, m, m, m, m)
+
+# Per-side 9-slice margins (buttons need a taller bottom margin for the
+# bottom-right chamfer + drop shadow, panels a taller bottom for the shadow).
+func _sb_tex4(file_name: String, ml: int, mt: int, mr: int, mb: int) -> StyleBoxTexture:
 	var sb := StyleBoxTexture.new()
 	sb.texture = _tex(UI_DIR + file_name)
-	sb.texture_margin_left = m
-	sb.texture_margin_top = m
-	sb.texture_margin_right = m
-	sb.texture_margin_bottom = m
+	sb.texture_margin_left = ml
+	sb.texture_margin_top = mt
+	sb.texture_margin_right = mr
+	sb.texture_margin_bottom = mb
 	return sb
+
+func _sb_btn(file_name: String) -> StyleBoxTexture:
+	return _sb_tex4(file_name, BTN_M_SIDE, BTN_M_TOP, BTN_M_SIDE, BTN_M_BOTTOM)
+
+# Vertically + horizontally center a Label inside a rect.
+func _place_lbl(l: Label, pos: Vector2, size: Vector2, center := true) -> void:
+	l.position = pos
+	l.size = size
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if center:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+const BTN_M_SIDE := 38
+const BTN_M_TOP := 38
+const BTN_M_BOTTOM := 44
 
 func _mk_panel(pos: Vector2, size: Vector2, style_file: String = "panel_normal.png", margin: int = 26) -> Panel:
 	var pnl := Panel.new()
@@ -2030,10 +2054,10 @@ func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 	b.size = size
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 11)
-	b.add_theme_stylebox_override("normal", _sb_tex("button_normal.png", 18))
-	b.add_theme_stylebox_override("hover", _sb_tex("button_hover.png", 18))
-	b.add_theme_stylebox_override("pressed", _sb_tex("button_selected.png", 18))
-	b.add_theme_stylebox_override("disabled", _sb_tex("button_disabled.png", 18))
+	b.add_theme_stylebox_override("normal", _sb_btn("button_normal.png"))
+	b.add_theme_stylebox_override("hover", _sb_btn("button_hover.png"))
+	b.add_theme_stylebox_override("pressed", _sb_btn("button_selected.png"))
+	b.add_theme_stylebox_override("disabled", _sb_btn("button_disabled.png"))
 	b.add_theme_color_override("font_color", Color("#EEF2F2"))
 	b.add_theme_color_override("font_hover_color", Color("#F2C230"))
 	b.add_theme_color_override("font_pressed_color", Color("#38D6E8"))
@@ -2069,11 +2093,11 @@ func _build_hud() -> void:
 	if not get_viewport().size_changed.is_connected(Callable(self, "_fit_ui")):
 		get_viewport().size_changed.connect(Callable(self, "_fit_ui"))
 
-	# 1. SLIM TOP MISSION BAR (1248 x 38)
-	top_bar = _mk_panel(Vector2(16, 10), Vector2(1248, 38), "panel_normal.png", 18)
+	# 1. SLIM TOP MISSION BAR (1248 x 44)
+	top_bar = _mk_panel(Vector2(16, 8), Vector2(1248, 44), "panel_normal.png", 18)
 	var loc_tape := TextureRect.new()
-	loc_tape.position = Vector2(10, 6)
-	loc_tape.size = Vector2(216, 26)
+	loc_tape.position = Vector2(12, 7)
+	loc_tape.size = Vector2(262, 30)
 	loc_tape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	loc_tape.stretch_mode = TextureRect.STRETCH_SCALE
 	loc_tape.texture = _tex(UI_DIR + "label_tape_blank.png")
@@ -2081,18 +2105,17 @@ func _build_hud() -> void:
 	top_bar.add_child(loc_tape)
 	var loc_lbl := Label.new()
 	loc_lbl.text = "SEDGEWICK HOTEL — BALLROOM"
-	loc_lbl.position = Vector2(14, 10)
-	loc_lbl.size = Vector2(208, 18)
-	loc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place_lbl(loc_lbl, Vector2(12, 7), Vector2(262, 30))
+	loc_lbl.clip_text = false
 	var loc_ls := LabelSettings.new()
-	loc_ls.font_size = 11
+	loc_ls.font_size = 12
 	loc_ls.font_color = Color("#0B0E11")
 	loc_lbl.label_settings = loc_ls
 	loc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(loc_lbl)
 
 	var fn_ic := TextureRect.new()
-	fn_ic.position = Vector2(244, 10)
+	fn_ic.position = Vector2(292, 13)
 	fn_ic.size = Vector2(18, 18)
 	fn_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fn_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -2100,12 +2123,11 @@ func _build_hud() -> void:
 	fn_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(fn_ic)
 	top_funds_lbl = _mk_label(13, Color("#EEF2F2"))
-	top_funds_lbl.position = Vector2(266, 9)
-	top_funds_lbl.size = Vector2(150, 20)
+	_place_lbl(top_funds_lbl, Vector2(314, 0), Vector2(130, 44), false)
 	top_bar.add_child(top_funds_lbl)
 
 	var pke_ic := TextureRect.new()
-	pke_ic.position = Vector2(436, 9)
+	pke_ic.position = Vector2(470, 12)
 	pke_ic.size = Vector2(20, 20)
 	pke_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pke_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -2114,33 +2136,30 @@ func _build_hud() -> void:
 	pke_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(pke_ic)
 	clock_lbl = _mk_label(12, Color("#38D6E8"))
-	clock_lbl.position = Vector2(462, 4)
-	clock_lbl.size = Vector2(240, 16)
+	_place_lbl(clock_lbl, Vector2(496, 5), Vector2(110, 18), false)
 	top_bar.add_child(clock_lbl)
 	var cbg := ColorRect.new()
 	cbg.color = Color(0.04, 0.06, 0.08, 0.85)
-	cbg.position = Vector2(462, 23)
-	cbg.size = Vector2(220, 8)
+	cbg.position = Vector2(496, 27)
+	cbg.size = Vector2(150, 8)
 	cbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(cbg)
 	clock_fill = ColorRect.new()
 	clock_fill.color = Color("#7ED957")
-	clock_fill.position = Vector2(463, 24)
+	clock_fill.position = Vector2(497, 28)
 	clock_fill.size = Vector2(0, 6)
 	clock_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(clock_fill)
 	clock_sub = _mk_label(10, Color("#9AA7AD"))
-	clock_sub.position = Vector2(690, 11)
-	clock_sub.size = Vector2(160, 16)
+	_place_lbl(clock_sub, Vector2(656, 0), Vector2(150, 44), false)
 	top_bar.add_child(clock_sub)
 
 	top_turn_lbl = _mk_label(13, Color("#EEF2F2"))
-	top_turn_lbl.position = Vector2(880, 9)
-	top_turn_lbl.size = Vector2(110, 20)
+	_place_lbl(top_turn_lbl, Vector2(850, 0), Vector2(120, 44))
 	top_bar.add_child(top_turn_lbl)
 
 	top_dist_icon = TextureRect.new()
-	top_dist_icon.position = Vector2(1010, 6)
+	top_dist_icon.position = Vector2(1010, 9)
 	top_dist_icon.size = Vector2(84, 26)
 	top_dist_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	top_dist_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -2148,15 +2167,14 @@ func _build_hud() -> void:
 	top_dist_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(top_dist_icon)
 	top_dist_lbl = _mk_label(12, Color("#F2C230"))
-	top_dist_lbl.position = Vector2(1100, 9)
-	top_dist_lbl.size = Vector2(138, 20)
+	_place_lbl(top_dist_lbl, Vector2(1100, 0), Vector2(130, 44), false)
 	top_bar.add_child(top_dist_lbl)
 
 	# 2. COMPACT OBJECTIVE BANNER (top-left under top bar, 348 x 60)
-	obj_panel = _mk_panel(Vector2(16, 54), Vector2(348, 60), "objective_banner.png", 18)
+	obj_panel = _mk_panel(Vector2(16, 58), Vector2(348, 62), "objective_banner.png", 18)
 	var obj_tape := TextureRect.new()
-	obj_tape.position = Vector2(12, 7)
-	obj_tape.size = Vector2(78, 18)
+	obj_tape.position = Vector2(14, 9)
+	obj_tape.size = Vector2(84, 19)
 	obj_tape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	obj_tape.stretch_mode = TextureRect.STRETCH_SCALE
 	obj_tape.texture = _tex(UI_DIR + "label_tape_blank.png")
@@ -2164,9 +2182,7 @@ func _build_hud() -> void:
 	obj_panel.add_child(obj_tape)
 	var obj_tl := Label.new()
 	obj_tl.text = "OBJECTIVE"
-	obj_tl.position = Vector2(12, 8)
-	obj_tl.size = Vector2(78, 16)
-	obj_tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place_lbl(obj_tl, Vector2(14, 9), Vector2(84, 19))
 	var obj_ls := LabelSettings.new()
 	obj_ls.font_size = 10
 	obj_ls.font_color = Color("#0B0E11")
@@ -2176,8 +2192,8 @@ func _build_hud() -> void:
 	mission_rtl = RichTextLabel.new()
 	mission_rtl.bbcode_enabled = true
 	mission_rtl.scroll_active = false
-	mission_rtl.position = Vector2(14, 26)
-	mission_rtl.size = Vector2(322, 30)
+	mission_rtl.position = Vector2(14, 32)
+	mission_rtl.size = Vector2(322, 26)
 	mission_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mission_rtl.add_theme_font_size_override("normal_font_size", 11)
 	mission_rtl.add_theme_font_size_override("bold_font_size", 11)
@@ -2185,7 +2201,7 @@ func _build_hud() -> void:
 	obj_panel.add_child(mission_rtl)
 
 	# 3. COMPACT COMM LOG (top-right, 304 x 146, auto-fades when idle)
-	log_bg = _mk_panel(Vector2(960, 54), Vector2(304, 146), "panel_normal.png", 20)
+	log_bg = _mk_panel(Vector2(960, 58), Vector2(304, 146), "panel_normal.png", 20)
 	comm_chip = ColorRect.new()
 	comm_chip.position = Vector2(10, 8)
 	comm_chip.size = Vector2(40, 40)
@@ -2382,10 +2398,10 @@ func _build_hud() -> void:
 	squad_det = card_trap_lbl
 
 	# 5. BOTTOM CENTER-RIGHT: HINT BAR + END TURN + DUNCAN ACTION CARDS
-	hint_panel = _mk_panel(Vector2(320, 566), Vector2(444, 28), "panel_normal.png", 12)
+	hint_panel = _mk_panel(Vector2(320, 568), Vector2(444, 28), "panel_normal.png", 12)
+	hint_panel.visible = false
 	status_label = _mk_label(12, Color("#EEF2F2"))
-	status_label.position = Vector2(12, 5)
-	status_label.size = Vector2(420, 18)
+	_place_lbl(status_label, Vector2(12, 0), Vector2(420, 28), false)
 	status_label.clip_text = true
 	hint_panel.add_child(status_label)
 
@@ -2415,8 +2431,8 @@ func _build_hud() -> void:
 		var bt := _mk_btn("", Vector2(i * 102, 0), Vector2(94, 106), Callable(self, "_on_mode_btn").bind(i + 1))
 		bar_panel.add_child(bt)
 		var ic := TextureRect.new()
-		ic.position = Vector2(29, 14)
-		ic.size = Vector2(36, 36)
+		ic.position = Vector2(28, 13)
+		ic.size = Vector2(38, 38)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2424,11 +2440,13 @@ func _build_hud() -> void:
 		var tl := _mk_label(12, Color("#EEF2F2"))
 		tl.position = Vector2(4, 56)
 		tl.size = Vector2(86, 18)
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bt.add_child(tl)
 		var sl := _mk_label(10, Color("#9AA7AD"))
 		sl.position = Vector2(4, 76)
-		sl.size = Vector2(86, 20)
+		sl.size = Vector2(86, 18)
+		sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bt.add_child(sl)
 		mode_btns.append(bt)
@@ -2583,6 +2601,9 @@ func set_status(s: String) -> void:
 	status_label.text = s
 	status_ttl = 4.0
 	status_label.modulate.a = 1.0
+	if hint_panel != null:
+		hint_panel.visible = s.strip_edges() != ""
+		hint_panel.modulate.a = 1.0
 
 func _toggle_help() -> void:
 	help_box.visible = not help_box.visible
@@ -2600,8 +2621,8 @@ func refresh_hud() -> void:
 	var titles: Array = ["MOVE", "SCAN", "INSPECT", "OBSERVE"] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"]
 	var midx: int = keys.find(G.mode_action)
 	var selb: Dictionary = _sel()
-	var sb_norm := _sb_tex("button_normal.png", 18)
-	var sb_sel := _sb_tex("button_selected.png", 18)
+	var sb_norm := _sb_btn("button_normal.png")
+	var sb_sel := _sb_btn("button_selected.png")
 	for i in range(4):
 		var k := String(keys[i])
 		var cnt: int = _tile_list(_tiles_for(selb, k)).size()
@@ -2658,7 +2679,7 @@ func refresh_hud() -> void:
 		top_dist_lbl.label_settings.font_color = dist_col
 		clock_lbl.text = "PKE  %d / 100" % ck
 		clock_sub.text = "HUNT PHASE"
-		clock_fill.size.x = 218.0 * float(ck) / 100.0
+		clock_fill.size.x = 148.0 * float(ck) / 100.0
 		clock_fill.color = dist_col
 	elif G.mode == "combat":
 		top_dist_icon.texture = _tex(UI_DIR + "disturbance_activity.png")
@@ -2666,7 +2687,7 @@ func refresh_hud() -> void:
 		top_dist_lbl.label_settings.font_color = Color("#D7261E")
 		clock_lbl.text = "SLIMER  %d%%" % int(G.ghost.stam)
 		clock_sub.text = "SPRING UNDER 50%"
-		clock_fill.size.x = 218.0 * float(G.ghost.stam) / 100.0
+		clock_fill.size.x = 148.0 * float(G.ghost.stam) / 100.0
 		clock_fill.color = Color("#7ED957") if G.ghost.stam > 50 else (Color("#F2C230") if G.ghost.stam > 25 else Color("#D7261E"))
 	else:
 		clock_lbl.text = "CASE CLOSED" if G.ghost.caught else "BALLROOM LOST"
