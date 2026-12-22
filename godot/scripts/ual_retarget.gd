@@ -662,6 +662,17 @@ static func update_wand(n: Node3D) -> void:
 			var span := to_support.length()
 			if span > 0.08 and span < 0.40:
 				dir = to_support / span
+	# Firing (Stream / wrangle): the Aim clip holds the wand up beside the head,
+	# and the grip->support line then runs up-and-across (~46 deg off forward,
+	# ~28 deg up), so from the tactical back camera the barrel reads as stuck
+	# straight up in the air (Steve, Dec 22). While firing, swing the barrel
+	# from the rear grip straight at Slimer instead; the grip stays pinned to
+	# hand_wand_socket, so the wand never leaves the hand.
+	if n.has_meta("wand_aim_target"):
+		var tgt: Vector3 = n.get_meta("wand_aim_target")
+		var to_tgt: Vector3 = tgt - socket.global_transform.origin
+		if to_tgt.length() > 0.05:
+			dir = to_tgt.normalized()
 	var up := Vector3.UP
 	if absf(dir.dot(up)) > 0.98:
 		up = Vector3.RIGHT
@@ -747,6 +758,7 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 # ---- proton pack + PKE meter v2 (Duncan's approved props) ----
 const PACK_SCENE := "res://models/proton_pack.glb"
 const PACK_SCALE := 0.72
+const PACK_LIFT_Y := -0.05   # was -0.14 (Steve, Dec 22: raise packs ~0.09 onto the shoulder blades)
 const PKE_SCENE := "res://models/pke_meter_v2.glb"
 const PKE_SCALE := 1.25
 
@@ -765,7 +777,11 @@ static func attach_pack(n: Node3D) -> bool:
 	for ch in pack.get_children():
 		if ch is Node3D:
 			(ch as Node3D).scale = Vector3.ONE * PACK_SCALE
-			(ch as Node3D).position = Vector3(0.0, -0.14, 0.0)
+			# raised +0.09 from the old -0.14 so the pack rides the upper/mid
+			# back across the shoulder blades instead of sagging to the waist
+			# (Steve, Dec 22). Cyclotron / power-cell LEDs are children of the
+			# proton_pack mesh, so they ride up with it.
+			(ch as Node3D).position = Vector3(0.0, PACK_LIFT_Y, 0.0)
 	n.add_child(pack)
 	pack.top_level = true
 	n.set_meta("pack", pack)

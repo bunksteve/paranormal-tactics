@@ -1816,6 +1816,21 @@ func _vfx_slimer_hit_point() -> Vector3:
 	var gnode: Node3D = root.slimer
 	return gnode.global_position + Vector3(0, 0.55, 0)
 
+# While a buster is firing (Aim clip during the Stream pose / stream itself),
+# hand the wand a world target so update_wand() points the barrel at Slimer.
+func _update_wand_aim(b: Dictionary) -> void:
+	var n: Node3D = b.node
+	if n == null or not is_instance_valid(n):
+		return
+	var firing: bool = bool(n.get_meta("vfx_streaming", false))
+	var ap: AnimationPlayer = b.get("anim")
+	if ap != null and String(ap.current_animation) in ["Aim", "ual/Pistol_Aim_Neutral"]:
+		firing = true
+	if firing and root != null and root.slimer != null:
+		n.set_meta("wand_aim_target", _vfx_slimer_hit_point())
+	elif n.has_meta("wand_aim_target"):
+		n.remove_meta("wand_aim_target")
+
 func _vfx_hide_all_beams() -> void:
 	for k in vfx_beams.keys():
 		ParanormalVfx.beam_set_active(vfx_beams[k], false)
@@ -1873,6 +1888,7 @@ func _process(dt: float) -> void:
 	if not playing:
 		return
 	for b in G.busters:
+		_update_wand_aim(b)
 		UalRetarget.update_wand(b.node)
 	_vfx_tick(dt)
 	if status_ttl > 0.0:

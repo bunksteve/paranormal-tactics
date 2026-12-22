@@ -47,6 +47,21 @@ var framing_anchor: Node3D   # node the camera fit and backdrop park behind (the
 
 func _ready() -> void:
 	_spawn_cast()
+	# Opening bump (Steve, Dec 22): the showcase staging below (tight shot,
+	# Peter + Slimer posed centre-frame, ~60 settle frames) used to render for
+	# about a second before the playable slice moved everyone to the tactical
+	# start. When the play slice is going to take over, keep the showcase cast
+	# and trap hidden until begin_play() has placed the squad, so the game
+	# opens straight into the starting tactical state. Headless gate runs
+	# never start play, so they keep the showcase exactly as before.
+	var play_node: Node = get_node_or_null("Play")
+	var play_takes_over: bool = play_node != null and DisplayServer.get_name() != "headless"
+	if play_takes_over:
+		peter.visible = false
+		if peter_shadow:
+			peter_shadow.visible = false
+		slimer.visible = false
+		get_node("Trap").visible = false
 	# Dunc's painting carried the furniture and the Atlas mesh carries it now,
 	# baked into the room itself; the sprite props stay retired.
 	for prop_name in ["PropBanquetL", "PropBanquetR", "PropPalm"]:
@@ -110,6 +125,11 @@ func _ready() -> void:
 	var play: Node = get_node_or_null("Play")
 	if play and DisplayServer.get_name() != "headless":
 		play.call("begin_play", self)
+		# reveal Peter only once the tactical start is staged (Slimer stays
+		# hidden until the hunt reveals him)
+		peter.visible = true
+		if peter_shadow:
+			peter_shadow.visible = true
 	# The walk clip keeps owning the inner rig root, so keep the outer hover
 	# honest for the scene's whole life, not just the opening settle.
 	while is_inside_tree():
