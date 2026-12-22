@@ -577,6 +577,12 @@ static func retarget(buster: Node3D, pack_paths: Array, wanted: Dictionary, opts
 # gunmetal recolor until Dunc re-exports with intact textures.
 const PROVISIONAL_WAND_MATERIAL := false
 const WAND_SCENE := "res://models/proton_wand_v3.glb"
+# Dunc's v3 wand is authored ~1.9 units long (muzzle at -X, cable-port rear at
+# +X), centered at the origin, while the hand socket aims the node's -Z. At
+# scale 1.0 it rode as a ~2m beam sideways across each buster (Steve's Dec 22
+# screenshot); 0.28 brings it to a ~0.5m prop and the mesh rotation points the
+# muzzle along the aim.
+const WAND_SCALE := 0.28
 # [hand bone, grip distance down the bone]: Winston's rig has no wrist bones,
 # so his wand rides the forearm leaf (palm sits ~0.17 down the bone).
 # Cast v2 carries authored socket nodes: the wand grips at hand_wand_socket
@@ -637,6 +643,10 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 		return false
 	var wand: Node3D = ps.instantiate()
 	wand.name = "wand_prop"
+	wand.scale = Vector3.ONE * WAND_SCALE
+	var wmesh: Node3D = wand.get_node_or_null("Mesh")
+	if wmesh:
+		wmesh.rotation = Vector3(0.0, -PI / 2.0, 0.0)
 	n.add_child(wand)
 	wand.top_level = true
 	# top-level still: update_wand() parks the grip at Dunc's hand_wand_socket

@@ -349,5 +349,21 @@ func _run() -> void:
 					var sc: Vector3 = bskel.get_bone_pose_scale(bi2)
 					ok = ok and sc.length() < 0.01
 		chk(ok, "proton wand riding %s (mesh present, above floor, baked wand collapsed)" % bname)
+	# the v2 rigs ship only a static rest clip, so the pack's walk must be
+	# wired on every buster or movers glide (Steve's Dec 22 report)
+	var walk_ok := true
+	for b in G.busters:
+		var bap: AnimationPlayer = b.get("anim")
+		var why := ""
+		if bap == null:
+			why = "no player"
+		elif not bap.has_animation("ual/Walk_Formal_Loop"):
+			why = "no walk clip (have %s)" % ", ".join(bap.get_animation_list())
+		elif String(b.node.get_meta("walk_anim", "")) != "ual/Walk_Formal_Loop":
+			why = "meta=%s" % String(b.node.get_meta("walk_anim", ""))
+		if why != "":
+			walk_ok = false
+			print("  walk gap on %s: %s" % [String(b.name), why])
+	chk(walk_ok, "pack walk wired on every buster (the v2 rigs ship none of their own)")
 	print("RESULT %s (%d fails)" % ["OK" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)

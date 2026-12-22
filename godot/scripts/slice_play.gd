@@ -285,7 +285,7 @@ func _build_world() -> void:
 		spawned.append(n)
 	# Peter rides the scene's own spawn; wire his pack once per session
 	var pap: AnimationPlayer = root._find_anim(root.peter)
-	if pap and not root.peter.get_meta("ual_wired", false):
+	if pap and (not root.peter.get_meta("ual_wired", false) or not pap.has_animation("ual/Walk_Formal_Loop")):
 		var pwired: Dictionary = UalRetarget.retarget(root.peter, UAL_PACKS, UAL_CLIPS_PETER, {"legs_rest": true})
 		if pwired.get("added", 0) > 0:
 			root.peter.set_meta("ual_wired", true)

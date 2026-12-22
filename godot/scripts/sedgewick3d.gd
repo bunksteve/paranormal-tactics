@@ -68,10 +68,13 @@ func _ready() -> void:
 	_fit_camera()                # re-solve framing on the leaned geometry
 	_place_backdrop($Camera3D)
 	var pap: AnimationPlayer = _find_anim(peter)
-	if pap and not peter.has_meta("ual_wired"):
+	# scene-scoped meta: "ual_wired" is the play layer's "fully wired" flag on
+	# this same node, and this scene only needs the idle -- claiming that flag
+	# here made the play layer skip Peter's walk wiring (his glide, Dec 22)
+	if pap and not peter.has_meta("sedgewick_ual_wired"):
 		var pwired: Dictionary = UalRetarget.retarget(peter, UAL_PACKS, {"Idle_Loop": true}, {"legs_rest": true})
 		if pwired.get("added", 0) > 0:
-			peter.set_meta("ual_wired", true)
+			peter.set_meta("sedgewick_ual_wired", true)
 			pap.play("ual/Idle_Loop")
 		else:
 			_play_looped(pap)
