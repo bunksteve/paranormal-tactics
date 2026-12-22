@@ -107,6 +107,9 @@ var beam_a: MeshInstance3D
 var beam_b: MeshInstance3D
 var spawned: Array = []
 var overlay_pool: Array = []
+var path_pool: Array = []
+var hover_quad: MeshInstance3D
+var _last_hover_tile := Vector2i(-99, -99)
 var decal_pool: Array = []
 var inspect_near_last: Dictionary = {}
 var decal_used := 0
@@ -222,21 +225,52 @@ func _build_world() -> void:
 	ring.material_override = rmat
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
-	# mode highlight tiles
+	# mode highlight tiles (XCOM bordered tactical grid)
+	var tile_tex := _make_tile_texture()
 	for i in range(W * H):
 		var q := MeshInstance3D.new()
 		var pl := PlaneMesh.new()
-		pl.size = Vector2(TILE_W * 0.92, TILE_D * 0.92)
+		pl.size = Vector2(TILE_W * 0.94, TILE_D * 0.94)
 		q.mesh = pl
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(1, 1, 1, 0.14)
+		m.albedo_texture = tile_tex
+		m.albedo_color = Color(0.25, 0.72, 1.0, 0.45)
 		q.material_override = m
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		q.visible = false
 		root.add_child(q)
 		overlay_pool.append(q)
+	# XCOM move path preview step markers + hovered tile highlight
+	for i in range(8):
+		var pq := MeshInstance3D.new()
+		var ppl := PlaneMesh.new()
+		ppl.size = Vector2(TILE_W * 0.42, TILE_D * 0.42)
+		pq.mesh = ppl
+		var pm2 := StandardMaterial3D.new()
+		pm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pm2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pm2.albedo_texture = tile_tex
+		pm2.albedo_color = Color(0.95, 0.90, 0.40, 0.85)
+		pq.material_override = pm2
+		pq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pq.visible = false
+		root.add_child(pq)
+		path_pool.append(pq)
+	hover_quad = MeshInstance3D.new()
+	var hpl := PlaneMesh.new()
+	hpl.size = Vector2(TILE_W * 0.96, TILE_D * 0.96)
+	hover_quad.mesh = hpl
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.albedo_texture = tile_tex
+	hmat.albedo_color = Color(1.0, 0.92, 0.45, 0.78)
+	hover_quad.material_override = hmat
+	hover_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hover_quad.visible = false
+	root.add_child(hover_quad)
 	# slime/scorch/splat decals
 	var blob := _make_blob_texture()
 	for i in range(48):
@@ -289,6 +323,8 @@ func _build_world() -> void:
 					root._play_looped(ap)
 					ap.pause()
 		UalRetarget.attach_wand(n, String(s.name))
+		UalRetarget.attach_pack(n)
+		UalRetarget.attach_pke(n)
 		spawned.append(n)
 	# Peter rides the scene's own spawn; wire native clips or UAL fallback once per session
 	var pap: AnimationPlayer = root._find_anim(root.peter)
@@ -306,6 +342,8 @@ func _build_world() -> void:
 			_damp_spine(pap, UalRetarget._find_skel(root.peter), "ual/Fixing_Kneeling", 0.5)
 			_wire_ual_restore(pap, root.peter)
 	UalRetarget.attach_wand(root.peter, "Peter")
+	UalRetarget.attach_pack(root.peter)
+	UalRetarget.attach_pke(root.peter)
 	if pap:
 		var pidle := _idle_clip_for(root.peter)
 		if pap.has_animation(pidle):
@@ -345,6 +383,19 @@ func _new_beam(col: Color) -> MeshInstance3D:
 	m.visible = false
 	root.add_child(m)
 	return m
+
+func _make_tile_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		for x in range(64):
+			var edge: int = mini(mini(x, 63 - x), mini(y, 63 - y))
+			var a := 0.34
+			if edge < 4:
+				a = 1.0
+			elif edge < 7:
+				a = 0.65
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	return ImageTexture.create_from_image(img)
 
 func _make_blob_texture() -> ImageTexture:
 	var img := Image.create(64, 32, false, Image.FORMAT_RGBA8)
@@ -896,9 +947,10 @@ func apply_trap(bi: int, tx: int, ty: int) -> Array:
 	b.ap -= 1
 	_face_tile(b, tx, ty)
 	b.traps -= 1
-	G.traps.append({"x": tx, "y": ty, "owner": b.name})
+	G.traps.append({"x": tx, "y": ty, "owner": b.name, "owner_bi": bi})
 	log_line("▣ [b]%s[/b] deploys a trap. %d left in his hands." % [b.name, b.traps])
-	ev.append({"kind": "trap", "tile": {"x": tx, "y": ty}})
+	ev.append({"kind": "pose", "bi": bi, "action": "throw", "dur": 0.75})
+	ev.append({"kind": "trap", "tile": {"x": tx, "y": ty}, "owner_bi": bi})
 	return ev
 
 func apply_spring() -> Array:
@@ -931,11 +983,14 @@ func apply_spring() -> Array:
 		ev.append({"kind": "status", "text": "Nobody has an action left to spring."})
 		return ev
 	actor.ap -= 1
+	var actor_bi: int = G.busters.find(actor)
 	_face_tile(actor, t.x, t.y)
 	var p := _trap_chance(g.stam)
 	var roll := rng.randf()
 	log_line("🪤 [b]%s[/b] springs the trap! (%d%%)" % [actor.name, int(round(p * 100))])
+	ev.append({"kind": "pose", "bi": actor_bi, "action": "stomp", "dur": 0.40})
 	ev.append({"kind": "float", "text": "%d%%" % int(round(p * 100)), "col": COL_GOLD, "tile": {"x": g.x, "y": g.y}})
+	ev.append({"kind": "spring_trap", "tile": {"x": t.x, "y": t.y}, "caught": roll <= p})
 	ev.append({"kind": "shake", "n": 8})
 	if roll <= p:
 		g.caught = true
@@ -1054,6 +1109,7 @@ func apply_ghost_turn() -> Array:
 			log_line("🎯 Slimer barrels at [b]Peter[/b]. 'Yeah! You want some of this?!'")
 		if tdist(g, target) <= 1:
 			target.slimed = true
+			ev.append({"kind": "slime_hit", "bi": G.busters.find(target)})
 			ev.append({"kind": "splat", "tile": {"x": target.x, "y": target.y}})
 			ev.append({"kind": "float", "text": "SLIMED!", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}, "big": true})
 			log_line("🟢 [b]%s got slimed.[/b] −1 AP next round. '+1 AP for a towel.'" % target.name)
@@ -1476,7 +1532,12 @@ func _animate_events(ev: Array) -> void:
 			"scorch":
 				_add_decal(e.tile, Color(0.12, 0.1, 0.09, 0.8) if e.get("dark", false) else Color(0.16, 0.14, 0.12, 0.75))
 			"trap":
-				_add_trap_visual(e.tile)
+				_add_trap_visual(e.tile, int(e.get("owner_bi", G.sel)))
+			"spring_trap":
+				await _anim_spring_trap(e, gen0)
+			"slime_hit":
+				_play_slimer_clip("Action")
+				_pose_for_action(int(e.get("bi", -1)), "react")
 			"splat":
 				_add_decal(e.tile, Color(0.35, 0.75, 0.28, 0.75))
 			"reveal":
@@ -1484,7 +1545,9 @@ func _animate_events(ev: Array) -> void:
 			"shake":
 				_start_shake(e.n)
 			"win":
-				await get_tree().create_timer(1.1).timeout
+				for bi2 in range(G.busters.size()):
+					_pose_for_action(bi2, "celebrate")
+				await get_tree().create_timer(1.3).timeout
 				_show_invoice()
 			"fail":
 				await get_tree().create_timer(0.8).timeout
@@ -1544,12 +1607,20 @@ func _has_native_clips(ap: AnimationPlayer) -> bool:
 	return ap != null and ap.has_animation("Idle") and ap.has_animation("Walk")
 
 func _configure_native_loops(ap: AnimationPlayer) -> void:
-	for nm in ["Idle", "Walk", "Aim", "Observe"]:
+	for nm in ["Idle", "Walk", "Aim", "Observe", "Celebrate"]:
 		if ap.has_animation(nm):
 			ap.get_animation(nm).loop_mode = Animation.LOOP_LINEAR
-	for nm in ["Kneel", "Interact", "Yes"]:
+	for nm in ["Kneel", "Interact", "Yes", "Throw", "Stomp", "React"]:
 		if ap.has_animation(nm):
 			ap.get_animation(nm).loop_mode = Animation.LOOP_NONE
+
+func _play_slimer_clip(clip: String) -> void:
+	var sap: AnimationPlayer = root._find_anim(root.slimer)
+	if sap and sap.has_animation(clip):
+		sap.get_animation(clip).loop_mode = Animation.LOOP_NONE if clip != "Idle" else Animation.LOOP_LINEAR
+		sap.play(clip, 0.15)
+		if clip != "Idle" and sap.has_animation("Idle"):
+			sap.queue("Idle")
 
 func _idle_clip_for(n: Node3D) -> String:
 	if n != null and n.get_meta("native_anims", false):
@@ -1618,6 +1689,20 @@ func _pose_for_action(bi: int, action: String) -> void:
 		"taunt":
 			clip = "Yes" if native else "ual/Yes"
 			spd = 0.90
+		"throw":
+			clip = "Throw" if native else "ual/Interact"
+			spd = 1.0
+		"stomp":
+			clip = "Stomp" if native else "ual/Interact"
+			spd = 1.0
+		"react":
+			clip = "React" if native else "ual/Idle_Loop"
+			spd = 1.0
+		"celebrate":
+			clip = "Celebrate" if native else "ual/Yes"
+			spd = 1.0
+	if action == "scan":
+		UalRetarget.set_pke_active(b.node, true)
 	if clip == "":
 		return
 	var ap: AnimationPlayer = b.get("anim")
@@ -1627,11 +1712,12 @@ func _pose_for_action(bi: int, action: String) -> void:
 
 func _restore_action_poses() -> void:
 	for b in G.busters:
+		UalRetarget.set_pke_active(b.node, false)
 		var ap: AnimationPlayer = b.get("anim")
 		if ap == null:
 			continue
 		var cur := String(ap.current_animation)
-		if cur in ["Aim", "Observe", "Kneel", "Interact", "Yes", "ual/Pistol_Aim_Neutral", "ual/Idle_Torch_Loop", "ual/Fixing_Kneeling", "ual/Interact", "ual/Yes"]:
+		if cur in ["Aim", "Observe", "Kneel", "Interact", "Yes", "Throw", "Stomp", "React", "ual/Pistol_Aim_Neutral", "ual/Idle_Torch_Loop", "ual/Fixing_Kneeling", "ual/Interact", "ual/Yes"]:
 			_pose_idle_node(b.node)
 
 # ---------------------------------------------------------------- anims
@@ -1697,6 +1783,7 @@ func _anim_gmove(path: Array, gen0: int) -> void:
 func _anim_stream(e: Dictionary, gen0: int) -> void:
 	var b: Dictionary = G.busters[e.bi]
 	var gnode: Node3D = root.slimer
+	_play_slimer_clip("Hit")
 	var from: Vector3 = b.node.global_position + Vector3(0, 0.85, 0) + Vector3(cos(b.node.rotation.y), 0, -sin(b.node.rotation.y)) * 0.28
 	var to := gnode.global_position + Vector3(0, 0.45, 0)
 	beam_a.visible = true
@@ -1788,21 +1875,49 @@ func _process(dt: float) -> void:
 		ring.global_position = tile_world(b.x, b.y) + Vector3(0, 0.008, 0)
 	else:
 		ring.visible = false
-	# prop tooltip under the cursor: what the board thinks you are pointing at
+	# XCOM hover tile + path preview + prop/reach tooltip under cursor
 	var show_tip := false
-	if G.has("busters") and G.busters.size() > 0 and G.mode != "over":
+	for pq in path_pool:
+		pq.visible = false
+	hover_quad.visible = false
+	if G.has("busters") and G.busters.size() > 0 and G.mode != "over" and not busy:
 		var mpos: Vector2 = get_viewport().get_mouse_position()
 		var ht := _tile_from_mouse(mpos)
 		var lbl := ""
 		if not ht.is_empty():
+			var b_cur: Dictionary = _sel()
 			var hf := furn_at(ht.x, ht.y)
-			if not hf.is_empty():
-				lbl = hf.label
+			var reach_tiles: Dictionary = _tiles_for(b_cur, G.mode_action)
+			var hkey := str(ht.x) + "," + str(ht.y)
+			if reach_tiles.has(hkey):
+				hover_quad.visible = true
+				hover_quad.position = tile_world(ht.x, ht.y) + Vector3(0, 0.014, 0)
+				if G.mode_action == "move":
+					var pth := bfs_path({"x": b_cur.x, "y": b_cur.y}, ht, 4, b_cur.name)
+					for pi in range(mini(pth.size(), path_pool.size())):
+						var pq2: MeshInstance3D = path_pool[pi]
+						pq2.visible = true
+						pq2.position = tile_world(pth[pi].x, pth[pi].y) + Vector3(0, 0.018, 0)
+					lbl = "MOVE · %d %s" % [pth.size(), "tile" if pth.size() == 1 else "tiles"]
+				elif G.mode_action == "scan":
+					lbl = "PKE SCAN · dist %d" % tdist(b_cur, ht)
+				elif G.mode_action == "observe":
+					lbl = "OBSERVE · dist %d" % tdist(b_cur, ht)
+				elif G.mode_action == "stream":
+					lbl = "STREAM · dist %d" % tdist(b_cur, ht)
+				elif G.mode_action == "trap":
+					lbl = "DEPLOY TRAP"
+				elif G.mode_action == "inspect" and not hf.is_empty():
+					lbl = ("INSPECT · " if inspect_near_last.has(hkey) else "STEP CLOSER · ") + String(hf.label)
+			elif not hf.is_empty():
+				lbl = String(hf.label)
 		if lbl != "":
 			tip_label.text = lbl
-			tip_bg.position = mpos + Vector2(15, 22)
-			tip_label.position = mpos + Vector2(22, 26)
-			tip_bg.size = Vector2(30.0 + lbl.length() * 9.0, 25)
+			var sc_f: float = maxf(ui.scale.x, 0.5)
+			var ui_pos := mpos / sc_f
+			tip_bg.position = ui_pos + Vector2(14, 18)
+			tip_label.position = ui_pos + Vector2(20, 21)
+			tip_bg.size = Vector2(22.0 + lbl.length() * 7.8, 24)
 			show_tip = true
 	tip_bg.visible = show_tip
 	tip_label.visible = show_tip
@@ -1908,7 +2023,9 @@ func _build_hud() -> void:
 	ui = Control.new()
 	ui.position = Vector2.ZERO
 	ui.size = Vector2(1280, 720)
-	ui.scale = Vector2(1.25, 1.25)
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+	var fit_s: float = clampf(minf(vp_sz.x / 1280.0, vp_sz.y / 720.0), 0.72, 1.15)
+	ui.scale = Vector2(fit_s, fit_s)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(ui)
 	# squad panel, top-left
@@ -2358,19 +2475,21 @@ func _refresh_overlays() -> void:
 	for t in _tile_list(tiles):
 		var idx: int = t.y * W + t.x
 		var q2: MeshInstance3D = overlay_pool[idx]
+		q2.position = tile_world(t.x, t.y) + Vector3(0, 0.008, 0)
 		q2.visible = true
 		var key := str(t.x) + "," + str(t.y)
-		# alpha raised hard: faint tiles vanished against the moody ballroom
-		# (Steve's "the guides never came through", Dec 21 night)
-		var col := Color(0.35, 0.65, 1.0, 0.42)
+		# Distinct XCOM tactical colors per mode, cleanly visible on the moody ballroom floor
+		var col := Color(0.24, 0.72, 1.0, 0.48)
 		if G.mode_action == "scan":
-			col = Color(0.35, 0.65, 1.0, 0.34)
+			col = Color(0.25, 0.95, 0.48, 0.42)
 		elif G.mode_action == "inspect":
-			col = Color(0.9, 0.7, 0.25, 0.55) if inspect_near.has(key) else Color(0.9, 0.7, 0.25, 0.22)
+			col = Color(0.98, 0.76, 0.22, 0.62) if inspect_near.has(key) else Color(0.92, 0.70, 0.22, 0.26)
 		elif G.mode_action == "observe":
-			col = Color(0.55, 0.85, 0.6, 0.34)
+			col = Color(0.32, 0.88, 0.78, 0.40)
 		elif G.mode_action == "stream":
-			col = Color(1.0, 0.35, 0.25, 0.55)
+			col = Color(1.0, 0.42, 0.18, 0.64)
+		elif G.mode_action == "trap":
+			col = Color(1.0, 0.78, 0.15, 0.60)
 		(q2.material_override as StandardMaterial3D).albedo_color = col
 
 func _scan_tiles(b: Dictionary) -> Array:
@@ -2427,21 +2546,136 @@ func _add_decal(tile: Dictionary, col: Color) -> void:
 	(q.material_override as StandardMaterial3D).albedo_color = col
 	q.visible = true
 
-func _add_trap_visual(tile: Dictionary) -> void:
-	var g := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
-	cy.top_radius = 0.28
-	cy.bottom_radius = 0.28
-	cy.height = 0.05
-	g.mesh = cy
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color("#e8b23a")
-	g.material_override = m
-	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(g)
-	g.position = tile_world(tile.x, tile.y) + Vector3(0, 0.03, 0)
-	trap_visuals.append(g)
+func _add_trap_visual(tile: Dictionary, owner_bi: int = 0) -> void:
+	var holder := Node3D.new()
+	holder.name = "DeployedTrap_%d_%d" % [tile.x, tile.y]
+	holder.set_meta("tile_x", tile.x)
+	holder.set_meta("tile_y", tile.y)
+	root.add_child(holder)
+	var trap_pos := tile_world(tile.x, tile.y) + Vector3(0, 0.005, 0)
+	var tps: PackedScene = load("res://models/ghost_trap.glb")
+	var trap_node: Node3D = tps.instantiate() if tps != null else Node3D.new()
+	trap_node.name = "TrapMesh"
+	trap_node.position = trap_pos
+	trap_node.scale = Vector3.ONE * 1.15
+	holder.add_child(trap_node)
+	holder.set_meta("trap_node", trap_node)
+	# Glowing ecto-capture light cone (hidden until trap is sprung)
+	var cone_origin := UalRetarget._find_socket(trap_node, "light_cone_origin")
+	var cone := MeshInstance3D.new()
+	cone.name = "CaptureCone"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.55
+	cm.bottom_radius = 0.08
+	cm.height = 1.65
+	cone.mesh = cm
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cmat.albedo_color = Color(0.45, 0.95, 1.0, 0.55)
+	cone.material_override = cmat
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cone.position = (cone_origin.global_position if cone_origin != null else trap_pos) + Vector3(0, 0.82, 0)
+	cone.visible = false
+	holder.add_child(cone)
+	holder.set_meta("capture_cone", cone)
+	var clight := OmniLight3D.new()
+	clight.light_color = Color(0.45, 0.92, 1.0)
+	clight.light_energy = 0.0
+	clight.omni_range = 4.5
+	clight.shadow_enabled = false
+	clight.position = trap_pos + Vector3(0, 0.35, 0)
+	holder.add_child(clight)
+	holder.set_meta("capture_light", clight)
+	# Trap pedal beside the deploying buster's foot + dynamic cable to trap
+	var pedal_pos := trap_pos + Vector3(0.32, 0.0, 0.32)
+	if G.has("busters") and owner_bi >= 0 and owner_bi < G.busters.size():
+		var ob: Dictionary = G.busters[owner_bi]
+		pedal_pos = tile_world(ob.x, ob.y) + Vector3(0.18, 0.005, 0.14)
+	var pps: PackedScene = load("res://models/trap_pedal.glb")
+	if pps != null:
+		var pedal: Node3D = pps.instantiate()
+		pedal.name = "TrapPedal"
+		pedal.position = pedal_pos
+		pedal.scale = Vector3.ONE * 1.35
+		pedal.look_at(Vector3(trap_pos.x, pedal_pos.y, trap_pos.z), Vector3.UP)
+		holder.add_child(pedal)
+		holder.set_meta("pedal_node", pedal)
+		# Dynamic floor cable connecting trap to pedal
+		var cable := MeshInstance3D.new()
+		var span := trap_pos.distance_to(pedal_pos)
+		if span > 0.05:
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.018, 0.012, span)
+			cable.mesh = bm
+			var kmat := StandardMaterial3D.new()
+			kmat.albedo_color = Color(0.08, 0.08, 0.09)
+			kmat.roughness = 0.7
+			cable.material_override = kmat
+			cable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(cable)
+			cable.global_position = (trap_pos + pedal_pos) * 0.5 + Vector3(0, 0.012, 0)
+			cable.look_at(Vector3(trap_pos.x, cable.global_position.y, trap_pos.z), Vector3.UP)
+	trap_visuals.append(holder)
+
+func _anim_spring_trap(e: Dictionary, gen0: int) -> void:
+	var tx: int = int(e.tile.x)
+	var ty: int = int(e.tile.y)
+	var caught: bool = bool(e.get("caught", false))
+	var holder: Node3D = null
+	for h in trap_visuals:
+		if h is Node3D and int(h.get_meta("tile_x", -1)) == tx and int(h.get_meta("tile_y", -1)) == ty:
+			holder = h
+			break
+	if holder != null:
+		var pedal: Node3D = holder.get_meta("pedal_node", null)
+		if pedal != null:
+			var hinge := UalRetarget._find_socket(pedal, "tread_hinge")
+			if hinge != null:
+				hinge.rotation.x = deg_to_rad(-18.0)
+		var tnode: Node3D = holder.get_meta("trap_node", null)
+		if tnode != null:
+			var tap: AnimationPlayer = root._find_anim(tnode)
+			if tap and tap.has_animation("Trap_Open_Close"):
+				tap.play("Trap_Open_Close")
+		var cone: MeshInstance3D = holder.get_meta("capture_cone", null)
+		var clight: OmniLight3D = holder.get_meta("capture_light", null)
+		if cone != null:
+			cone.visible = true
+		if clight != null:
+			clight.light_energy = 3.2
+	if caught:
+		_play_slimer_clip("Trapped")
+		var gnode: Node3D = root.slimer
+		var start_p := gnode.global_position
+		var end_p := tile_world(tx, ty) + Vector3(0, 0.08, 0)
+		var base_s := gnode.scale
+		var t := 0.0
+		while t < 1.0:
+			var dt: float = get_process_delta_time()
+			t += dt / 0.85
+			var u := minf(t, 1.0)
+			gnode.global_position = start_p.lerp(end_p, u * u)
+			gnode.scale = base_s * (1.0 - 0.85 * u)
+			await get_tree().process_frame
+			if gen != gen0:
+				return
+		gnode.visible = false
+		gnode.scale = Vector3.ONE * root.SLIMER_SCALE
+	else:
+		_play_slimer_clip("Hit")
+		await get_tree().create_timer(0.65).timeout
+		if gen != gen0:
+			return
+	if holder != null:
+		var cone2: MeshInstance3D = holder.get_meta("capture_cone", null)
+		var clight2: OmniLight3D = holder.get_meta("capture_light", null)
+		if cone2 != null:
+			cone2.visible = false
+		if clight2 != null:
+			clight2.light_energy = 0.0
 
 func _refresh_traps() -> void:
 	for g in trap_visuals:
@@ -2450,7 +2684,7 @@ func _refresh_traps() -> void:
 	if not G.has("traps"):
 		return
 	for t in G.traps:
-		_add_trap_visual({"x": t.x, "y": t.y})
+		_add_trap_visual({"x": t.x, "y": t.y}, int(t.get("owner_bi", 0)))
 
 func _refresh_traces() -> void:
 	if not G.has("hunt"):
