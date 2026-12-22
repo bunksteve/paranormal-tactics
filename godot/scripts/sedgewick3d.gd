@@ -735,6 +735,8 @@ func _find_anim(n: Node) -> AnimationPlayer:
 	var stack: Array = [n]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if cur != n and cur is Node3D and (cur as Node3D).top_level:
+			continue
 		if cur is AnimationPlayer:
 			return cur
 		for c in cur.get_children():

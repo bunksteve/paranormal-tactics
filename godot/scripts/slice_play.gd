@@ -2600,8 +2600,8 @@ func _add_trap_visual(tile: Dictionary, owner_bi: int = 0) -> void:
 		pedal.name = "TrapPedal"
 		pedal.position = pedal_pos
 		pedal.scale = Vector3.ONE * 1.35
-		pedal.look_at(Vector3(trap_pos.x, pedal_pos.y, trap_pos.z), Vector3.UP)
 		holder.add_child(pedal)
+		pedal.look_at(Vector3(trap_pos.x, pedal_pos.y, trap_pos.z), Vector3.UP)
 		holder.set_meta("pedal_node", pedal)
 		# Dynamic floor cable connecting trap to pedal
 		var cable := MeshInstance3D.new()

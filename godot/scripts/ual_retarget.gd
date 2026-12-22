@@ -33,6 +33,8 @@ static func _find_anim(n: Node) -> AnimationPlayer:
 	var stack: Array = [n]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if cur != n and cur is Node3D and (cur as Node3D).top_level:
+			continue
 		if cur is AnimationPlayer:
 			return cur
 		for c in cur.get_children():
@@ -828,14 +830,15 @@ static func set_pke_active(n: Node3D, active: bool) -> void:
 		var ap: AnimationPlayer = _find_anim(pke)
 		if ap != null:
 			if active:
+				var scan_nm: String = "Scan" if ap.has_animation("Scan") else ("Scan_Loop" if ap.has_animation("Scan_Loop") else "")
 				if ap.has_animation("Open"):
 					ap.play("Open")
-					if ap.has_animation("Scan_Loop"):
-						ap.get_animation("Scan_Loop").loop_mode = Animation.LOOP_LINEAR
-						ap.queue("Scan_Loop")
-				elif ap.has_animation("Scan_Loop"):
-					ap.get_animation("Scan_Loop").loop_mode = Animation.LOOP_LINEAR
-					ap.play("Scan_Loop")
+					if scan_nm != "":
+						ap.get_animation(scan_nm).loop_mode = Animation.LOOP_LINEAR
+						ap.queue(scan_nm)
+				elif scan_nm != "":
+					ap.get_animation(scan_nm).loop_mode = Animation.LOOP_LINEAR
+					ap.play(scan_nm)
 			else:
 				if ap.has_animation("Close"):
 					ap.play("Close")
