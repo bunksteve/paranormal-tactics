@@ -105,6 +105,9 @@ var proxy: MeshInstance3D
 var ring: MeshInstance3D
 var beam_a: MeshInstance3D
 var beam_b: MeshInstance3D
+# Paranormal VFX: per-buster proton stream rigs keyed by buster index
+var vfx_beams: Dictionary = {}
+var vfx_time := 0.0
 var spawned: Array = []
 var overlay_pool: Array = []
 var path_pool: Array = []
@@ -1804,40 +1807,43 @@ func _anim_gmove(path: Array, gen0: int) -> void:
 				return
 		gnode.position = to
 
-func _anim_stream(e: Dictionary, gen0: int) -> void:
-	var b: Dictionary = G.busters[e.bi]
+func _vfx_beam_for(bi: int) -> Dictionary:
+	if not vfx_beams.has(bi):
+		vfx_beams[bi] = ParanormalVfx.create_beam(root, str(bi))
+	return vfx_beams[bi]
+
+func _vfx_slimer_hit_point() -> Vector3:
 	var gnode: Node3D = root.slimer
+	return gnode.global_position + Vector3(0, 0.55, 0)
+
+func _vfx_hide_all_beams() -> void:
+	for k in vfx_beams.keys():
+		ParanormalVfx.beam_set_active(vfx_beams[k], false)
+
+func _anim_stream(e: Dictionary, gen0: int) -> void:
+	var bi: int = int(e.bi)
+	var b: Dictionary = G.busters[bi]
 	_play_slimer_clip("Hit")
-	var from: Vector3 = b.node.global_position + Vector3(0, 0.85, 0) + Vector3(cos(b.node.rotation.y), 0, -sin(b.node.rotation.y)) * 0.28
-	var to := gnode.global_position + Vector3(0, 0.45, 0)
-	beam_a.visible = true
-	beam_b.visible = true
+	var beam := _vfx_beam_for(bi)
+	var stam_before: int = int(G.ghost.get("stam", 100))
+	ParanormalVfx.beam_set_active(beam, true)
+	b.node.set_meta("vfx_streaming", true)
 	var t := 0.0
 	while t < 1.0:
 		var dt: float = get_process_delta_time()
 		t += dt
-		var j := 0.012 * sin(t * 60.0)
-		_set_beam(beam_a, from, to, 0.055 + j)
-		_set_beam(beam_b, from, to, 0.022)
+		var from: Vector3 = ParanormalVfx.wand_muzzle_position(b.node)
+		var to := _vfx_slimer_hit_point()
+		# wrangling (Slimer under 50%) drives the stream harder
+		var power := 1.0 if stam_before <= 50 or int(G.ghost.get("stam", 100)) <= 50 else 0.45
+		ParanormalVfx.beam_update(beam, from, to, dt, power)
 		await get_tree().process_frame
 		if gen != gen0:
-			beam_a.visible = false
-			beam_b.visible = false
+			ParanormalVfx.beam_set_active(beam, false)
+			b.node.set_meta("vfx_streaming", false)
 			return
-	beam_a.visible = false
-	beam_b.visible = false
-
-func _set_beam(m: MeshInstance3D, a: Vector3, b: Vector3, w: float) -> void:
-	var dir := b - a
-	var len := dir.length()
-	if len < 0.01:
-		m.visible = false
-		return
-	var mesh := m.mesh as BoxMesh
-	mesh.size = Vector3(w, w, len)
-	m.global_position = (a + b) * 0.5
-	m.global_transform.basis = Basis.looking_at(dir, Vector3.UP)
-	m.visible = true
+	ParanormalVfx.beam_set_active(beam, false)
+	b.node.set_meta("vfx_streaming", false)
 
 func _anim_reveal(gen0: int) -> void:
 	var gnode: Node3D = root.slimer
@@ -1868,6 +1874,7 @@ func _process(dt: float) -> void:
 		return
 	for b in G.busters:
 		UalRetarget.update_wand(b.node)
+	_vfx_tick(dt)
 	if status_ttl > 0.0:
 		status_ttl = maxf(0.0, status_ttl - dt)
 		status_label.modulate.a = minf(status_label.modulate.a, maxf(0.0, status_ttl / 2.0))
@@ -2914,6 +2921,8 @@ func _add_trap_visual(tile: Dictionary, owner_bi: int = 0) -> void:
 			holder.add_child(cable)
 			cable.global_position = (trap_pos + pedal_pos) * 0.5 + Vector3(0, 0.012, 0)
 			cable.look_at(Vector3(trap_pos.x, cable.global_position.y, trap_pos.z), Vector3.UP)
+	var cone_world: Vector3 = cone_origin.global_position if cone_origin != null else trap_pos + Vector3(0, 0.12, 0)
+	ParanormalVfx.upgrade_trap(holder, trap_node, cone_world)
 	trap_visuals.append(holder)
 
 func _anim_spring_trap(e: Dictionary, gen0: int) -> void:
@@ -2936,12 +2945,8 @@ func _anim_spring_trap(e: Dictionary, gen0: int) -> void:
 			var tap: AnimationPlayer = root._find_anim(tnode)
 			if tap and tap.has_animation("Trap_Open_Close"):
 				tap.play("Trap_Open_Close")
-		var cone: MeshInstance3D = holder.get_meta("capture_cone", null)
-		var clight: OmniLight3D = holder.get_meta("capture_light", null)
-		if cone != null:
-			cone.visible = true
-		if clight != null:
-			clight.light_energy = 3.2
+		ParanormalVfx.trap_set_state(holder, "sprung")
+		ParanormalVfx.trap_burst(holder)
 	if caught:
 		_play_slimer_clip("Trapped")
 		var gnode: Node3D = root.slimer
@@ -2966,12 +2971,11 @@ func _anim_spring_trap(e: Dictionary, gen0: int) -> void:
 		if gen != gen0:
 			return
 	if holder != null:
-		var cone2: MeshInstance3D = holder.get_meta("capture_cone", null)
-		var clight2: OmniLight3D = holder.get_meta("capture_light", null)
-		if cone2 != null:
-			cone2.visible = false
-		if clight2 != null:
-			clight2.light_energy = 0.0
+		if caught:
+			ParanormalVfx.trap_burst(holder)
+			ParanormalVfx.trap_set_state(holder, "spent")
+		else:
+			ParanormalVfx.trap_set_state(holder, "armed")
 
 func _refresh_traps() -> void:
 	for g in trap_visuals:
@@ -3108,6 +3112,7 @@ func _restart() -> void:
 	_refresh_traps()
 	beam_a.visible = false
 	beam_b.visible = false
+	_vfx_hide_all_beams()
 	root.slimer.visible = false
 	if root.slimer_shadow:
 		root.slimer_shadow.visible = false
@@ -3115,3 +3120,28 @@ func _restart() -> void:
 	cam.global_transform = cam_fit_tf
 	root._place_backdrop(cam)
 	busy = false
+
+# ---------------------------------------------------------------- paranormal VFX tick
+func _vfx_tick(dt: float) -> void:
+	vfx_time += dt
+	if not G.has("busters"):
+		return
+	for bi in range(G.busters.size()):
+		var b: Dictionary = G.busters[bi]
+		var n: Node3D = b.node
+		if n == null or not is_instance_valid(n):
+			continue
+		var streaming: bool = bool(n.get_meta("vfx_streaming", false))
+		var aiming := false
+		var ap: AnimationPlayer = b.get("anim")
+		if ap != null and String(ap.current_animation) in ["Aim", "ual/Pistol_Aim_Neutral"]:
+			aiming = true
+		ParanormalVfx.update_equipment(n, vfx_time + float(bi) * 0.37, float(b.get("heat", 0)), streaming, aiming)
+		var prox := 0.0
+		if G.has("ghost") and bool(G.ghost.get("revealed", false)):
+			var d := float(tdist(b, G.ghost))
+			prox = clampf(1.0 - d / 8.0, 0.0, 1.0)
+		ParanormalVfx.update_pke(n, vfx_time, prox)
+	for h in trap_visuals:
+		if h is Node3D:
+			ParanormalVfx.trap_tick(h, dt)

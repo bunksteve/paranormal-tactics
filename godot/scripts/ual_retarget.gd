@@ -680,7 +680,7 @@ static func update_wand(n: Node3D) -> void:
 		if is_instance_valid(pke) and pke.visible:
 			var pke_dir: Vector3 = (char_basis * Vector3(side * 0.12, 0.28, 0.95).normalized()).normalized()
 			pke.global_transform = Transform3D(Basis.looking_at(pke_dir, Vector3.UP), pos)
-			_pulse_pke_lights(pke)
+			# PKE pulse is driven by slice_play via ParanormalVfx.update_pke (proximity-aware)
 
 static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	var f_bone: String = WAND_FOREARM.get(buster_name, "")
@@ -720,6 +720,7 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	n.set_meta("wand_forearm", f_bone)
 	n.set_meta("wand_socket", socket.get_path())
 	n.set_meta("wand_grip", 0.0)
+	ParanormalVfx.setup_wand_lights(wand)
 	update_wand(n)
 	if PROVISIONAL_WAND_MATERIAL:
 		var m := StandardMaterial3D.new()
@@ -771,6 +772,7 @@ static func attach_pack(n: Node3D) -> bool:
 	n.set_meta("pack_socket", psock.get_path())
 	var pbasis: Basis = psock.global_transform.basis.orthonormalized()
 	pack.global_transform = Transform3D(pbasis, psock.global_transform.origin)
+	ParanormalVfx.setup_pack_lights(pack)
 	return true
 
 static func attach_pke(n: Node3D) -> bool:
