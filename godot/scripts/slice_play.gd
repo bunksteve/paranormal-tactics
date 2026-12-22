@@ -2021,6 +2021,13 @@ func _sb_tex4(file_name: String, ml: int, mt: int, mr: int, mb: int) -> StyleBox
 	sb.texture_margin_top = mt
 	sb.texture_margin_right = mr
 	sb.texture_margin_bottom = mb
+	if file_name.begins_with("button_"):
+		# Keep the buttons' minimum size small: otherwise the large 9-slice
+		# margins become content margins and stretch the 48px utility buttons.
+		sb.content_margin_left = 6
+		sb.content_margin_right = 6
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
 	return sb
 
 func _sb_btn(file_name: String) -> StyleBoxTexture:
