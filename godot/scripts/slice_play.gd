@@ -93,7 +93,12 @@ var cam_fit_tf := Transform3D()
 # the wall tops, never so far the board stops reading).
 var cam_pivot := Vector3.ZERO      # the fit's aim center; the orbit/zoom pivot
 var cam_dressed := false           # begin_play armed the fit transform
-var zoom_factor := 1.0             # 1.0 = the approved tactical fit
+# Start wide (Steve, Dec 22 screenshot): at the 1.0 tactical fit the squad on
+# row 9 stood behind the bottom action cards. 1.40 pulls back far enough that
+# all four busters stand clear above the hint bar / action cards, with the
+# stage, dance floor and banquet tables all in frame. Scroll still zooms.
+const START_ZOOM := 1.40
+var zoom_factor := START_ZOOM
 var orbit_yaw := 0.0               # radians around the pivot
 const ZOOM_MIN := 0.45
 const ZOOM_MAX := 1.6
@@ -144,6 +149,10 @@ var comm_art: TextureRect
 var comm_letter: Label
 var comm_name: Label
 var comm_latest: RichTextLabel
+# Comms recall (Steve, Dec 22): C or the C · COMMS button pins the comm log
+# open at full opacity so faded reports can be re-read and scrolled.
+var comm_btn: Button
+var comm_pinned := false
 var bar_panel: Panel
 var status_ttl := 0.0
 var tip_bg: ColorRect
@@ -1397,6 +1406,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if G.mode == "over":
 					_restart()
+			KEY_C:
+				_toggle_comm_pin()
 			KEY_M:
 				if audio != null:
 					var m: bool = audio.toggle_mute()
@@ -2356,6 +2367,13 @@ func _build_hud() -> void:
 	log_rtl.add_theme_color_override("default_color", Color("#9AA7AD"))
 	log_bg.add_child(log_rtl)
 
+	# Comms recall toggle: sits just left of the comm panel, under the top bar
+	# (top bar ends y=52, comm panel spans x 960..1264 / y 58..204), so it never
+	# overlaps either one.
+	comm_btn = _mk_btn("C · COMMS", Vector2(838, 58), Vector2(114, 36), Callable(self, "_toggle_comm_pin"))
+	comm_btn.tooltip_text = "Show / hide the comm log (C)"
+	ui.add_child(comm_btn)
+
 	# 4. BOTTOM-LEFT SQUAD THUMBS + ACTIVE BUSTER CARD (compact 284 x 208)
 	squad_thumbs = []
 	squad_thumb_frames = []
@@ -2585,7 +2603,7 @@ func _build_hud() -> void:
 	help_rtl.add_theme_font_size_override("normal_font_size", 13)
 	help_rtl.add_theme_font_size_override("bold_font_size", 13)
 	help_rtl.add_theme_color_override("default_color", Color("#EEF2F2"))
-	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight) · 3 Inspect a prop (gold tiles; stand adjacent) · 4 Observe (range 4, quiet, spends remaining turn)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness, +5 Ray, +10 crossed streams; drags under 50%) · 3 Scan (locks weakness) · 4 Deploy trap (clear tile next to buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring trap · V vent pack heat · T Peter's taunt · Scroll zoom · Q/W orbit · K peek · L lighting presets · H help · R restart"
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight) · 3 Inspect a prop (gold tiles; stand adjacent) · 4 Observe (range 4, quiet, spends remaining turn)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness, +5 Ray, +10 crossed streams; drags under 50%) · 3 Scan (locks weakness) · 4 Deploy trap (clear tile next to buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring trap · V vent pack heat · T Peter's taunt · Scroll zoom · Q/W orbit · K peek · L lighting presets · C comm log · M mute · H help · R restart"
 	help_box.add_child(help_rtl)
 
 	# Invoice / defeat overlay
@@ -2652,10 +2670,43 @@ func _comm_of(bb: String) -> Dictionary:
 func _show_comm() -> void:
 	if _comm_fade != null:
 		_comm_fade.kill()
+		_comm_fade = null
+	log_bg.visible = true
 	log_bg.modulate.a = 1.0
+	if comm_pinned:
+		return   # pinned open: never auto-fade
 	_comm_fade = create_tween()
 	_comm_fade.tween_interval(3.0)
 	_comm_fade.tween_property(log_bg, "modulate:a", 0.0, 0.5)
+	_comm_fade.tween_callback(func() -> void: log_bg.visible = false)
+
+func _toggle_comm_pin() -> void:
+	comm_pinned = not comm_pinned
+	if _comm_fade != null:
+		_comm_fade.kill()
+		_comm_fade = null
+	if comm_pinned:
+		log_bg.visible = true
+		log_bg.modulate.a = 1.0
+		# Let the mouse wheel scroll back through past reports while pinned.
+		log_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+		log_rtl.mouse_filter = Control.MOUSE_FILTER_STOP
+	else:
+		log_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_comm_fade = create_tween()
+		_comm_fade.tween_property(log_bg, "modulate:a", 0.0, 0.35)
+		_comm_fade.tween_callback(func() -> void: log_bg.visible = false)
+	_refresh_comm_btn()
+
+func _refresh_comm_btn() -> void:
+	if comm_btn == null:
+		return
+	comm_btn.text = "C · HIDE" if comm_pinned else "C · COMMS"
+	var sb: StyleBox = _sb_btn("button_selected.png" if comm_pinned else "button_normal.png")
+	comm_btn.add_theme_stylebox_override("normal", sb)
+	comm_btn.add_theme_stylebox_override("hover", _sb_btn("button_selected.png" if comm_pinned else "button_hover.png"))
+	comm_btn.add_theme_color_override("font_color", Color("#38D6E8") if comm_pinned else Color("#EEF2F2"))
 
 func log_clear() -> void:
 	log_rtl.clear()
@@ -3189,7 +3240,9 @@ func _restart() -> void:
 	if root.slimer_shadow:
 		root.slimer_shadow.visible = false
 	_reset_game()
-	cam.global_transform = cam_fit_tf
+	zoom_factor = START_ZOOM
+	orbit_yaw = 0.0
+	cam.global_transform = _apply_camera_dressing(cam_fit_tf) if cam_dressed else cam_fit_tf
 	root._place_backdrop(cam)
 	busy = false
 
