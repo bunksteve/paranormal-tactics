@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://assets/ballroom/banquet-table.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/ballroom/potted-palm.png" id="5"]
 [ext_resource type="Script" path="res://scripts/slice_play.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/ballroom_props.gd" id="7"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -112,3 +113,6 @@ fov = 40.0
 
 [node name="Play" type="Node3D" parent="."]
 script = ExtResource("6")
+
+[node name="BallroomProps" type="Node3D" parent="."]
+script = ExtResource("7")
