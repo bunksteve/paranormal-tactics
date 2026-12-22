@@ -2031,7 +2031,10 @@ func _sb_tex4(file_name: String, ml: int, mt: int, mr: int, mb: int) -> StyleBox
 	return sb
 
 func _sb_btn(file_name: String) -> StyleBoxTexture:
-	return _sb_tex4(file_name, BTN_M_SIDE, BTN_M_TOP, BTN_M_SIDE, BTN_M_BOTTOM)
+	# Half-size copies (button_*_sm.png, 128x160) keep the chamfer corners small
+	# enough that the 48px-tall utility buttons draw them unscaled and crisp.
+	var sm := file_name.replace(".png", "_sm.png")
+	return _sb_tex4(sm, BTN_M_SIDE, BTN_M_TOP, BTN_M_SIDE, BTN_M_BOTTOM)
 
 # Vertically + horizontally center a Label inside a rect.
 func _place_lbl(l: Label, pos: Vector2, size: Vector2, center := true) -> void:
@@ -2041,9 +2044,9 @@ func _place_lbl(l: Label, pos: Vector2, size: Vector2, center := true) -> void:
 	if center:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-const BTN_M_SIDE := 38
-const BTN_M_TOP := 38
-const BTN_M_BOTTOM := 44
+const BTN_M_SIDE := 20
+const BTN_M_TOP := 20
+const BTN_M_BOTTOM := 23
 
 func _mk_panel(pos: Vector2, size: Vector2, style_file: String = "panel_normal.png", margin: int = 26) -> Panel:
 	var pnl := Panel.new()
@@ -2143,22 +2146,22 @@ func _build_hud() -> void:
 	pke_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(pke_ic)
 	clock_lbl = _mk_label(12, Color("#38D6E8"))
-	_place_lbl(clock_lbl, Vector2(496, 5), Vector2(110, 18), false)
+	_place_lbl(clock_lbl, Vector2(496, 0), Vector2(104, 44), false)
 	top_bar.add_child(clock_lbl)
 	var cbg := ColorRect.new()
-	cbg.color = Color(0.04, 0.06, 0.08, 0.85)
-	cbg.position = Vector2(496, 27)
-	cbg.size = Vector2(150, 8)
+	cbg.color = Color(0.16, 0.20, 0.24, 0.95)
+	cbg.position = Vector2(604, 18)
+	cbg.size = Vector2(140, 8)
 	cbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(cbg)
 	clock_fill = ColorRect.new()
 	clock_fill.color = Color("#7ED957")
-	clock_fill.position = Vector2(497, 28)
+	clock_fill.position = Vector2(605, 19)
 	clock_fill.size = Vector2(0, 6)
 	clock_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(clock_fill)
 	clock_sub = _mk_label(10, Color("#9AA7AD"))
-	_place_lbl(clock_sub, Vector2(656, 0), Vector2(150, 44), false)
+	_place_lbl(clock_sub, Vector2(756, 0), Vector2(90, 44), false)
 	top_bar.add_child(clock_sub)
 
 	top_turn_lbl = _mk_label(13, Color("#EEF2F2"))
@@ -2686,7 +2689,7 @@ func refresh_hud() -> void:
 		top_dist_lbl.label_settings.font_color = dist_col
 		clock_lbl.text = "PKE  %d / 100" % ck
 		clock_sub.text = "HUNT PHASE"
-		clock_fill.size.x = 148.0 * float(ck) / 100.0
+		clock_fill.size.x = 138.0 * float(ck) / 100.0
 		clock_fill.color = dist_col
 	elif G.mode == "combat":
 		top_dist_icon.texture = _tex(UI_DIR + "disturbance_activity.png")
@@ -2694,7 +2697,7 @@ func refresh_hud() -> void:
 		top_dist_lbl.label_settings.font_color = Color("#D7261E")
 		clock_lbl.text = "SLIMER  %d%%" % int(G.ghost.stam)
 		clock_sub.text = "SPRING UNDER 50%"
-		clock_fill.size.x = 148.0 * float(G.ghost.stam) / 100.0
+		clock_fill.size.x = 138.0 * float(G.ghost.stam) / 100.0
 		clock_fill.color = Color("#7ED957") if G.ghost.stam > 50 else (Color("#F2C230") if G.ghost.stam > 25 else Color("#D7261E"))
 	else:
 		clock_lbl.text = "CASE CLOSED" if G.ghost.caught else "BALLROOM LOST"
