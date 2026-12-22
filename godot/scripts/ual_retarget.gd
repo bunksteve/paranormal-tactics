@@ -621,17 +621,28 @@ static func update_wand(n: Node3D) -> void:
 	var char_basis: Basis = n.global_transform.basis.orthonormalized()
 	# hand_wand_socket local -Z is the authored wand tip direction.
 	var sock_dir: Vector3 = (-sock_basis.z).normalized()
+	var bname: String = String(n.get_meta("wand_buster_name", ""))
+	# +1.0 for Right-handed (Peter/Egon/Winston): wand crosses from Right hip (-X) to Left chest (+X)
+	# -1.0 for Left-handed (Ray): mirrored across from Left hip (+X) to Right chest (-X)
+	var side: float = -1.0 if bname == "Ray" else 1.0
 	var dir: Vector3 = sock_dir
 	if cur != "" and WAND_TIP_OVERRIDE.has(cur):
 		dir = (char_basis * WAND_TIP_OVERRIDE[cur]).normalized()
 	elif cur in ["Aim", "ual/Pistol_Aim_Neutral"]:
-		# Firing stance: lock muzzle cleanly forward along character aim (+Z local)
-		var fwd := (char_basis * Vector3(0.0, 0.03, 1.0)).normalized()
-		dir = sock_dir.lerp(fwd, 0.85).normalized()
-	elif cur in ["Idle", "Walk", "Interact", "Kneel", "Observe", "Yes"]:
-		# Natural tactical low-ready carry following the hand socket without sky-pointing
-		var low_ready := (char_basis * Vector3(0.0, -0.34, 0.94)).normalized()
-		dir = sock_dir.lerp(low_ready, 0.65).normalized()
+		# Two-handed firing brace: muzzle locked cleanly forward and slightly upward toward target
+		var aim_dir := (char_basis * Vector3(side * 0.12, 0.20, 0.97).normalized()).normalized()
+		dir = sock_dir.lerp(aim_dir, 0.90).normalized()
+	elif cur in ["Idle", "Observe"]:
+		# Iconic Ghostbusters two-handed diagonal stance across waist/mid-chest, angled ~24 deg upward
+		var iconic_dir := (char_basis * Vector3(side * 0.54, 0.42, 0.73).normalized()).normalized()
+		dir = iconic_dir
+	elif cur == "Walk":
+		# Natural diagonal ready carry while moving
+		var walk_dir := (char_basis * Vector3(side * 0.36, 0.20, 0.91).normalized()).normalized()
+		dir = sock_dir.lerp(walk_dir, 0.80).normalized()
+	elif cur in ["Interact", "Kneel", "Yes"]:
+		var act_dir := (char_basis * Vector3(side * 0.32, 0.16, 0.93).normalized()).normalized()
+		dir = sock_dir.lerp(act_dir, 0.75).normalized()
 	var up := Vector3.UP
 	if absf(dir.dot(up)) > 0.98:
 		up = Vector3.RIGHT
@@ -672,6 +683,7 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	# every frame and aims along the forearm line, so the walk cycle can't
 	# fling the tip at the ceiling.
 	n.set_meta("wand", wand)
+	n.set_meta("wand_buster_name", buster_name)
 	n.set_meta("wand_forearm", f_bone)
 	n.set_meta("wand_socket", socket.get_path())
 	n.set_meta("wand_grip", 0.0)

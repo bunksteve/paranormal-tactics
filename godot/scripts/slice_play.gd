@@ -312,6 +312,8 @@ func _build_world() -> void:
 			pap.play(pidle)
 	root.get_node("Trap").visible = false
 	root.slimer.visible = false
+	if root.slimer_shadow:
+		root.slimer_shadow.visible = false
 	root.framing_anchor = proxy
 
 func _new_decal(w: float, d: float) -> MeshInstance3D:
@@ -593,6 +595,8 @@ func _reset_game() -> void:
 		_place_buster(b)
 	G.ghost.revealed = false
 	root.slimer.visible = false
+	if root.slimer_shadow:
+		root.slimer_shadow.visible = false
 	_clear_decals()
 	_refresh_traps()
 	_refresh_traces()
@@ -653,6 +657,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 			log_line("🔬 [b]%s[/b] scans Slimer up close: Class V free-roamer. Appetite: bottomless. Weakness logged [b](+5 stream drain)[/b]." % b.name)
 		else:
 			log_line("🔬 [b]%s[/b] scans: weakness already on the meter." % b.name)
+		ev.append({"kind": "pose", "bi": bi, "action": "scan", "dur": 1.35})
 		ev.append({"kind": "float", "text": "WEAKNESS", "col": COL_SCAN, "tile": {"x": G.ghost.x, "y": G.ghost.y}})
 		return ev
 	if tdist(b, t) > 3 or not los(b, t):
@@ -702,6 +707,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 	var col := COL_SCAN
 	if res:
 		col = COL_RESID
+	ev.append({"kind": "pose", "bi": bi, "action": "scan", "dur": 1.35})
 	ev.append({"kind": "float", "text": word, "col": col, "tile": t})
 	ev.append({"kind": "status", "text": "Scan logged: " + reading})
 	return ev
@@ -724,8 +730,10 @@ func apply_inspect(bi: int, tx: int, ty: int) -> Array:
 	G.hunt.inspects += 1
 	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_INSPECT)
 	if tx == G.hunt.hide.x and ty == G.hunt.hide.y:
+		ev.append({"kind": "pose", "bi": bi, "action": "inspect", "dur": 0.85})
 		ev.append_array(apply_reveal("inspected"))
 		return ev
+	ev.append({"kind": "pose", "bi": bi, "action": "inspect", "dur": 1.35})
 	var res := false
 	for r in G.hunt.residual:
 		if r.x == tx and r.y == ty:
@@ -755,6 +763,7 @@ func apply_observe(bi: int, tx: int, ty: int) -> Array:
 	_face_tile(b, tx, ty)
 	G.hunt.observes += 1
 	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_OBSERVE)
+	ev.append({"kind": "pose", "bi": bi, "action": "observe", "dur": 1.35})
 	var d := tdist(t, G.hunt.hide)
 	if d <= 2:
 		if rng.randf() < 0.65:
@@ -809,6 +818,7 @@ func apply_stream(bi: int) -> Array:
 	G.ghost.stam = maxi(0, G.ghost.stam - drain)
 	G.ghost.streamed_turn = true
 	log_line("⚡ [b]%s[/b] streams Slimer — −%d stamina%s%s." % [b.name, drain, " (crossed!)" if crossed else "", " (weakness known)" if G.weakness else ""])
+	ev.append({"kind": "pose", "bi": bi, "action": "stream", "dur": 0.12})
 	ev.append({"kind": "stream", "bi": bi, "drain": drain})
 	ev.append({"kind": "float", "text": "-%d" % drain, "col": Color("#ffb347"), "tile": {"x": G.ghost.x, "y": G.ghost.y}})
 	var wrangled: bool = G.ghost.stam <= 50
@@ -1003,6 +1013,7 @@ func apply_taunt() -> Array:
 	G.taunt = true
 	G.taunt_used = true
 	log_line("🎯 [b]Peter[/b] taunts Slimer. It locks onto him next round. 'Venkman, you idiot.' 'Charming, huh?'")
+	ev.append({"kind": "pose", "bi": G.sel, "action": "taunt", "dur": 1.15})
 	return ev
 
 # ---------------------------------------------------------------- turns
@@ -1398,7 +1409,6 @@ func _click_tile(t: Dictionary) -> void:
 func _run_action(ev: Array) -> void:
 	if ev.is_empty():
 		return
-	_pose_for_action(G.sel, G.mode_action)
 	_animate_events(ev)
 
 func _do_end_turn() -> void:
@@ -1423,7 +1433,6 @@ func _do_simple(what: String) -> void:
 func _do_taunt_key() -> void:
 	if busy or G.mode == "over":
 		return
-	_pose_for_action(G.sel, "taunt")
 	_run_action(apply_taunt())
 
 func _on_mode_btn(m: int) -> void:
@@ -1446,6 +1455,14 @@ func _animate_events(ev: Array) -> void:
 			busy = false
 			return
 		match e.kind:
+			"pose":
+				_pose_for_action(e.bi, e.action)
+				var dur: float = float(e.get("dur", 0.0))
+				if dur > 0.0:
+					await get_tree().create_timer(dur).timeout
+					if gen != gen0:
+						busy = false
+						return
 			"status":
 				set_status(e.text)
 			"move":
@@ -1584,22 +1601,28 @@ func _pose_for_action(bi: int, action: String) -> void:
 	var b: Dictionary = G.busters[bi]
 	var native: bool = b.node.get_meta("native_anims", false)
 	var clip := ""
+	var spd := 1.0
 	match action:
 		"scan":
 			clip = "Interact" if native else "ual/Interact"
+			spd = 0.72 if native else 0.80
 		"inspect":
 			clip = "Kneel" if native else "ual/Fixing_Kneeling"
+			spd = 0.85 if native else 0.90
 		"observe":
 			clip = "Observe" if native else "ual/Idle_Torch_Loop"
+			spd = 1.0
 		"stream":
 			clip = "Aim" if native else "ual/Pistol_Aim_Neutral"
+			spd = 1.0
 		"taunt":
 			clip = "Yes" if native else "ual/Yes"
+			spd = 0.90
 	if clip == "":
 		return
 	var ap: AnimationPlayer = b.get("anim")
 	if ap and ap.has_animation(clip):
-		ap.speed_scale = 1.0
+		ap.speed_scale = spd
 		ap.play(clip, 0.18)
 
 func _restore_action_poses() -> void:
@@ -1608,7 +1631,7 @@ func _restore_action_poses() -> void:
 		if ap == null:
 			continue
 		var cur := String(ap.current_animation)
-		if cur in ["Aim", "Observe", "ual/Pistol_Aim_Neutral", "ual/Idle_Torch_Loop"]:
+		if cur in ["Aim", "Observe", "Kneel", "Interact", "Yes", "ual/Pistol_Aim_Neutral", "ual/Idle_Torch_Loop", "ual/Fixing_Kneeling", "ual/Interact", "ual/Yes"]:
 			_pose_idle_node(b.node)
 
 # ---------------------------------------------------------------- anims
@@ -2556,6 +2579,8 @@ func _restart() -> void:
 	beam_a.visible = false
 	beam_b.visible = false
 	root.slimer.visible = false
+	if root.slimer_shadow:
+		root.slimer_shadow.visible = false
 	_reset_game()
 	cam.global_transform = cam_fit_tf
 	root._place_backdrop(cam)

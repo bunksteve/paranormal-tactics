@@ -8,9 +8,9 @@ const PITCH_DEG := 35.0      # Court-locked camera elevation
 const FOV_DEG := 40.0
 const FEET_FRAC := 494.0 / 640.0
 const HEIGHT_FRAC := 0.42   # Steve Dec 20: pull the wide shot back; characters smaller in frame
-const SLIMER_SCALE := 0.63   # Dunc's authored height for Slimer v2 (cast v2)
+const SLIMER_SCALE := 0.74   # +17.5% bigger Slimer per Steve's playtest polish (was 0.63)
 var CHAR_PITCH_FACTOR := 0.8  # lean-back fraction of the camera depression so faces and packs read, not crowns (Steve Dec 20 ~1:48 AM); T cycles it live for the second-opinion session
-const SLIMER_HOVER := 0.18   # Steve: Slimer hovers a little off the parquet
+const SLIMER_HOVER := 0.22   # Steve: Slimer hovers cleanly off the parquet
 const PULL_PITCH_DEG := 55.0   # reveal target: XCOM-style back-iso (Steve's Dec 20 ref shot)
 const UalRetarget := preload("res://scripts/ual_retarget.gd")
 const UAL_PACKS := ["res://animation/UAL1_Standard.glb", "res://animation/UAL2_Standard.glb"]
@@ -132,9 +132,72 @@ func _spawn_cast() -> void:
 	slimer.scale = Vector3.ONE * SLIMER_SCALE
 	slimer.position = Vector3(0.8, 0, -1.3)
 	add_child(slimer)
+	_apply_slimer_ectoplasm(slimer)
 	_ground(slimer, SLIMER_HOVER)
+	# Keep slimer_shadow node for API compatibility, but hide it: a glowing translucent ghost
+	# shouldn't cast a solid black floor blob (and leaving it visible caused the orphan floor shadow!).
 	slimer_shadow = _add_contact_shadow(slimer.position + Vector3(0, 0, 0.16), 1.25, 0.9)
+	slimer_shadow.visible = false
 	framing_anchor = peter
+
+func _apply_slimer_ectoplasm(n: Node3D) -> void:
+	# Translucent + glowing radioactive ectoplasm shader preserving Slimer's original texture detail
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back;
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform bool has_tex = false;
+uniform vec4 ecto_tint : source_color = vec4(0.45, 1.0, 0.48, 1.0);
+uniform vec4 rim_color : source_color = vec4(0.32, 1.0, 0.44, 1.0);
+uniform float core_alpha : hint_range(0.2, 1.0) = 0.70;
+uniform float rim_alpha : hint_range(0.2, 1.0) = 0.94;
+uniform float rim_power : hint_range(0.5, 6.0) = 2.1;
+uniform float core_emission : hint_range(0.0, 4.0) = 0.95;
+uniform float rim_emission : hint_range(0.0, 6.0) = 1.85;
+
+void fragment() {
+	vec3 base = ecto_tint.rgb;
+	if (has_tex) {
+		vec3 t = texture(albedo_tex, UV).rgb;
+		base = mix(t, t * ecto_tint.rgb * 1.28, 0.55);
+	}
+	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float fresnel = pow(1.0 - ndotv, rim_power);
+	ALBEDO = base;
+	ROUGHNESS = 0.28;
+	METALLIC = 0.0;
+	EMISSION = base * core_emission + rim_color.rgb * (fresnel * rim_emission);
+	ALPHA = clamp(mix(core_alpha, rim_alpha, fresnel), 0.0, 1.0);
+}
+"""
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var orig_mat: Material = mi.get_active_material(0)
+			var smat := ShaderMaterial.new()
+			smat.shader = sh
+			if orig_mat is StandardMaterial3D and (orig_mat as StandardMaterial3D).albedo_texture != null:
+				smat.set_shader_parameter("albedo_tex", (orig_mat as StandardMaterial3D).albedo_texture)
+				smat.set_shader_parameter("has_tex", true)
+			mi.material_override = smat
+		for k in cur.get_children():
+			stack.append(k)
+	# Soft green ectoplasmic OmniLight3D carried by Slimer (auto-hides when slimer.visible = false)
+	if n.get_node_or_null("EctoGlow") == null:
+		var glow := OmniLight3D.new()
+		glow.name = "EctoGlow"
+		glow.light_color = Color(0.30, 1.0, 0.42)
+		glow.light_energy = 1.45
+		glow.omni_range = 4.2
+		glow.omni_attenuation = 1.5
+		glow.shadow_enabled = false
+		glow.position = Vector3(0.0, 0.35, 0.0)
+		n.add_child(glow)
 
 func _ground(n: Node3D, lift := 0.0) -> void:
 	n.position.y = -_merged_aabb(n).position.y + lift
