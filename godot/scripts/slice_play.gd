@@ -117,6 +117,10 @@ var decal_pool: Array = []
 var inspect_near_last: Dictionary = {}
 var decal_used := 0
 var trap_visuals: Array = []
+# Paranormal audio (Steve's GB SFX pack, Dec 22): music, packs, wands, PKE,
+# traps and Slimer cues. See paranormal_audio.gd. M toggles mute.
+const ParanormalAudio := preload("res://scripts/paranormal_audio.gd")
+var audio: Node = null
 var seep_decal: MeshInstance3D
 var peek_decal: MeshInstance3D
 var floats: Array = []
@@ -196,6 +200,9 @@ func begin_play(root_node: Node3D, force := false) -> void:
 	root._solve_fit_box(cam, root.PULL_PITCH_DEG, _board_box(), 0.06, 0.10, 0.08)
 	_build_hud()
 	_reset_game()
+	_audio_setup()
+	if audio != null:
+		audio.mission_start(3)
 	cam_fit_tf = cam.global_transform
 	cam_pivot = _board_box().get_center()
 	cam_pivot.z -= 1.8   # same aim bias the box solve uses
@@ -1390,6 +1397,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if G.mode == "over":
 					_restart()
+			KEY_M:
+				if audio != null:
+					var m: bool = audio.toggle_mute()
+					set_status("Audio muted (M to unmute)" if m else "Audio unmuted")
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -1533,13 +1544,16 @@ func _do_peek_btn() -> void:
 func _animate_events(ev: Array) -> void:
 	busy = true
 	var gen0 := gen
-	for e in ev:
+	for ei in range(ev.size()):
+		var e: Dictionary = ev[ei]
 		if gen != gen0:
+			_audio_stop_streams()
 			busy = false
 			return
 		match e.kind:
 			"pose":
 				_pose_for_action(e.bi, e.action)
+				_audio_pose(e, ev, ei)
 				var dur: float = float(e.get("dur", 0.0))
 				if dur > 0.0:
 					await get_tree().create_timer(dur).timeout
@@ -1548,9 +1562,13 @@ func _animate_events(ev: Array) -> void:
 						return
 			"status":
 				set_status(e.text)
+				if audio != null and String(e.text).begins_with("Vented."):
+					audio.vent()
 			"move":
 				await _anim_move(G.busters[e.bi], e.path, gen0)
 			"gmove":
+				if audio != null:
+					audio.play_slimer("move", -4.0)
 				await _anim_gmove(e.path, gen0)
 			"stream":
 				await _anim_stream(e, gen0)
@@ -1560,18 +1578,30 @@ func _animate_events(ev: Array) -> void:
 				_add_decal(e.tile, Color(0.12, 0.1, 0.09, 0.8) if e.get("dark", false) else Color(0.16, 0.14, 0.12, 0.75))
 			"trap":
 				_add_trap_visual(e.tile, int(e.get("owner_bi", G.sel)))
+				if audio != null:
+					audio.trap_deploy()
 			"spring_trap":
+				if audio != null:
+					audio.trap_spring(bool(e.get("caught", false)))
 				await _anim_spring_trap(e, gen0)
+				if audio != null and gen == gen0:
+					audio.trap_close(bool(e.get("caught", false)))
 			"slime_hit":
+				if audio != null:
+					audio.play_slimer("hit")
 				_play_slimer_clip("Action")
 				_pose_for_action(int(e.get("bi", -1)), "react")
 			"splat":
 				_add_decal(e.tile, Color(0.35, 0.75, 0.28, 0.75))
 			"reveal":
+				if audio != null:
+					audio.play_slimer("reveal", 0.0)
 				await _anim_reveal(gen0)
 			"shake":
 				_start_shake(e.n)
 			"win":
+				if audio != null:
+					audio.victory_shutdown(3)
 				for bi2 in range(G.busters.size()):
 					_pose_for_action(bi2, "celebrate")
 				await get_tree().create_timer(1.3).timeout
@@ -1609,6 +1639,8 @@ func _ghost_phase() -> void:
 			"status":
 				set_status(e.text)
 			"gmove":
+				if audio != null:
+					audio.play_slimer("move", -4.0)
 				await _anim_gmove(e.path, gen0)
 			"float":
 				_spawn_float(e.text, e.col, e.tile, e.get("big", false))
@@ -1619,7 +1651,12 @@ func _ghost_phase() -> void:
 			"shake":
 				_start_shake(e.n)
 			"reveal":
+				if audio != null:
+					audio.play_slimer("reveal", 0.0)
 				await _anim_reveal(gen0)
+			"slime_hit":
+				if audio != null:
+					audio.play_slimer("hit")
 	if gen != gen0:
 		busy = false
 		return
@@ -1843,6 +1880,9 @@ func _anim_stream(e: Dictionary, gen0: int) -> void:
 	var stam_before: int = int(G.ghost.get("stam", 100))
 	ParanormalVfx.beam_set_active(beam, true)
 	b.node.set_meta("vfx_streaming", true)
+	if audio != null:
+		audio.stream_start(bi)
+		audio.play_slimer("hit", -3.0)
 	var t := 0.0
 	while t < 1.0:
 		var dt: float = get_process_delta_time()
@@ -1856,9 +1896,13 @@ func _anim_stream(e: Dictionary, gen0: int) -> void:
 		if gen != gen0:
 			ParanormalVfx.beam_set_active(beam, false)
 			b.node.set_meta("vfx_streaming", false)
+			if audio != null:
+				audio.stream_stop(bi)
 			return
 	ParanormalVfx.beam_set_active(beam, false)
 	b.node.set_meta("vfx_streaming", false)
+	if audio != null:
+		audio.stream_stop(bi)
 
 func _anim_reveal(gen0: int) -> void:
 	var gnode: Node3D = root.slimer
@@ -3129,6 +3173,8 @@ func _restart() -> void:
 	beam_a.visible = false
 	beam_b.visible = false
 	_vfx_hide_all_beams()
+	if audio != null:
+		audio.reset()
 	root.slimer.visible = false
 	if root.slimer_shadow:
 		root.slimer_shadow.visible = false
@@ -3138,6 +3184,56 @@ func _restart() -> void:
 	busy = false
 
 # ---------------------------------------------------------------- paranormal VFX tick
+# ---------------------------------------------------------------- paranormal audio
+func _audio_setup() -> void:
+	if audio != null and is_instance_valid(audio):
+		return
+	audio = ParanormalAudio.new()
+	audio.name = "ParanormalAudio"
+	add_child(audio)
+
+
+func _audio_stop_streams() -> void:
+	if audio != null:
+		audio.stop_all_streams()
+
+
+# Scan pose -> PKE tier from the reading that follows it in the same event
+# list (float word + status text). Taunt pose -> Slimer's short bark.
+func _audio_pose(e: Dictionary, ev: Array, ei: int) -> void:
+	if audio == null:
+		return
+	var action := String(e.get("action", ""))
+	if action == "taunt":
+		audio.play_slimer("taunt", -2.0)
+		return
+	if action != "scan":
+		return
+	var word := ""
+	var text := ""
+	for j in range(ei + 1, ev.size()):
+		var f: Dictionary = ev[j]
+		if f.kind == "pose":
+			break
+		if f.kind == "float" and word == "":
+			word = String(f.text)
+		elif f.kind == "status" and text == "":
+			text = String(f.text)
+	var tier := "low"
+	if word == "WEAKNESS":
+		tier = "full"          # combat scan of Slimer up close
+	elif word == "ACTIVE":
+		if text.contains("very close"):
+			tier = "full"
+		elif text.contains("faint"):
+			tier = "high"
+		else:
+			tier = "mid"          # on the meter's edge
+	elif word == "RESIDUAL":
+		tier = "low"
+	audio.play_pke(tier)
+
+
 func _vfx_tick(dt: float) -> void:
 	vfx_time += dt
 	if not G.has("busters"):
