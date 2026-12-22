@@ -1796,8 +1796,14 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 			# Start the walk clip ONCE for the whole path (never restart on each 0.16s tile!)
 			if String(ap.current_animation) != wname or not ap.is_playing():
 				ap.play(wname, 0.15)
+	# Wood footstep foley runs on one cadence for the whole path (not per tile).
+	var steps_on := audio != null and not path.is_empty()
+	if steps_on:
+		audio.start_walk_steps()
 	for step in path:
 		if gen != gen0:
+			if steps_on:
+				audio.stop_walk_steps()
 			return
 		var from := Vector3(b.node.position.x, 0, b.node.position.z)
 		var to := tile_world(step.x, step.y)
@@ -1812,11 +1818,15 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 			b.node.position.z = lerpf(from.z, to.z, minf(t, 1.0))
 			await get_tree().process_frame
 			if gen != gen0:
+				if steps_on:
+					audio.stop_walk_steps()
 				return
 		b.node.position.x = to.x
 		b.node.position.z = to.z
 		b.shadow.position.x = to.x
 		b.shadow.position.z = to.z + 0.12
+	if steps_on:
+		audio.stop_walk_steps()
 	if ap:
 		ap.speed_scale = 1.0
 		var want_idle := _idle_clip_for(b.node)

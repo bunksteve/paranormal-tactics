@@ -3,7 +3,8 @@ extends Node
 # PARANORMAL AUDIO (Steve's GB SFX pack, Dec 22 2026)
 # Ambient music bed, Proton Pack startup / shutdown / vent, Neutrona Wand
 # ignite + streaming loop, PKE Meter tiers, Ghost Trap deploy / open /
-# close, and the original Slimer vocalizations. slice_play.gd attaches one
+# close, the original Slimer vocalizations, and Wood footstep foley for
+# buster walks (JDSherbert Footstep Foley pack, Dec 22 2026). slice_play.gd attaches one
 # of these as a child and calls the cue functions below; every cue is a
 # no-op (with one warning) if its .ogg is missing, so audio never breaks
 # the game.
@@ -40,6 +41,14 @@ var muted := false
 var mission_serial := 0
 var log_history: Array = []           # cue names in play order (verification)
 
+# footstep foley
+var _step_streams: Array = []         # step_wood_1..N
+var _step_last := -1
+var step_player: AudioStreamPlayer
+var _walk_steps_on := false
+var _step_serial := 0
+var footstep_count := 0               # footsteps played (verification)
+
 
 func _ready() -> void:
 	name = "ParanormalAudio"
@@ -59,6 +68,19 @@ func _ready() -> void:
 	for i in range(SFX_VOICES):
 		sfx_pool.append(_mk_player("Sfx%d" % i, 0.0))
 	pke_player = _mk_player("Pke", -1.0)
+	step_player = _mk_player("Footsteps", STEP_DB)
+	for i in range(1, 17):
+		var spath: String = AUDIO_DIR + "step_wood_%d.ogg" % i
+		if not ResourceLoader.exists(spath):
+			continue
+		var ss: Resource = load(spath)
+		if ss is AudioStream:
+			_step_streams.append(ss)
+		else:
+			push_warning("ParanormalAudio: could not load " + spath)
+	if _step_streams.is_empty():
+		missing.append("step_wood_*")
+		push_warning("ParanormalAudio: no step_wood_*.ogg clips found")
 	slimer_player = _mk_player("Slimer", -1.0)
 
 
@@ -81,6 +103,7 @@ func _exit_tree() -> void:
 func _all_players() -> Array:
 	var out: Array = [music, pke_player, slimer_player]
 	out.append_array(sfx_pool)
+	out.append(step_player)
 	for k in stream_players.keys():
 		out.append(stream_players[k])
 	return out
@@ -146,6 +169,60 @@ func play_slimer(which: String, db: float = -1.0) -> void:
 	slimer_player.volume_db = db
 	slimer_player.pitch_scale = randf_range(0.97, 1.03) if which == "move" else 1.0
 	slimer_player.play()
+
+
+# ---------------------------------------------------------------- footsteps
+const STEP_DB := -12.0
+const STEP_FIRST_DELAY := 0.08
+const STEP_INTERVAL := 0.32
+const STEP_INTERVAL_JITTER := 0.02
+
+
+func footstep_clip_count() -> int:
+	return _step_streams.size()
+
+
+func play_footstep() -> void:
+	if _step_streams.is_empty() or step_player == null:
+		return
+	var n := _step_streams.size()
+	var idx := randi() % n
+	if n > 1 and idx == _step_last:
+		idx = (idx + 1 + randi() % (n - 1)) % n   # never the same clip twice in a row
+	_step_last = idx
+	step_player.stream = _step_streams[idx]
+	step_player.volume_db = STEP_DB + randf_range(-1.0, 1.0)
+	step_player.pitch_scale = randf_range(0.94, 1.06)
+	step_player.play()
+	footstep_count += 1
+	_note("step_wood_%d" % (idx + 1))
+
+
+# Starts the walk cadence: first step ~0.08 s in, then one every ~0.32 s.
+# Calling it again while already walking keeps the running cadence going
+# (so back-to-back move events never restart or double-fire steps).
+func start_walk_steps() -> void:
+	if _walk_steps_on:
+		return
+	_walk_steps_on = true
+	_step_serial += 1
+	_walk_loop(_step_serial)
+
+
+func stop_walk_steps() -> void:
+	_walk_steps_on = false
+	_step_serial += 1
+
+
+func walk_steps_active() -> bool:
+	return _walk_steps_on
+
+
+func _walk_loop(serial: int) -> void:
+	await get_tree().create_timer(STEP_FIRST_DELAY).timeout
+	while _walk_steps_on and serial == _step_serial and is_inside_tree():
+		play_footstep()
+		await get_tree().create_timer(STEP_INTERVAL + randf_range(-STEP_INTERVAL_JITTER, STEP_INTERVAL_JITTER)).timeout
 
 
 # ---------------------------------------------------------------- music
@@ -263,12 +340,15 @@ func toggle_mute() -> bool:
 
 func stop_all() -> void:
 	mission_serial += 1
+	stop_walk_steps()
 	if music_tween != null and music_tween.is_valid():
 		music_tween.kill()
 	if music:
 		music.stop()
 	for p in sfx_pool:
 		(p as AudioStreamPlayer).stop()
+	if step_player:
+		step_player.stop()
 	if pke_player:
 		pke_player.stop()
 	if slimer_player:
