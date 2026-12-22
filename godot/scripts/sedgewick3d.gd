@@ -641,6 +641,8 @@ func _merged_aabb(n: Node) -> AABB:
 	var stack: Array = [n]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if cur != n and cur is Node3D and (cur as Node3D).top_level:
+			continue
 		if cur is Skeleton3D:
 			var sk := cur as Skeleton3D
 			for bi in range(sk.get_bone_count()):
