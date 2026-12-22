@@ -353,6 +353,10 @@ func _run() -> void:
 					st.push_back(c2)
 			# the prop is a ~0.5m wand on a ~1m buster; a full-size ride read
 			# as a 2m beam (the re-aim used to wipe the scale every frame)
+			var wmesh2: Node3D = bnode.get_meta("wand").get_node_or_null("Mesh")
+			if wmesh2 == null or absf(wmesh2.position.z - UalRetarget.WAND_GRIP_Z) > 0.02 or absf(wmesh2.scale.x - UalRetarget.WAND_SCALE) > 0.02:
+				print("WANDGRIP ", bname, " mesh_pos=", str(wmesh2.position) if wmesh2 != null else "missing")
+				ok = false
 			if wmax <= 0.01 or wmax >= 0.75:
 				print("WANDSIZE ", bname, " wmax=", wmax, " min_y=", min_y)
 			ok = ok and min_y > -0.02 and wmax > 0.01 and wmax < 0.75

@@ -583,6 +583,8 @@ const WAND_SCENE := "res://models/proton_wand_v3.glb"
 # screenshot); 0.28 brings it to a ~0.5m prop and the mesh rotation points the
 # muzzle along the aim.
 const WAND_SCALE := 0.28
+# mesh shift along the node's aim axis: raw +0.35 (the grip area) x scale
+const WAND_GRIP_Z := -0.098
 # [hand bone, grip distance down the bone]: Winston's rig has no wrist bones,
 # so his wand rides the forearm leaf (palm sits ~0.17 down the bone).
 # Cast v2 carries authored socket nodes: the wand grips at hand_wand_socket
@@ -651,6 +653,11 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 		# rode full-size again, Steve's Dec 22 second screenshot)
 		wmesh.rotation = Vector3(0.0, -PI / 2.0, 0.0)
 		wmesh.scale = Vector3.ONE * WAND_SCALE
+		# grip, not balance point: the raw mesh is centered, so the fist held
+		# the middle with the tail running past the shoulder. The grip area
+		# sits ~0.35 raw units back of center, so shift the mesh forward until
+		# the grip lands in the hand: muzzle ~0.36 out front, tail ~0.17 behind
+		wmesh.position = Vector3(0.0, 0.0, WAND_GRIP_Z)
 	n.add_child(wand)
 	wand.top_level = true
 	# top-level still: update_wand() parks the grip at Dunc's hand_wand_socket
