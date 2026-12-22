@@ -609,21 +609,29 @@ static func update_wand(n: Node3D) -> void:
 	var wand: Node3D = n.get_meta("wand")
 	if not is_instance_valid(wand):
 		return
-	var skel: Skeleton3D = _find_skel(n)
-	if skel == null:
-		return
-	var fbi: int = skel.find_bone(String(n.get_meta("wand_forearm")))
 	var sock_path: NodePath = n.get_meta("wand_socket", NodePath())
 	var socket: Node3D = n.get_node_or_null(sock_path) if sock_path != NodePath() else null
-	if fbi < 0 or socket == null:
+	if socket == null:
 		return
-	var dir: Vector3 = (skel.global_transform.basis * skel.get_bone_global_pose(fbi).basis.y).normalized()
 	var cur := ""
 	var ap: AnimationPlayer = _find_anim(n)
 	if ap != null:
 		cur = String(ap.current_animation)
+	var sock_basis: Basis = socket.global_transform.basis.orthonormalized()
+	var char_basis: Basis = n.global_transform.basis.orthonormalized()
+	# hand_wand_socket local -Z is the authored wand tip direction.
+	var sock_dir: Vector3 = (-sock_basis.z).normalized()
+	var dir: Vector3 = sock_dir
 	if cur != "" and WAND_TIP_OVERRIDE.has(cur):
-		dir = (n.global_transform.basis * WAND_TIP_OVERRIDE[cur]).normalized()
+		dir = (char_basis * WAND_TIP_OVERRIDE[cur]).normalized()
+	elif cur in ["Aim", "ual/Pistol_Aim_Neutral"]:
+		# Firing stance: lock muzzle cleanly forward along character aim (+Z local)
+		var fwd := (char_basis * Vector3(0.0, 0.03, 1.0)).normalized()
+		dir = sock_dir.lerp(fwd, 0.85).normalized()
+	elif cur in ["Idle", "Walk", "Interact", "Kneel", "Observe", "Yes"]:
+		# Natural tactical low-ready carry following the hand socket without sky-pointing
+		var low_ready := (char_basis * Vector3(0.0, -0.34, 0.94)).normalized()
+		dir = sock_dir.lerp(low_ready, 0.65).normalized()
 	var up := Vector3.UP
 	if absf(dir.dot(up)) > 0.98:
 		up = Vector3.RIGHT
