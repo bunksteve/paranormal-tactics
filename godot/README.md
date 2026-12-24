@@ -15,3 +15,19 @@ feet/shadows/occlusion/lighting before any squad import.
   Ludo walk clips can be added; until then the AnimationTree grows around Idle.
 
 Run in the editor: open this folder as a project, F5. Camera fit runs at _ready.
+
+## Firehouse HQ (interactive cutaway)
+
+`scenes/firehouse_hq.tscn` stages the approved v8 painterly HQ (`models/gb_hq_painterly_v8.glb`) with the NYC night backdrop, Forward+ lighting matched to the locked v8 Cycles stills, per-floor camera focus, clickable rooms, dark-glass CRT screens, and living lab tanks. The v8 GLB includes the bay, chocks, and Ecto contact shadow; the car mesh itself was not in that export, so the scene stages a readable Ecto-1 on `marker_dispatch_ecto`.
+
+Launch the HQ directly:
+
+```
+godot --path godot res://scenes/firehouse_hq.tscn
+```
+
+The Ballroom tactical slice stays the main scene. From a live Ballroom run, **F8** returns to Firehouse HQ. From HQ, Janine's desk / Ecto-1 **Launch Mission / Ballroom** opens the Ballroom.
+
+HQ controls: **1–5** focus 4F / 3F / 2F / 1F / B1 · **Q / E** 1F bay / Janine's admin · **Esc** overview · click a room or floor · HUD bar along the bottom.
+
+Headless gate: `godot --headless --path godot -s res://scripts/validate_firehouse.gd`

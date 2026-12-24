@@ -1412,6 +1412,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if audio != null:
 					var m: bool = audio.toggle_mute()
 					set_status("Audio muted (M to unmute)" if m else "Audio unmuted")
+			KEY_F8:
+				get_tree().change_scene_to_file("res://scenes/firehouse_hq.tscn")
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -2603,7 +2605,7 @@ func _build_hud() -> void:
 	help_rtl.add_theme_font_size_override("normal_font_size", 13)
 	help_rtl.add_theme_font_size_override("bold_font_size", 13)
 	help_rtl.add_theme_color_override("default_color", Color("#EEF2F2"))
-	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight) · 3 Inspect a prop (gold tiles; stand adjacent) · 4 Observe (range 4, quiet, spends remaining turn)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness, +5 Ray, +10 crossed streams; drags under 50%) · 3 Scan (locks weakness) · 4 Deploy trap (clear tile next to buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring trap · V vent pack heat · T Peter's taunt · Scroll zoom · Q/W orbit · K peek · L lighting presets · C comm log · M mute · H help · R restart"
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight) · 3 Inspect a prop (gold tiles; stand adjacent) · 4 Observe (range 4, quiet, spends remaining turn)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness, +5 Ray, +10 crossed streams; drags under 50%) · 3 Scan (locks weakness) · 4 Deploy trap (clear tile next to buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring trap · V vent pack heat · T Peter's taunt · Scroll zoom · Q/W orbit · K peek · L lighting presets · C comm log · M mute · H help · R restart · F8 Firehouse HQ"
 	help_box.add_child(help_rtl)
 
 	# Invoice / defeat overlay
