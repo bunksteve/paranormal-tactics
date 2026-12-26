@@ -22,4 +22,5 @@ window/stretch/mode="viewport"
 
 [rendering]
 
+renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
