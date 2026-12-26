@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1ng8nw553g4x"
-path="res://.godot/imported/gb_hq_painterly_v8_wood.jpg-2df7c1ee6dee12ba0d1e71f4cff86e85.ctex"
+path.s3tc="res://.godot/imported/gb_hq_painterly_v8_wood.jpg-2df7c1ee6dee12ba0d1e71f4cff86e85.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "692a2e001cb8a07f6d001c41c86f4d00"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/gb_hq_painterly_v8_wood.jpg"
-dest_files=["res://.godot/imported/gb_hq_painterly_v8_wood.jpg-2df7c1ee6dee12ba0d1e71f4cff86e85.ctex"]
+dest_files=["res://.godot/imported/gb_hq_painterly_v8_wood.jpg-2df7c1ee6dee12ba0d1e71f4cff86e85.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

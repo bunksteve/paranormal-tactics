@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dqrcmhua7ow61"
-path="res://.godot/imported/gb_hq_painterly_v8_wet_asphalt_rough.jpg-216f3cf306cfa467a7597210fc7d5b84.ctex"
+path.s3tc="res://.godot/imported/gb_hq_painterly_v8_wet_asphalt_rough.jpg-216f3cf306cfa467a7597210fc7d5b84.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "55f17e827d336cc6ce55cb1433dde0b4"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/gb_hq_painterly_v8_wet_asphalt_rough.jpg"
-dest_files=["res://.godot/imported/gb_hq_painterly_v8_wet_asphalt_rough.jpg-216f3cf306cfa467a7597210fc7d5b84.ctex"]
+dest_files=["res://.godot/imported/gb_hq_painterly_v8_wet_asphalt_rough.jpg-216f3cf306cfa467a7597210fc7d5b84.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
