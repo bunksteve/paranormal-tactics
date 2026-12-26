@@ -33,6 +33,8 @@ static func _find_anim(n: Node) -> AnimationPlayer:
 	var stack: Array = [n]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if cur != n and cur is Node3D and (cur as Node3D).top_level:
+			continue
 		if cur is AnimationPlayer:
 			return cur
 		for c in cur.get_children():
@@ -609,26 +611,87 @@ static func update_wand(n: Node3D) -> void:
 	var wand: Node3D = n.get_meta("wand")
 	if not is_instance_valid(wand):
 		return
-	var skel: Skeleton3D = _find_skel(n)
-	if skel == null:
-		return
-	var fbi: int = skel.find_bone(String(n.get_meta("wand_forearm")))
 	var sock_path: NodePath = n.get_meta("wand_socket", NodePath())
 	var socket: Node3D = n.get_node_or_null(sock_path) if sock_path != NodePath() else null
-	if fbi < 0 or socket == null:
+	if socket == null:
 		return
-	var dir: Vector3 = (skel.global_transform.basis * skel.get_bone_global_pose(fbi).basis.y).normalized()
 	var cur := ""
 	var ap: AnimationPlayer = _find_anim(n)
 	if ap != null:
 		cur = String(ap.current_animation)
+	var sock_basis: Basis = socket.global_transform.basis.orthonormalized()
+	var char_basis: Basis = n.global_transform.basis.orthonormalized()
+	# hand_wand_socket local -Z is the authored wand tip direction.
+	var sock_dir: Vector3 = (-sock_basis.z).normalized()
+	var bname: String = String(n.get_meta("wand_buster_name", ""))
+	# +1.0 for Right-handed (Peter/Egon/Winston): wand crosses from Right hip (-X) to Left chest (+X)
+	# -1.0 for Left-handed (Ray): mirrored across from Left hip (+X) to Right chest (-X)
+	var side: float = -1.0 if bname == "Ray" else 1.0
+	var dir: Vector3 = sock_dir
 	if cur != "" and WAND_TIP_OVERRIDE.has(cur):
-		dir = (n.global_transform.basis * WAND_TIP_OVERRIDE[cur]).normalized()
+		dir = (char_basis * WAND_TIP_OVERRIDE[cur]).normalized()
+	elif cur in ["Aim", "ual/Pistol_Aim_Neutral"]:
+		# Two-handed firing brace: muzzle locked cleanly forward and slightly upward toward target
+		var aim_dir := (char_basis * Vector3(side * 0.12, 0.20, 0.97).normalized()).normalized()
+		dir = sock_dir.lerp(aim_dir, 0.90).normalized()
+	elif cur in ["Idle", "Observe"]:
+		# Iconic Ghostbusters two-handed diagonal stance across waist/mid-chest, angled ~24 deg upward
+		var iconic_dir := (char_basis * Vector3(side * 0.54, 0.42, 0.73).normalized()).normalized()
+		dir = iconic_dir
+	elif cur == "Walk":
+		# Natural diagonal ready carry while moving
+		var walk_dir := (char_basis * Vector3(side * 0.36, 0.20, 0.91).normalized()).normalized()
+		dir = sock_dir.lerp(walk_dir, 0.80).normalized()
+	elif cur in ["Interact", "Kneel", "Yes"]:
+		var act_dir := (char_basis * Vector3(side * 0.32, 0.16, 0.93).normalized()).normalized()
+		dir = sock_dir.lerp(act_dir, 0.75).normalized()
+	# Two-handed stances (Idle / Aim): run the barrel straight from the rear grip
+	# (hand_wand_socket) through the front support hand (hand_support_target), so the
+	# forward barrel sits dead centre in the support palm (Steve: "hands don't quite
+	# hold the barrels"). Only when the support hand is ahead of the grip along the
+	# barrel (>= 8 cm) and within a natural two-hand span.
+	if cur in ["Idle", "Aim", "Walk", "Stomp"]:
+		var sup_path: NodePath = n.get_meta("wand_support", NodePath())
+		var support: Node3D = n.get_node_or_null(sup_path) if sup_path != NodePath() else null
+		if support == null:
+			support = _find_socket(n, "hand_support_target")
+			if support != null:
+				n.set_meta("wand_support", support.get_path())
+		if support != null:
+			var to_support: Vector3 = support.global_position - socket.global_position
+			var span := to_support.length()
+			if span > 0.08 and span < 0.40:
+				dir = to_support / span
+	# Firing (Stream / wrangle): the Aim clip holds the wand up beside the head,
+	# and the grip->support line then runs up-and-across (~46 deg off forward,
+	# ~28 deg up), so from the tactical back camera the barrel reads as stuck
+	# straight up in the air (Steve, Dec 22). While firing, swing the barrel
+	# from the rear grip straight at Slimer instead; the grip stays pinned to
+	# hand_wand_socket, so the wand never leaves the hand.
+	if n.has_meta("wand_aim_target"):
+		var tgt: Vector3 = n.get_meta("wand_aim_target")
+		var to_tgt: Vector3 = tgt - socket.global_transform.origin
+		if to_tgt.length() > 0.05:
+			dir = to_tgt.normalized()
 	var up := Vector3.UP
 	if absf(dir.dot(up)) > 0.98:
 		up = Vector3.RIGHT
 	var pos: Vector3 = socket.global_transform.origin
 	wand.global_transform = Transform3D(Basis.looking_at(dir, up), pos)
+	# Keep Proton Pack locked to pack_socket (top_level so it never distorts grounding AABB)
+	if n.has_meta("pack") and n.has_meta("pack_socket"):
+		var pk: Node3D = n.get_meta("pack")
+		var psock: Node3D = n.get_node_or_null(n.get_meta("pack_socket"))
+		if is_instance_valid(pk) and psock != null:
+			var pbasis: Basis = psock.global_transform.basis.orthonormalized()
+			pk.global_transform = Transform3D(pbasis, psock.global_transform.origin)
+	# Keep PKE Meter locked to dominant hand during Scan + pulse its emissive lights
+	if n.has_meta("pke"):
+		var pke: Node3D = n.get_meta("pke")
+		if is_instance_valid(pke) and pke.visible:
+			var pke_dir: Vector3 = (char_basis * Vector3(side * 0.12, 0.28, 0.95).normalized()).normalized()
+			pke.global_transform = Transform3D(Basis.looking_at(pke_dir, Vector3.UP), pos)
+			# PKE pulse is driven by slice_play via ParanormalVfx.update_pke (proximity-aware)
 
 static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	var f_bone: String = WAND_FOREARM.get(buster_name, "")
@@ -664,9 +727,11 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 	# every frame and aims along the forearm line, so the walk cycle can't
 	# fling the tip at the ceiling.
 	n.set_meta("wand", wand)
+	n.set_meta("wand_buster_name", buster_name)
 	n.set_meta("wand_forearm", f_bone)
 	n.set_meta("wand_socket", socket.get_path())
 	n.set_meta("wand_grip", 0.0)
+	ParanormalVfx.setup_wand_lights(wand)
 	update_wand(n)
 	if PROVISIONAL_WAND_MATERIAL:
 		var m := StandardMaterial3D.new()
@@ -688,3 +753,121 @@ static func attach_wand(n: Node3D, buster_name: String) -> bool:
 			if bi >= 0:
 				skel.set_bone_pose_scale(bi, Vector3.ONE * 0.001)
 	return true
+
+
+# ---- proton pack + PKE meter v2 (Duncan's approved props) ----
+const PACK_SCENE := "res://models/proton_pack.glb"
+const PACK_SCALE := 0.72
+const PACK_LIFT_Y := -0.05   # was -0.14 (Steve, Dec 22: raise packs ~0.09 onto the shoulder blades)
+const PKE_SCENE := "res://models/pke_meter_v2.glb"
+const PKE_SCALE := 1.25
+
+static func attach_pack(n: Node3D) -> bool:
+	if n.has_meta("pack"):
+		return true
+	var psock: Node3D = _find_socket(n, "pack_socket")
+	if psock == null:
+		return false
+	var ps: PackedScene = load(PACK_SCENE)
+	if ps == null:
+		return false
+	var pack: Node3D = ps.instantiate()
+	pack.name = "pack_prop"
+	# Scale lives on child nodes so top-level global_transform sync never wipes it
+	for ch in pack.get_children():
+		if ch is Node3D:
+			(ch as Node3D).scale = Vector3.ONE * PACK_SCALE
+			# raised +0.09 from the old -0.14 so the pack rides the upper/mid
+			# back across the shoulder blades instead of sagging to the waist
+			# (Steve, Dec 22). Cyclotron / power-cell LEDs are children of the
+			# proton_pack mesh, so they ride up with it.
+			(ch as Node3D).position = Vector3(0.0, PACK_LIFT_Y, 0.0)
+	n.add_child(pack)
+	pack.top_level = true
+	n.set_meta("pack", pack)
+	n.set_meta("pack_socket", psock.get_path())
+	var pbasis: Basis = psock.global_transform.basis.orthonormalized()
+	pack.global_transform = Transform3D(pbasis, psock.global_transform.origin)
+	ParanormalVfx.setup_pack_lights(pack)
+	return true
+
+static func attach_pke(n: Node3D) -> bool:
+	if n.has_meta("pke"):
+		return true
+	var ps: PackedScene = load(PKE_SCENE)
+	if ps == null:
+		return false
+	var pke: Node3D = ps.instantiate()
+	pke.name = "pke_prop"
+	for ch in pke.get_children():
+		if ch is Node3D:
+			(ch as Node3D).scale = Vector3.ONE * PKE_SCALE
+			(ch as Node3D).rotation = Vector3(deg_to_rad(-20.0), PI, 0.0)
+	# Prepare emissive materials on Duncan's 8 PKE light meshes for live blinking
+	var light_mats: Array = []
+	var st: Array = [pke]
+	while not st.is_empty():
+		var cur: Node = st.pop_back()
+		if cur is MeshInstance3D:
+			var nm := String(cur.name)
+			if nm.begins_with("Light_"):
+				var mi := cur as MeshInstance3D
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var em := StandardMaterial3D.new()
+				em.emission_enabled = true
+				if nm.contains("Amber"):
+					em.albedo_color = Color(1.0, 0.72, 0.15)
+					em.emission = Color(1.0, 0.68, 0.12)
+				elif nm.contains("Wing") or nm.contains("Crown"):
+					em.albedo_color = Color(0.25, 1.0, 0.45)
+					em.emission = Color(0.25, 1.0, 0.45)
+				else:
+					em.albedo_color = Color(0.35, 1.0, 0.65)
+					em.emission = Color(0.30, 1.0, 0.55)
+				em.emission_energy_multiplier = 2.4
+				mi.material_override = em
+				light_mats.append(em)
+		for k in cur.get_children():
+			st.append(k)
+	pke.set_meta("pke_light_mats", light_mats)
+	pke.visible = false
+	n.add_child(pke)
+	pke.top_level = true
+	n.set_meta("pke", pke)
+	return true
+
+static func set_pke_active(n: Node3D, active: bool) -> void:
+	if n == null:
+		return
+	var wand: Node3D = n.get_meta("wand") if n.has_meta("wand") else null
+	var pke: Node3D = n.get_meta("pke") if n.has_meta("pke") else null
+	if wand != null and is_instance_valid(wand):
+		wand.visible = not active
+	if pke != null and is_instance_valid(pke):
+		pke.visible = active
+		var ap: AnimationPlayer = _find_anim(pke)
+		if ap != null:
+			if active:
+				var scan_nm: String = "Scan" if ap.has_animation("Scan") else ("Scan_Loop" if ap.has_animation("Scan_Loop") else "")
+				if ap.has_animation("Open"):
+					ap.play("Open")
+					if scan_nm != "":
+						ap.get_animation(scan_nm).loop_mode = Animation.LOOP_LINEAR
+						ap.queue(scan_nm)
+				elif scan_nm != "":
+					ap.get_animation(scan_nm).loop_mode = Animation.LOOP_LINEAR
+					ap.play(scan_nm)
+			else:
+				if ap.has_animation("Close"):
+					ap.play("Close")
+
+static func _pulse_pke_lights(pke: Node3D) -> void:
+	var mats: Array = pke.get_meta("pke_light_mats", [])
+	if mats.is_empty():
+		return
+	var t: float = float(Time.get_ticks_msec()) * 0.008
+	for i in range(mats.size()):
+		var m := mats[i] as StandardMaterial3D
+		if m != null:
+			var wave: float = 0.5 + 0.5 * sin(t + float(i) * 0.9)
+			m.emission_energy_multiplier = 0.8 + 2.8 * wave

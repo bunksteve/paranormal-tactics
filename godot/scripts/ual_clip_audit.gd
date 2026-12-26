@@ -25,9 +25,9 @@ func _init() -> void:
 			clips[c] = true
 		var wired: Dictionary = UalRetarget.retarget(n, PACKS, clips, {"legs_rest": true})
 		var ap: AnimationPlayer = UalRetarget._find_anim(n)
-		var rest_pel: float = skel.get_bone_global_rest(skel.find_bone("Pelvis")).origin.y
+		var rest_pel: float = skel.get_bone_global_rest(skel.find_bone("Hips")).origin.y
 		var rest_head: float = skel.get_bone_global_rest(skel.find_bone("Head")).origin.y
-		var rest_ank: float = skel.get_bone_global_rest(skel.find_bone("R_Ankle")).origin.y
+		var rest_ank: float = skel.get_bone_global_rest(skel.find_bone("RightFoot")).origin.y
 		print("-- %s (rest pelv=%.3f head=%.3f ank=%.3f) converted=%d" % [rig, rest_pel, rest_head, rest_ank, int(wired.get("added", 0))])
 		for clip in AUDIT[rig]:
 			var cn: String = "ual/" + clip
@@ -45,18 +45,18 @@ func _init() -> void:
 				ap.seek(f * a.length, true)
 				await process_frame
 				await process_frame
-				var pel: Vector3 = skel.get_bone_global_pose(skel.find_bone("Pelvis")).origin
+				var pel: Vector3 = skel.get_bone_global_pose(skel.find_bone("Hips")).origin
 				var hd: Vector3 = skel.get_bone_global_pose(skel.find_bone("Head")).origin
 				pel_min = minf(pel_min, pel.y)
 				head_min = minf(head_min, hd.y)
-				for abn in ["L_Ankle", "R_Ankle"]:
+				for abn in ["LeftFoot", "RightFoot"]:
 					var bi2: int = skel.find_bone(abn)
 					if bi2 >= 0:
 						ank_min = minf(ank_min, skel.get_bone_global_pose(bi2).origin.y)
-				var s3: Vector3 = skel.get_bone_global_pose(skel.find_bone("Spine3")).origin
+				var s3: Vector3 = skel.get_bone_global_pose(skel.find_bone("Spine")).origin
 				lean_max = maxf(lean_max, rad_to_deg(acos(clampf((s3 - pel).normalized().y, -1.0, 1.0))))
-				var ebi: int = skel.find_bone("R_Elbow")
-				var wbi: int = skel.find_bone("R_Wrist")
+				var ebi: int = skel.find_bone("RightForeArm")
+				var wbi: int = skel.find_bone("RightHand")
 				var fdir: Vector3
 				if wbi >= 0:
 					fdir = skel.get_bone_global_pose(wbi).origin - skel.get_bone_global_pose(ebi).origin

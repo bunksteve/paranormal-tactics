@@ -93,7 +93,12 @@ var cam_fit_tf := Transform3D()
 # the wall tops, never so far the board stops reading).
 var cam_pivot := Vector3.ZERO      # the fit's aim center; the orbit/zoom pivot
 var cam_dressed := false           # begin_play armed the fit transform
-var zoom_factor := 1.0             # 1.0 = the approved tactical fit
+# Start wide (Steve, Dec 22 screenshot): at the 1.0 tactical fit the squad on
+# row 9 stood behind the bottom action cards. 1.40 pulls back far enough that
+# all four busters stand clear above the hint bar / action cards, with the
+# stage, dance floor and banquet tables all in frame. Scroll still zooms.
+const START_ZOOM := 1.40
+var zoom_factor := START_ZOOM
 var orbit_yaw := 0.0               # radians around the pivot
 const ZOOM_MIN := 0.45
 const ZOOM_MAX := 1.6
@@ -105,12 +110,22 @@ var proxy: MeshInstance3D
 var ring: MeshInstance3D
 var beam_a: MeshInstance3D
 var beam_b: MeshInstance3D
+# Paranormal VFX: per-buster proton stream rigs keyed by buster index
+var vfx_beams: Dictionary = {}
+var vfx_time := 0.0
 var spawned: Array = []
 var overlay_pool: Array = []
+var path_pool: Array = []
+var hover_quad: MeshInstance3D
+var _last_hover_tile := Vector2i(-99, -99)
 var decal_pool: Array = []
 var inspect_near_last: Dictionary = {}
 var decal_used := 0
 var trap_visuals: Array = []
+# Paranormal audio (Steve's GB SFX pack, Dec 22): music, packs, wands, PKE,
+# traps and Slimer cues. See paranormal_audio.gd. M toggles mute.
+const ParanormalAudio := preload("res://scripts/paranormal_audio.gd")
+var audio: Node = null
 var seep_decal: MeshInstance3D
 var peek_decal: MeshInstance3D
 var floats: Array = []
@@ -134,6 +149,10 @@ var comm_art: TextureRect
 var comm_letter: Label
 var comm_name: Label
 var comm_latest: RichTextLabel
+# Comms recall (Steve, Dec 22): C or the C · COMMS button pins the comm log
+# open at full opacity so faded reports can be re-read and scrolled.
+var comm_btn: Button
+var comm_pinned := false
 var bar_panel: Panel
 var status_ttl := 0.0
 var tip_bg: ColorRect
@@ -143,6 +162,30 @@ var help_rtl: RichTextLabel
 var overlay_dim: ColorRect
 var overlay_panel: PanelContainer
 var overlay_rtl: RichTextLabel
+# Duncan UI final bundle references
+var top_bar: Panel
+var top_funds_lbl: Label
+var top_turn_lbl: Label
+var top_dist_icon: TextureRect
+var top_dist_lbl: Label
+var obj_panel: Panel
+var squad_card: Panel
+var squad_thumbs: Array = []
+var squad_thumb_frames: Array = []
+var card_portrait: TextureRect
+var card_tape_lbl: Label
+var card_name_lbl: Label
+var card_role_lbl: Label
+var card_ap_pips: Array = []
+var card_ap_lbl: Label
+var card_heat_img: TextureRect
+var card_heat_lbl: Label
+var card_trap_lbl: Label
+var mode_btn_icons: Array = []
+var mode_btn_titles: Array = []
+var mode_btn_subs: Array = []
+var end_turn_btn: TextureButton
+var hint_panel: Panel
 
 # ---------------------------------------------------------------- world
 func begin_play(root_node: Node3D, force := false) -> void:
@@ -166,6 +209,9 @@ func begin_play(root_node: Node3D, force := false) -> void:
 	root._solve_fit_box(cam, root.PULL_PITCH_DEG, _board_box(), 0.06, 0.10, 0.08)
 	_build_hud()
 	_reset_game()
+	_audio_setup()
+	if audio != null:
+		audio.mission_start(3)
 	cam_fit_tf = cam.global_transform
 	cam_pivot = _board_box().get_center()
 	cam_pivot.z -= 1.8   # same aim bias the box solve uses
@@ -222,21 +268,52 @@ func _build_world() -> void:
 	ring.material_override = rmat
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
-	# mode highlight tiles
+	# mode highlight tiles (XCOM bordered tactical grid)
+	var tile_tex := _make_tile_texture()
 	for i in range(W * H):
 		var q := MeshInstance3D.new()
 		var pl := PlaneMesh.new()
-		pl.size = Vector2(TILE_W * 0.92, TILE_D * 0.92)
+		pl.size = Vector2(TILE_W * 0.94, TILE_D * 0.94)
 		q.mesh = pl
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(1, 1, 1, 0.14)
+		m.albedo_texture = tile_tex
+		m.albedo_color = Color(0.25, 0.72, 1.0, 0.45)
 		q.material_override = m
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		q.visible = false
 		root.add_child(q)
 		overlay_pool.append(q)
+	# XCOM move path preview step markers + hovered tile highlight
+	for i in range(8):
+		var pq := MeshInstance3D.new()
+		var ppl := PlaneMesh.new()
+		ppl.size = Vector2(TILE_W * 0.42, TILE_D * 0.42)
+		pq.mesh = ppl
+		var pm2 := StandardMaterial3D.new()
+		pm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pm2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pm2.albedo_texture = tile_tex
+		pm2.albedo_color = Color(0.95, 0.90, 0.40, 0.85)
+		pq.material_override = pm2
+		pq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pq.visible = false
+		root.add_child(pq)
+		path_pool.append(pq)
+	hover_quad = MeshInstance3D.new()
+	var hpl := PlaneMesh.new()
+	hpl.size = Vector2(TILE_W * 0.96, TILE_D * 0.96)
+	hover_quad.mesh = hpl
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.albedo_texture = tile_tex
+	hmat.albedo_color = Color(1.0, 0.92, 0.45, 0.78)
+	hover_quad.material_override = hmat
+	hover_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hover_quad.visible = false
+	root.add_child(hover_quad)
 	# slime/scorch/splat decals
 	var blob := _make_blob_texture()
 	for i in range(48):
@@ -272,20 +349,35 @@ func _build_world() -> void:
 		n.set_meta("shadow", sh)
 		var ap: AnimationPlayer = root._find_anim(n)
 		if ap:
-			var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS, {"legs_rest": true})
-			_damp_spine(ap, UalRetarget._find_skel(n), "ual/Fixing_Kneeling", 0.5)
-			if wired.get("added", 0) > 0:
-				n.set_meta("walk_anim", "ual/Walk_Formal_Loop")
-				ap.play("ual/Idle_Loop")
+			if _has_native_clips(ap):
+				_configure_native_loops(ap)
+				n.set_meta("native_anims", true)
+				n.set_meta("walk_anim", "Walk")
+				ap.play("Idle")
 				_wire_ual_restore(ap, n)
 			else:
-				root._play_looped(ap)
-				ap.pause()
+				var wired: Dictionary = UalRetarget.retarget(n, UAL_PACKS, UAL_CLIPS, {"legs_rest": true})
+				_damp_spine(ap, UalRetarget._find_skel(n), "ual/Fixing_Kneeling", 0.5)
+				if wired.get("added", 0) > 0:
+					n.set_meta("walk_anim", "ual/Walk_Formal_Loop")
+					ap.play("ual/Idle_Loop")
+					_wire_ual_restore(ap, n)
+				else:
+					root._play_looped(ap)
+					ap.pause()
 		UalRetarget.attach_wand(n, String(s.name))
+		UalRetarget.attach_pack(n)
+		UalRetarget.attach_pke(n)
 		spawned.append(n)
-	# Peter rides the scene's own spawn; wire his pack once per session
+	# Peter rides the scene's own spawn; wire native clips or UAL fallback once per session
 	var pap: AnimationPlayer = root._find_anim(root.peter)
-	if pap and (not root.peter.get_meta("ual_wired", false) or not pap.has_animation("ual/Walk_Formal_Loop")):
+	if pap and _has_native_clips(pap):
+		_configure_native_loops(pap)
+		root.peter.set_meta("native_anims", true)
+		root.peter.set_meta("ual_wired", true)
+		root.peter.set_meta("walk_anim", "Walk")
+		_wire_ual_restore(pap, root.peter)
+	elif pap and (not root.peter.get_meta("ual_wired", false) or not pap.has_animation("ual/Walk_Formal_Loop")):
 		var pwired: Dictionary = UalRetarget.retarget(root.peter, UAL_PACKS, UAL_CLIPS_PETER, {"legs_rest": true})
 		if pwired.get("added", 0) > 0:
 			root.peter.set_meta("ual_wired", true)
@@ -293,10 +385,16 @@ func _build_world() -> void:
 			_damp_spine(pap, UalRetarget._find_skel(root.peter), "ual/Fixing_Kneeling", 0.5)
 			_wire_ual_restore(pap, root.peter)
 	UalRetarget.attach_wand(root.peter, "Peter")
-	if pap and pap.has_animation("ual/Idle_FoldArms_Loop"):
-		pap.play("ual/Idle_FoldArms_Loop")
+	UalRetarget.attach_pack(root.peter)
+	UalRetarget.attach_pke(root.peter)
+	if pap:
+		var pidle := _idle_clip_for(root.peter)
+		if pap.has_animation(pidle):
+			pap.play(pidle)
 	root.get_node("Trap").visible = false
 	root.slimer.visible = false
+	if root.slimer_shadow:
+		root.slimer_shadow.visible = false
 	root.framing_anchor = proxy
 
 func _new_decal(w: float, d: float) -> MeshInstance3D:
@@ -328,6 +426,19 @@ func _new_beam(col: Color) -> MeshInstance3D:
 	m.visible = false
 	root.add_child(m)
 	return m
+
+func _make_tile_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		for x in range(64):
+			var edge: int = mini(mini(x, 63 - x), mini(y, 63 - y))
+			var a := 0.34
+			if edge < 4:
+				a = 1.0
+			elif edge < 7:
+				a = 0.65
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	return ImageTexture.create_from_image(img)
 
 func _make_blob_texture() -> ImageTexture:
 	var img := Image.create(64, 32, false, Image.FORMAT_RGBA8)
@@ -578,6 +689,8 @@ func _reset_game() -> void:
 		_place_buster(b)
 	G.ghost.revealed = false
 	root.slimer.visible = false
+	if root.slimer_shadow:
+		root.slimer_shadow.visible = false
 	_clear_decals()
 	_refresh_traps()
 	_refresh_traces()
@@ -638,6 +751,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 			log_line("🔬 [b]%s[/b] scans Slimer up close: Class V free-roamer. Appetite: bottomless. Weakness logged [b](+5 stream drain)[/b]." % b.name)
 		else:
 			log_line("🔬 [b]%s[/b] scans: weakness already on the meter." % b.name)
+		ev.append({"kind": "pose", "bi": bi, "action": "scan", "dur": 1.35})
 		ev.append({"kind": "float", "text": "WEAKNESS", "col": COL_SCAN, "tile": {"x": G.ghost.x, "y": G.ghost.y}})
 		return ev
 	if tdist(b, t) > 3 or not los(b, t):
@@ -687,6 +801,7 @@ func apply_scan(bi: int, tx: int, ty: int) -> Array:
 	var col := COL_SCAN
 	if res:
 		col = COL_RESID
+	ev.append({"kind": "pose", "bi": bi, "action": "scan", "dur": 1.35})
 	ev.append({"kind": "float", "text": word, "col": col, "tile": t})
 	ev.append({"kind": "status", "text": "Scan logged: " + reading})
 	return ev
@@ -709,8 +824,10 @@ func apply_inspect(bi: int, tx: int, ty: int) -> Array:
 	G.hunt.inspects += 1
 	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_INSPECT)
 	if tx == G.hunt.hide.x and ty == G.hunt.hide.y:
+		ev.append({"kind": "pose", "bi": bi, "action": "inspect", "dur": 0.85})
 		ev.append_array(apply_reveal("inspected"))
 		return ev
+	ev.append({"kind": "pose", "bi": bi, "action": "inspect", "dur": 1.35})
 	var res := false
 	for r in G.hunt.residual:
 		if r.x == tx and r.y == ty:
@@ -740,6 +857,7 @@ func apply_observe(bi: int, tx: int, ty: int) -> Array:
 	_face_tile(b, tx, ty)
 	G.hunt.observes += 1
 	G.hunt.clock = mini(100, G.hunt.clock + CLOCK_OBSERVE)
+	ev.append({"kind": "pose", "bi": bi, "action": "observe", "dur": 1.35})
 	var d := tdist(t, G.hunt.hide)
 	if d <= 2:
 		if rng.randf() < 0.65:
@@ -794,6 +912,7 @@ func apply_stream(bi: int) -> Array:
 	G.ghost.stam = maxi(0, G.ghost.stam - drain)
 	G.ghost.streamed_turn = true
 	log_line("⚡ [b]%s[/b] streams Slimer — −%d stamina%s%s." % [b.name, drain, " (crossed!)" if crossed else "", " (weakness known)" if G.weakness else ""])
+	ev.append({"kind": "pose", "bi": bi, "action": "stream", "dur": 0.12})
 	ev.append({"kind": "stream", "bi": bi, "drain": drain})
 	ev.append({"kind": "float", "text": "-%d" % drain, "col": Color("#ffb347"), "tile": {"x": G.ghost.x, "y": G.ghost.y}})
 	var wrangled: bool = G.ghost.stam <= 50
@@ -871,9 +990,10 @@ func apply_trap(bi: int, tx: int, ty: int) -> Array:
 	b.ap -= 1
 	_face_tile(b, tx, ty)
 	b.traps -= 1
-	G.traps.append({"x": tx, "y": ty, "owner": b.name})
+	G.traps.append({"x": tx, "y": ty, "owner": b.name, "owner_bi": bi})
 	log_line("▣ [b]%s[/b] deploys a trap. %d left in his hands." % [b.name, b.traps])
-	ev.append({"kind": "trap", "tile": {"x": tx, "y": ty}})
+	ev.append({"kind": "pose", "bi": bi, "action": "throw", "dur": 0.75})
+	ev.append({"kind": "trap", "tile": {"x": tx, "y": ty}, "owner_bi": bi})
 	return ev
 
 func apply_spring() -> Array:
@@ -906,11 +1026,14 @@ func apply_spring() -> Array:
 		ev.append({"kind": "status", "text": "Nobody has an action left to spring."})
 		return ev
 	actor.ap -= 1
+	var actor_bi: int = G.busters.find(actor)
 	_face_tile(actor, t.x, t.y)
 	var p := _trap_chance(g.stam)
 	var roll := rng.randf()
 	log_line("🪤 [b]%s[/b] springs the trap! (%d%%)" % [actor.name, int(round(p * 100))])
+	ev.append({"kind": "pose", "bi": actor_bi, "action": "stomp", "dur": 0.40})
 	ev.append({"kind": "float", "text": "%d%%" % int(round(p * 100)), "col": COL_GOLD, "tile": {"x": g.x, "y": g.y}})
+	ev.append({"kind": "spring_trap", "tile": {"x": t.x, "y": t.y}, "caught": roll <= p})
 	ev.append({"kind": "shake", "n": 8})
 	if roll <= p:
 		g.caught = true
@@ -988,6 +1111,7 @@ func apply_taunt() -> Array:
 	G.taunt = true
 	G.taunt_used = true
 	log_line("🎯 [b]Peter[/b] taunts Slimer. It locks onto him next round. 'Venkman, you idiot.' 'Charming, huh?'")
+	ev.append({"kind": "pose", "bi": G.sel, "action": "taunt", "dur": 1.15})
 	return ev
 
 # ---------------------------------------------------------------- turns
@@ -1028,6 +1152,7 @@ func apply_ghost_turn() -> Array:
 			log_line("🎯 Slimer barrels at [b]Peter[/b]. 'Yeah! You want some of this?!'")
 		if tdist(g, target) <= 1:
 			target.slimed = true
+			ev.append({"kind": "slime_hit", "bi": G.busters.find(target)})
 			ev.append({"kind": "splat", "tile": {"x": target.x, "y": target.y}})
 			ev.append({"kind": "float", "text": "SLIMED!", "col": COL_GOOD, "tile": {"x": g.x, "y": g.y}, "big": true})
 			log_line("🟢 [b]%s got slimed.[/b] −1 AP next round. '+1 AP for a towel.'" % target.name)
@@ -1281,6 +1406,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if G.mode == "over":
 					_restart()
+			KEY_C:
+				_toggle_comm_pin()
+			KEY_M:
+				if audio != null:
+					var m: bool = audio.toggle_mute()
+					set_status("Audio muted (M to unmute)" if m else "Audio unmuted")
+			KEY_F8:
+				get_tree().change_scene_to_file("res://scenes/firehouse_hq.tscn")
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -1383,7 +1516,6 @@ func _click_tile(t: Dictionary) -> void:
 func _run_action(ev: Array) -> void:
 	if ev.is_empty():
 		return
-	_pose_for_action(G.sel, G.mode_action)
 	_animate_events(ev)
 
 func _do_end_turn() -> void:
@@ -1408,7 +1540,6 @@ func _do_simple(what: String) -> void:
 func _do_taunt_key() -> void:
 	if busy or G.mode == "over":
 		return
-	_pose_for_action(G.sel, "taunt")
 	_run_action(apply_taunt())
 
 func _on_mode_btn(m: int) -> void:
@@ -1426,16 +1557,31 @@ func _do_peek_btn() -> void:
 func _animate_events(ev: Array) -> void:
 	busy = true
 	var gen0 := gen
-	for e in ev:
+	for ei in range(ev.size()):
+		var e: Dictionary = ev[ei]
 		if gen != gen0:
+			_audio_stop_streams()
 			busy = false
 			return
 		match e.kind:
+			"pose":
+				_pose_for_action(e.bi, e.action)
+				_audio_pose(e, ev, ei)
+				var dur: float = float(e.get("dur", 0.0))
+				if dur > 0.0:
+					await get_tree().create_timer(dur).timeout
+					if gen != gen0:
+						busy = false
+						return
 			"status":
 				set_status(e.text)
+				if audio != null and String(e.text).begins_with("Vented."):
+					audio.vent()
 			"move":
 				await _anim_move(G.busters[e.bi], e.path, gen0)
 			"gmove":
+				if audio != null:
+					audio.play_slimer("move", -4.0)
 				await _anim_gmove(e.path, gen0)
 			"stream":
 				await _anim_stream(e, gen0)
@@ -1444,15 +1590,34 @@ func _animate_events(ev: Array) -> void:
 			"scorch":
 				_add_decal(e.tile, Color(0.12, 0.1, 0.09, 0.8) if e.get("dark", false) else Color(0.16, 0.14, 0.12, 0.75))
 			"trap":
-				_add_trap_visual(e.tile)
+				_add_trap_visual(e.tile, int(e.get("owner_bi", G.sel)))
+				if audio != null:
+					audio.trap_deploy()
+			"spring_trap":
+				if audio != null:
+					audio.trap_spring(bool(e.get("caught", false)))
+				await _anim_spring_trap(e, gen0)
+				if audio != null and gen == gen0:
+					audio.trap_close(bool(e.get("caught", false)))
+			"slime_hit":
+				if audio != null:
+					audio.play_slimer("hit")
+				_play_slimer_clip("Action")
+				_pose_for_action(int(e.get("bi", -1)), "react")
 			"splat":
 				_add_decal(e.tile, Color(0.35, 0.75, 0.28, 0.75))
 			"reveal":
+				if audio != null:
+					audio.play_slimer("reveal", 0.0)
 				await _anim_reveal(gen0)
 			"shake":
 				_start_shake(e.n)
 			"win":
-				await get_tree().create_timer(1.1).timeout
+				if audio != null:
+					audio.victory_shutdown(3)
+				for bi2 in range(G.busters.size()):
+					_pose_for_action(bi2, "celebrate")
+				await get_tree().create_timer(1.3).timeout
 				_show_invoice()
 			"fail":
 				await get_tree().create_timer(0.8).timeout
@@ -1487,6 +1652,8 @@ func _ghost_phase() -> void:
 			"status":
 				set_status(e.text)
 			"gmove":
+				if audio != null:
+					audio.play_slimer("move", -4.0)
 				await _anim_gmove(e.path, gen0)
 			"float":
 				_spawn_float(e.text, e.col, e.tile, e.get("big", false))
@@ -1497,7 +1664,12 @@ func _ghost_phase() -> void:
 			"shake":
 				_start_shake(e.n)
 			"reveal":
+				if audio != null:
+					audio.play_slimer("reveal", 0.0)
 				await _anim_reveal(gen0)
+			"slime_hit":
+				if audio != null:
+					audio.play_slimer("hit")
 	if gen != gen0:
 		busy = false
 		return
@@ -1507,15 +1679,37 @@ func _ghost_phase() -> void:
 		_refresh_overlays()
 	busy = false
 
-# ---------------------------------------------------------------- ual poses
+# ---------------------------------------------------------------- native / ual poses
+func _has_native_clips(ap: AnimationPlayer) -> bool:
+	return ap != null and ap.has_animation("Idle") and ap.has_animation("Walk")
+
+func _configure_native_loops(ap: AnimationPlayer) -> void:
+	for nm in ["Idle", "Walk", "Aim", "Observe", "Celebrate"]:
+		if ap.has_animation(nm):
+			ap.get_animation(nm).loop_mode = Animation.LOOP_LINEAR
+	for nm in ["Kneel", "Interact", "Yes", "Throw", "Stomp", "React"]:
+		if ap.has_animation(nm):
+			ap.get_animation(nm).loop_mode = Animation.LOOP_NONE
+
+func _play_slimer_clip(clip: String) -> void:
+	var sap: AnimationPlayer = root._find_anim(root.slimer)
+	if sap and sap.has_animation(clip):
+		sap.get_animation(clip).loop_mode = Animation.LOOP_NONE if clip != "Idle" else Animation.LOOP_LINEAR
+		sap.play(clip, 0.15)
+		if clip != "Idle" and sap.has_animation("Idle"):
+			sap.queue("Idle")
+
 func _idle_clip_for(n: Node3D) -> String:
+	if n != null and n.get_meta("native_anims", false):
+		return "Idle"
 	return "ual/Idle_FoldArms_Loop" if n == root.peter else "ual/Idle_Loop"
 
 func _pose_idle_node(n: Node3D) -> void:
 	var ap: AnimationPlayer = root._find_anim(n)
 	var want := _idle_clip_for(n)
 	if ap and ap.has_animation(want):
-		ap.play(want)
+		ap.speed_scale = 1.0
+		ap.play(want, 0.22)
 
 func _wire_ual_restore(ap: AnimationPlayer, n: Node3D) -> void:
 	if n.get_meta("ual_restore_wired", false):
@@ -1524,19 +1718,18 @@ func _wire_ual_restore(ap: AnimationPlayer, n: Node3D) -> void:
 	ap.animation_finished.connect(_on_ual_finished.bind(ap, n))
 
 func _on_ual_finished(anim_name: StringName, ap: AnimationPlayer, n: Node3D) -> void:
-	if String(anim_name).begins_with("ual/") and String(anim_name) != _idle_clip_for(n):
+	var nm := String(anim_name)
+	var idle_nm := _idle_clip_for(n)
+	if nm != idle_nm and (nm.begins_with("ual/") or n.get_meta("native_anims", false)):
 		_pose_idle_node(n)
 
-# The pack's kneel-and-reach pose folds the torso about twice as far as a
-# natural kneel on these short-limbed rigs (head down at chest height, which
-# Steve read as "bent in half"). Blend the spine's local rotations halfway
-# back toward rest for that clip; the neck stays free so he still looks down
-# at what he is inspecting.
+# Safe fallback damping for runtime-retargeted clips (supports cast v2 Spine02/Spine01/Spine
+# as well as legacy Spine1/Spine2/Spine3 bone names).
 func _damp_spine(ap: AnimationPlayer, skel: Skeleton3D, clip: String, f: float) -> void:
 	if ap == null or skel == null or not ap.has_animation(clip):
 		return
 	var a: Animation = ap.get_animation(clip)
-	for sb in ["Spine1", "Spine2", "Spine3"]:
+	for sb in ["Spine02", "Spine01", "Spine", "Spine1", "Spine2", "Spine3"]:
 		var bi: int = skel.find_bone(sb)
 		if bi < 0:
 			continue
@@ -1551,51 +1744,85 @@ func _damp_spine(ap: AnimationPlayer, skel: Skeleton3D, clip: String, f: float) 
 				a.track_set_key_value(ti, k, rest_q.slerp(q, f))
 
 func _pose_for_action(bi: int, action: String) -> void:
+	if bi < 0 or bi >= G.busters.size():
+		return
+	var b: Dictionary = G.busters[bi]
+	var native: bool = b.node.get_meta("native_anims", false)
 	var clip := ""
+	var spd := 1.0
 	match action:
 		"scan":
-			clip = "ual/Interact"
+			clip = "Interact" if native else "ual/Interact"
+			spd = 0.72 if native else 0.80
 		"inspect":
-			clip = "ual/Fixing_Kneeling"
+			clip = "Kneel" if native else "ual/Fixing_Kneeling"
+			spd = 0.85 if native else 0.90
 		"observe":
-			clip = "ual/Idle_Torch_Loop"
+			clip = "Observe" if native else "ual/Idle_Torch_Loop"
+			spd = 1.0
 		"stream":
-			clip = "ual/Pistol_Aim_Neutral"
+			clip = "Aim" if native else "ual/Pistol_Aim_Neutral"
+			spd = 1.0
 		"taunt":
-			clip = "ual/Yes"
-	if clip == "" or bi < 0 or bi >= G.busters.size():
+			clip = "Yes" if native else "ual/Yes"
+			spd = 0.90
+		"throw":
+			clip = "Throw" if native else "ual/Interact"
+			spd = 1.0
+		"stomp":
+			clip = "Stomp" if native else "ual/Interact"
+			spd = 1.0
+		"react":
+			clip = "React" if native else "ual/Idle_Loop"
+			spd = 1.0
+		"celebrate":
+			clip = "Celebrate" if native else "ual/Yes"
+			spd = 1.0
+	if action == "scan":
+		UalRetarget.set_pke_active(b.node, true)
+	if clip == "":
 		return
-	var ap: AnimationPlayer = G.busters[bi].get("anim")
+	var ap: AnimationPlayer = b.get("anim")
 	if ap and ap.has_animation(clip):
-		ap.play(clip)
+		ap.speed_scale = spd
+		ap.play(clip, 0.18)
 
 func _restore_action_poses() -> void:
 	for b in G.busters:
+		UalRetarget.set_pke_active(b.node, false)
 		var ap: AnimationPlayer = b.get("anim")
 		if ap == null:
 			continue
 		var cur := String(ap.current_animation)
-		if cur == "ual/Pistol_Aim_Neutral" or cur == "ual/Idle_Torch_Loop":
+		if cur in ["Aim", "Observe", "Kneel", "Interact", "Yes", "Throw", "Stomp", "React", "ual/Pistol_Aim_Neutral", "ual/Idle_Torch_Loop", "ual/Fixing_Kneeling", "ual/Interact", "ual/Yes"]:
 			_pose_idle_node(b.node)
 
 # ---------------------------------------------------------------- anims
 func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 	var ap: AnimationPlayer = b.anim
+	if ap and not path.is_empty():
+		var wname: String = b.node.get_meta("walk_anim", "")
+		if wname == "":
+			wname = "Walk" if b.node.get_meta("native_anims", false) else "ual/Walk_Formal_Loop"
+		if ap.has_animation(wname):
+			ap.speed_scale = 1.65 if b.node.get_meta("native_anims", false) else 1.0
+			# Start the walk clip ONCE for the whole path (never restart on each 0.16s tile!)
+			if String(ap.current_animation) != wname or not ap.is_playing():
+				ap.play(wname, 0.15)
+	# Wood footstep foley runs on one cadence for the whole path (not per tile).
+	var steps_on := audio != null and not path.is_empty()
+	if steps_on:
+		audio.start_walk_steps()
 	for step in path:
 		if gen != gen0:
+			if steps_on:
+				audio.stop_walk_steps()
 			return
 		var from := Vector3(b.node.position.x, 0, b.node.position.z)
 		var to := tile_world(step.x, step.y)
 		var yaw := atan2(to.x - from.x, to.z - from.z) + FACING_YAW
 		b.node.rotation.y = lerp_angle(b.node.rotation.y, yaw, 1.0)
 		root._place_backdrop(cam)
-		if ap:
-			var wname: String = b.node.get_meta("walk_anim", "")
-			if wname == "":
-				wname = "ual/Walk_Formal_Loop"
-			# blend in: the hard cut into a mid-stride frame read as the legs
-			# distorting (Steve's Dec 22 second screenshot)
-			ap.play(wname, 0.2)
 		var t := 0.0
 		while t < 1.0:
 			var dt: float = get_process_delta_time()
@@ -1604,15 +1831,19 @@ func _anim_move(b: Dictionary, path: Array, gen0: int) -> void:
 			b.node.position.z = lerpf(from.z, to.z, minf(t, 1.0))
 			await get_tree().process_frame
 			if gen != gen0:
+				if steps_on:
+					audio.stop_walk_steps()
 				return
 		b.node.position.x = to.x
 		b.node.position.z = to.z
 		b.shadow.position.x = to.x
 		b.shadow.position.z = to.z + 0.12
+	if steps_on:
+		audio.stop_walk_steps()
 	if ap:
+		ap.speed_scale = 1.0
 		var want_idle := _idle_clip_for(b.node)
 		if ap.has_animation(want_idle):
-			# blend out: the arrival cut froze a stride frame in place
 			ap.play(want_idle, 0.25)
 	root._place_backdrop(cam)
 
@@ -1636,39 +1867,65 @@ func _anim_gmove(path: Array, gen0: int) -> void:
 				return
 		gnode.position = to
 
-func _anim_stream(e: Dictionary, gen0: int) -> void:
-	var b: Dictionary = G.busters[e.bi]
+func _vfx_beam_for(bi: int) -> Dictionary:
+	if not vfx_beams.has(bi):
+		vfx_beams[bi] = ParanormalVfx.create_beam(root, str(bi))
+	return vfx_beams[bi]
+
+func _vfx_slimer_hit_point() -> Vector3:
 	var gnode: Node3D = root.slimer
-	var from: Vector3 = b.node.global_position + Vector3(0, 0.85, 0) + Vector3(cos(b.node.rotation.y), 0, -sin(b.node.rotation.y)) * 0.28
-	var to := gnode.global_position + Vector3(0, 0.45, 0)
-	beam_a.visible = true
-	beam_b.visible = true
+	return gnode.global_position + Vector3(0, 0.55, 0)
+
+# While a buster is firing (Aim clip during the Stream pose / stream itself),
+# hand the wand a world target so update_wand() points the barrel at Slimer.
+func _update_wand_aim(b: Dictionary) -> void:
+	var n: Node3D = b.node
+	if n == null or not is_instance_valid(n):
+		return
+	var firing: bool = bool(n.get_meta("vfx_streaming", false))
+	var ap: AnimationPlayer = b.get("anim")
+	if ap != null and String(ap.current_animation) in ["Aim", "ual/Pistol_Aim_Neutral"]:
+		firing = true
+	if firing and root != null and root.slimer != null:
+		n.set_meta("wand_aim_target", _vfx_slimer_hit_point())
+	elif n.has_meta("wand_aim_target"):
+		n.remove_meta("wand_aim_target")
+
+func _vfx_hide_all_beams() -> void:
+	for k in vfx_beams.keys():
+		ParanormalVfx.beam_set_active(vfx_beams[k], false)
+
+func _anim_stream(e: Dictionary, gen0: int) -> void:
+	var bi: int = int(e.bi)
+	var b: Dictionary = G.busters[bi]
+	_play_slimer_clip("Hit")
+	var beam := _vfx_beam_for(bi)
+	var stam_before: int = int(G.ghost.get("stam", 100))
+	ParanormalVfx.beam_set_active(beam, true)
+	b.node.set_meta("vfx_streaming", true)
+	if audio != null:
+		audio.stream_start(bi)
+		audio.play_slimer("hit", -3.0)
 	var t := 0.0
 	while t < 1.0:
 		var dt: float = get_process_delta_time()
 		t += dt
-		var j := 0.012 * sin(t * 60.0)
-		_set_beam(beam_a, from, to, 0.055 + j)
-		_set_beam(beam_b, from, to, 0.022)
+		var from: Vector3 = ParanormalVfx.wand_muzzle_position(b.node)
+		var to := _vfx_slimer_hit_point()
+		# wrangling (Slimer under 50%) drives the stream harder
+		var power := 1.0 if stam_before <= 50 or int(G.ghost.get("stam", 100)) <= 50 else 0.45
+		ParanormalVfx.beam_update(beam, from, to, dt, power)
 		await get_tree().process_frame
 		if gen != gen0:
-			beam_a.visible = false
-			beam_b.visible = false
+			ParanormalVfx.beam_set_active(beam, false)
+			b.node.set_meta("vfx_streaming", false)
+			if audio != null:
+				audio.stream_stop(bi)
 			return
-	beam_a.visible = false
-	beam_b.visible = false
-
-func _set_beam(m: MeshInstance3D, a: Vector3, b: Vector3, w: float) -> void:
-	var dir := b - a
-	var len := dir.length()
-	if len < 0.01:
-		m.visible = false
-		return
-	var mesh := m.mesh as BoxMesh
-	mesh.size = Vector3(w, w, len)
-	m.global_position = (a + b) * 0.5
-	m.global_transform.basis = Basis.looking_at(dir, Vector3.UP)
-	m.visible = true
+	ParanormalVfx.beam_set_active(beam, false)
+	b.node.set_meta("vfx_streaming", false)
+	if audio != null:
+		audio.stream_stop(bi)
 
 func _anim_reveal(gen0: int) -> void:
 	var gnode: Node3D = root.slimer
@@ -1698,10 +1955,16 @@ func _process(dt: float) -> void:
 	if not playing:
 		return
 	for b in G.busters:
+		_update_wand_aim(b)
 		UalRetarget.update_wand(b.node)
+	_vfx_tick(dt)
 	if status_ttl > 0.0:
 		status_ttl = maxf(0.0, status_ttl - dt)
 		status_label.modulate.a = minf(status_label.modulate.a, maxf(0.0, status_ttl / 2.0))
+	if hint_panel != null and status_label != null:
+		# Never leave an empty dark hint bar sitting above the action cards.
+		hint_panel.visible = status_ttl > 0.0 and status_label.text.strip_edges() != "" and status_label.modulate.a > 0.02
+		hint_panel.modulate.a = status_label.modulate.a
 	# camera dressing: scroll zoom + Q/W orbit around the fit's aim pivot,
 	# re-applied every frame so the cast lean follows the moving camera
 	var turn := 0.0
@@ -1730,21 +1993,49 @@ func _process(dt: float) -> void:
 		ring.global_position = tile_world(b.x, b.y) + Vector3(0, 0.008, 0)
 	else:
 		ring.visible = false
-	# prop tooltip under the cursor: what the board thinks you are pointing at
+	# XCOM hover tile + path preview + prop/reach tooltip under cursor
 	var show_tip := false
-	if G.has("busters") and G.busters.size() > 0 and G.mode != "over":
+	for pq in path_pool:
+		pq.visible = false
+	hover_quad.visible = false
+	if G.has("busters") and G.busters.size() > 0 and G.mode != "over" and not busy:
 		var mpos: Vector2 = get_viewport().get_mouse_position()
 		var ht := _tile_from_mouse(mpos)
 		var lbl := ""
 		if not ht.is_empty():
+			var b_cur: Dictionary = _sel()
 			var hf := furn_at(ht.x, ht.y)
-			if not hf.is_empty():
-				lbl = hf.label
+			var reach_tiles: Dictionary = _tiles_for(b_cur, G.mode_action)
+			var hkey := str(ht.x) + "," + str(ht.y)
+			if reach_tiles.has(hkey):
+				hover_quad.visible = true
+				hover_quad.position = tile_world(ht.x, ht.y) + Vector3(0, 0.014, 0)
+				if G.mode_action == "move":
+					var pth := bfs_path({"x": b_cur.x, "y": b_cur.y}, ht, 4, b_cur.name)
+					for pi in range(mini(pth.size(), path_pool.size())):
+						var pq2: MeshInstance3D = path_pool[pi]
+						pq2.visible = true
+						pq2.position = tile_world(pth[pi].x, pth[pi].y) + Vector3(0, 0.018, 0)
+					lbl = "MOVE · %d %s" % [pth.size(), "tile" if pth.size() == 1 else "tiles"]
+				elif G.mode_action == "scan":
+					lbl = "PKE SCAN · dist %d" % tdist(b_cur, ht)
+				elif G.mode_action == "observe":
+					lbl = "OBSERVE · dist %d" % tdist(b_cur, ht)
+				elif G.mode_action == "stream":
+					lbl = "STREAM · dist %d" % tdist(b_cur, ht)
+				elif G.mode_action == "trap":
+					lbl = "DEPLOY TRAP"
+				elif G.mode_action == "inspect" and not hf.is_empty():
+					lbl = ("INSPECT · " if inspect_near_last.has(hkey) else "STEP CLOSER · ") + String(hf.label)
+			elif not hf.is_empty():
+				lbl = String(hf.label)
 		if lbl != "":
 			tip_label.text = lbl
-			tip_bg.position = mpos + Vector2(15, 22)
-			tip_label.position = mpos + Vector2(22, 26)
-			tip_bg.size = Vector2(30.0 + lbl.length() * 9.0, 25)
+			var sc_f: float = maxf(ui.scale.x, 0.5)
+			var ui_pos := (mpos - ui.position) / sc_f
+			tip_bg.position = ui_pos + Vector2(14, 18)
+			tip_label.position = ui_pos + Vector2(20, 21)
+			tip_bg.size = Vector2(22.0 + lbl.length() * 7.8, 24)
 			show_tip = true
 	tip_bg.visible = show_tip
 	tip_label.visible = show_tip
@@ -1794,28 +2085,66 @@ func _tex(p: String) -> Texture2D:
 		_tex_cache[p] = load(p)
 	return _tex_cache[p]
 
-func _mk_panel(pos: Vector2, size: Vector2, gold_header := false) -> Panel:
+const UI_DIR := "res://assets/ui/"
+const BUSTER_FULL_NAMES := {
+	"Peter": "PETER VENKMAN",
+	"Ray": "RAY STANTZ",
+	"Egon": "EGON SPENGLER",
+	"Winston": "WINSTON ZEDDEMORE",
+}
+const BUSTER_LAST_NAMES := {
+	"Peter": "VENKMAN",
+	"Ray": "STANTZ",
+	"Egon": "SPENGLER",
+	"Winston": "ZEDDEMORE",
+}
+
+func _sb_tex(file_name: String, m: int = 24) -> StyleBoxTexture:
+	return _sb_tex4(file_name, m, m, m, m)
+
+# Per-side 9-slice margins (buttons need a taller bottom margin for the
+# bottom-right chamfer + drop shadow, panels a taller bottom for the shadow).
+func _sb_tex4(file_name: String, ml: int, mt: int, mr: int, mb: int) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = _tex(UI_DIR + file_name)
+	sb.texture_margin_left = ml
+	sb.texture_margin_top = mt
+	sb.texture_margin_right = mr
+	sb.texture_margin_bottom = mb
+	if file_name.begins_with("button_"):
+		# Keep the buttons' minimum size small: otherwise the large 9-slice
+		# margins become content margins and stretch the 48px utility buttons.
+		sb.content_margin_left = 6
+		sb.content_margin_right = 6
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+	return sb
+
+func _sb_btn(file_name: String) -> StyleBoxTexture:
+	# Half-size copies (button_*_sm.png, 128x160) keep the chamfer corners small
+	# enough that the 48px-tall utility buttons draw them unscaled and crisp.
+	var sm := file_name.replace(".png", "_sm.png")
+	return _sb_tex4(sm, BTN_M_SIDE, BTN_M_TOP, BTN_M_SIDE, BTN_M_BOTTOM)
+
+# Vertically + horizontally center a Label inside a rect.
+func _place_lbl(l: Label, pos: Vector2, size: Vector2, center := true) -> void:
+	l.position = pos
+	l.size = size
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if center:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+const BTN_M_SIDE := 20
+const BTN_M_TOP := 20
+const BTN_M_BOTTOM := 23
+
+func _mk_panel(pos: Vector2, size: Vector2, style_file: String = "panel_normal.png", margin: int = 26) -> Panel:
 	var pnl := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.045, 0.075, 0.92)
-	sb.set_corner_radius_all(6)
-	sb.border_width_top = 1
-	sb.border_width_bottom = 1
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_color = Color(0.45, 0.38, 0.18, 0.5)
-	pnl.add_theme_stylebox_override("panel", sb)
+	pnl.add_theme_stylebox_override("panel", _sb_tex(style_file, margin))
 	pnl.position = pos
 	pnl.size = size
 	pnl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(pnl)
-	if gold_header:
-		var strip := ColorRect.new()
-		strip.color = Color(0.72, 0.57, 0.18, 1.0)
-		strip.position = Vector2(0, 0)
-		strip.size = Vector2(size.x, 22)
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pnl.add_child(strip)
 	return pnl
 
 func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
@@ -1825,24 +2154,32 @@ func _mk_btn(txt: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 	b.size = size
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 11)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.12, 0.18, 0.92)
-	sb.set_corner_radius_all(4)
-	sb.border_width_top = 1
-	sb.border_width_bottom = 1
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_color = Color(0.55, 0.45, 0.2, 0.8)
-	b.add_theme_stylebox_override("normal", sb)
-	var sb2: StyleBoxFlat = sb.duplicate()
-	sb2.bg_color = Color(0.17, 0.21, 0.3, 0.95)
-	b.add_theme_stylebox_override("hover", sb2)
-	b.add_theme_stylebox_override("pressed", sb2)
-	b.add_theme_color_override("font_color", Color(0.91, 0.84, 0.62))
-	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
-	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.95, 0.75))
+	b.add_theme_stylebox_override("normal", _sb_btn("button_normal.png"))
+	b.add_theme_stylebox_override("hover", _sb_btn("button_hover.png"))
+	b.add_theme_stylebox_override("pressed", _sb_btn("button_selected.png"))
+	b.add_theme_stylebox_override("disabled", _sb_btn("button_disabled.png"))
+	b.add_theme_color_override("font_color", Color("#EEF2F2"))
+	b.add_theme_color_override("font_hover_color", Color("#F2C230"))
+	b.add_theme_color_override("font_pressed_color", Color("#38D6E8"))
 	b.pressed.connect(cb)
 	return b
+
+func _select_buster_idx(idx: int) -> void:
+	if busy or G.mode == "over":
+		return
+	if idx >= 0 and idx < G.busters.size():
+		G.sel = idx
+		refresh_hud()
+
+func _fit_ui() -> void:
+	if ui == null or get_viewport() == null:
+		return
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+	if vp_sz.x <= 0 or vp_sz.y <= 0:
+		return
+	var fit_s: float = clampf(minf(vp_sz.x / 1280.0, vp_sz.y / 720.0), 0.5, 2.5)
+	ui.scale = Vector2(fit_s, fit_s)
+	ui.position = (vp_sz - Vector2(1280.0, 720.0) * fit_s) * 0.5
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -1850,129 +2187,154 @@ func _build_hud() -> void:
 	ui = Control.new()
 	ui.position = Vector2.ZERO
 	ui.size = Vector2(1280, 720)
-	ui.scale = Vector2(1.25, 1.25)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(ui)
-	# squad panel, top-left
-	var squad := _mk_panel(Vector2(12, 10), Vector2(256, 178))
-	squad_hdr = _mk_label(12, COL_GOLD)
-	squad_hdr.position = Vector2(30, 7)
-	squad.add_child(squad_hdr)
-	var sq_ic := TextureRect.new()
-	sq_ic.position = Vector2(8, 4)
-	sq_ic.size = Vector2(16, 16)
-	sq_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sq_ic.stretch_mode = TextureRect.STRETCH_SCALE
-	sq_ic.texture = _tex("res://assets/comm/comm_squad.png")
-	sq_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	squad.add_child(sq_ic)
-	for i in range(SQUAD.size()):
-		var pr := TextureRect.new()
-		pr.position = Vector2(10, 30 + i * 29 + 2)
-		pr.size = Vector2(24, 24)
-		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pr.stretch_mode = TextureRect.STRETCH_SCALE
-		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pr.texture = _tex(COMM_PORTRAITS.get(String(SQUAD[i]["name"]).to_lower(), ""))
-		squad.add_child(pr)
-		var rtl := RichTextLabel.new()
-		rtl.bbcode_enabled = true
-		rtl.scroll_active = false
-		rtl.position = Vector2(42, 30 + i * 29)
-		rtl.size = Vector2(200, 28)
-		rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rtl.add_theme_font_size_override("normal_font_size", 13)
-		rtl.add_theme_font_size_override("bold_font_size", 13)
-		squad.add_child(rtl)
-		squad_rtls.append(rtl)
-	squad_det = _mk_label(11, Color(0.85, 0.8, 0.68))
-	squad_det.position = Vector2(12, 152)
-	squad.add_child(squad_det)
-	# clock / stamina box, top-center
-	var clockp := _mk_panel(Vector2(462, 10), Vector2(356, 74))
-	clock_lbl = _mk_label(13, Color(0.95, 0.92, 0.8))
-	clock_lbl.position = Vector2(0, 6)
-	clock_lbl.size = Vector2(356, 18)
-	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clockp.add_child(clock_lbl)
-	var pw_ic := TextureRect.new()
-	pw_ic.position = Vector2(8, 6)
-	pw_ic.size = Vector2(16, 16)
-	pw_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pw_ic.stretch_mode = TextureRect.STRETCH_SCALE
-	pw_ic.texture = _tex("res://assets/comm/comm_power.png")
-	pw_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clockp.add_child(pw_ic)
+	_fit_ui()
+	if not get_viewport().size_changed.is_connected(Callable(self, "_fit_ui")):
+		get_viewport().size_changed.connect(Callable(self, "_fit_ui"))
+
+	# 1. SLIM TOP MISSION BAR (1248 x 44)
+	top_bar = _mk_panel(Vector2(16, 8), Vector2(1248, 44), "panel_normal.png", 18)
+	var loc_tape := TextureRect.new()
+	loc_tape.position = Vector2(12, 7)
+	loc_tape.size = Vector2(262, 30)
+	loc_tape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	loc_tape.stretch_mode = TextureRect.STRETCH_SCALE
+	loc_tape.texture = _tex(UI_DIR + "label_tape_blank.png")
+	loc_tape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(loc_tape)
+	var loc_lbl := Label.new()
+	loc_lbl.text = "SEDGEWICK HOTEL — BALLROOM"
+	_place_lbl(loc_lbl, Vector2(12, 7), Vector2(262, 30))
+	loc_lbl.clip_text = false
+	var loc_ls := LabelSettings.new()
+	loc_ls.font_size = 12
+	loc_ls.font_color = Color("#0B0E11")
+	loc_lbl.label_settings = loc_ls
+	loc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(loc_lbl)
+
+	var fn_ic := TextureRect.new()
+	fn_ic.position = Vector2(292, 13)
+	fn_ic.size = Vector2(18, 18)
+	fn_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fn_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fn_ic.texture = _tex("res://assets/comm/comm_money.png")
+	fn_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(fn_ic)
+	top_funds_lbl = _mk_label(13, Color("#EEF2F2"))
+	_place_lbl(top_funds_lbl, Vector2(314, 0), Vector2(130, 44), false)
+	top_bar.add_child(top_funds_lbl)
+
+	var pke_ic := TextureRect.new()
+	pke_ic.position = Vector2(470, 12)
+	pke_ic.size = Vector2(20, 20)
+	pke_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pke_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pke_ic.texture = _tex("res://assets/comm/comm_pke_radar.png")
+	pke_ic.modulate = Color("#38D6E8")
+	pke_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(pke_ic)
+	clock_lbl = _mk_label(12, Color("#38D6E8"))
+	_place_lbl(clock_lbl, Vector2(496, 0), Vector2(104, 44), false)
+	top_bar.add_child(clock_lbl)
 	var cbg := ColorRect.new()
-	cbg.color = Color(0, 0, 0, 0.55)
-	cbg.position = Vector2(18, 30)
-	cbg.size = Vector2(320, 12)
+	cbg.color = Color(0.16, 0.20, 0.24, 0.95)
+	cbg.position = Vector2(604, 18)
+	cbg.size = Vector2(140, 8)
 	cbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clockp.add_child(cbg)
+	top_bar.add_child(cbg)
 	clock_fill = ColorRect.new()
-	clock_fill.color = COL_GOOD
-	clock_fill.position = Vector2(19, 31)
-	clock_fill.size = Vector2(0, 10)
+	clock_fill.color = Color("#7ED957")
+	clock_fill.position = Vector2(605, 19)
+	clock_fill.size = Vector2(0, 6)
 	clock_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clockp.add_child(clock_fill)
-	for k in range(3):
-		var tick := ColorRect.new()
-		tick.color = Color(0.08, 0.08, 0.08, 0.9)
-		tick.position = Vector2(18.0 + 320.0 * [0.4, 0.7, 0.9][k], 30)
-		tick.size = Vector2(2, 12)
-		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		clockp.add_child(tick)
-	clock_sub = _mk_label(10, Color(0.75, 0.72, 0.62))
-	clock_sub.position = Vector2(0, 48)
-	clock_sub.size = Vector2(356, 14)
-	clock_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clockp.add_child(clock_sub)
-	# mission panel, top-right
-	var mission := _mk_panel(Vector2(910, 10), Vector2(358, 226), true)
-	var mh := _mk_label(11, Color(0.1, 0.08, 0.04))
-	mh.text = "MISSION: SEDGEWICK HOTEL · BALLROOM"
-	mh.position = Vector2(12, 3)
-	mh.size = Vector2(334, 16)
-	mission.add_child(mh)
+	top_bar.add_child(clock_fill)
+	clock_sub = _mk_label(10, Color("#9AA7AD"))
+	_place_lbl(clock_sub, Vector2(756, 0), Vector2(90, 44), false)
+	top_bar.add_child(clock_sub)
+
+	top_turn_lbl = _mk_label(13, Color("#EEF2F2"))
+	_place_lbl(top_turn_lbl, Vector2(850, 0), Vector2(120, 44))
+	top_bar.add_child(top_turn_lbl)
+
+	top_dist_icon = TextureRect.new()
+	top_dist_icon.position = Vector2(1010, 9)
+	top_dist_icon.size = Vector2(84, 26)
+	top_dist_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	top_dist_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top_dist_icon.texture = _tex(UI_DIR + "disturbance_quiet.png")
+	top_dist_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(top_dist_icon)
+	top_dist_lbl = _mk_label(12, Color("#F2C230"))
+	_place_lbl(top_dist_lbl, Vector2(1100, 0), Vector2(130, 44), false)
+	top_bar.add_child(top_dist_lbl)
+
+	# 2. COMPACT OBJECTIVE BANNER (top-left under top bar, 348 x 60)
+	obj_panel = _mk_panel(Vector2(16, 58), Vector2(348, 62), "objective_banner.png", 18)
+	var obj_tape := TextureRect.new()
+	obj_tape.position = Vector2(14, 9)
+	obj_tape.size = Vector2(84, 19)
+	obj_tape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	obj_tape.stretch_mode = TextureRect.STRETCH_SCALE
+	obj_tape.texture = _tex(UI_DIR + "label_tape_blank.png")
+	obj_tape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_panel.add_child(obj_tape)
+	var obj_tl := Label.new()
+	obj_tl.text = "OBJECTIVE"
+	_place_lbl(obj_tl, Vector2(14, 9), Vector2(84, 19))
+	var obj_ls := LabelSettings.new()
+	obj_ls.font_size = 10
+	obj_ls.font_color = Color("#0B0E11")
+	obj_tl.label_settings = obj_ls
+	obj_tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_panel.add_child(obj_tl)
 	mission_rtl = RichTextLabel.new()
 	mission_rtl.bbcode_enabled = true
 	mission_rtl.scroll_active = false
-	mission_rtl.position = Vector2(12, 26)
-	mission_rtl.size = Vector2(334, 192)
+	mission_rtl.position = Vector2(14, 32)
+	mission_rtl.size = Vector2(322, 26)
 	mission_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mission_rtl.add_theme_font_size_override("normal_font_size", 12)
-	mission_rtl.add_theme_font_size_override("bold_font_size", 12)
-	mission_rtl.add_theme_font_size_override("italics_font_size", 12)
-	mission_rtl.add_theme_color_override("default_color", Color(0.85, 0.82, 0.72))
-	mission.add_child(mission_rtl)
-	# event log below the mission panel
-	log_bg = _mk_panel(Vector2(910, 244), Vector2(358, 202))
-	# XCOM-style comm header: portrait chip, speaker, latest report
+	mission_rtl.add_theme_font_size_override("normal_font_size", 11)
+	mission_rtl.add_theme_font_size_override("bold_font_size", 11)
+	mission_rtl.add_theme_color_override("default_color", Color("#EEF2F2"))
+	obj_panel.add_child(mission_rtl)
+
+	# 3. COMPACT COMM LOG (top-right, 304 x 146, auto-fades when idle)
+	log_bg = _mk_panel(Vector2(960, 58), Vector2(304, 146), "panel_normal.png", 20)
 	comm_chip = ColorRect.new()
 	comm_chip.position = Vector2(10, 8)
-	comm_chip.size = Vector2(44, 44)
+	comm_chip.size = Vector2(40, 40)
 	comm_chip.color = COMM_FALLBACK
 	comm_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_bg.add_child(comm_chip)
 	comm_art = TextureRect.new()
 	comm_art.position = Vector2(10, 8)
-	comm_art.size = Vector2(44, 44)
+	comm_art.size = Vector2(40, 40)
 	comm_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	comm_art.stretch_mode = TextureRect.STRETCH_SCALE
 	comm_art.visible = false
 	comm_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_bg.add_child(comm_art)
-	comm_letter = _mk_label(20, Color(0.07, 0.08, 0.12))
-	comm_letter.position = Vector2(10, 17)
-	comm_letter.size = Vector2(44, 26)
+	var comm_fr := TextureRect.new()
+	comm_fr.position = Vector2(8, 6)
+	comm_fr.size = Vector2(44, 44)
+	comm_fr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	comm_fr.stretch_mode = TextureRect.STRETCH_SCALE
+	comm_fr.texture = _tex(UI_DIR + "portrait_frame.png")
+	comm_fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_bg.add_child(comm_fr)
+	comm_letter = _mk_label(18, Color("#0B0E11"))
+	comm_letter.position = Vector2(10, 16)
+	comm_letter.size = Vector2(40, 24)
 	comm_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	log_bg.add_child(comm_letter)
-	comm_name = _mk_label(12, COL_GOLD)
-	comm_name.position = Vector2(62, 10)
-	comm_name.size = Vector2(286, 16)
+	comm_name = _mk_label(11, Color("#F2C230"))
+	comm_name.position = Vector2(58, 8)
+	comm_name.size = Vector2(214, 15)
 	log_bg.add_child(comm_name)
 	var an_ic := TextureRect.new()
-	an_ic.position = Vector2(334, 10)
+	an_ic.position = Vector2(278, 8)
 	an_ic.size = Vector2(16, 16)
 	an_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	an_ic.stretch_mode = TextureRect.STRETCH_SCALE
@@ -1981,104 +2343,294 @@ func _build_hud() -> void:
 	log_bg.add_child(an_ic)
 	comm_latest = RichTextLabel.new()
 	comm_latest.bbcode_enabled = true
-	comm_latest.position = Vector2(62, 28)
-	comm_latest.size = Vector2(286, 30)
+	comm_latest.position = Vector2(58, 24)
+	comm_latest.size = Vector2(236, 26)
 	comm_latest.scroll_active = false
 	comm_latest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	comm_latest.add_theme_font_size_override("normal_font_size", 12)
-	comm_latest.add_theme_font_size_override("bold_font_size", 12)
-	comm_latest.add_theme_color_override("default_color", Color(0.95, 0.92, 0.8))
+	comm_latest.add_theme_font_size_override("normal_font_size", 11)
+	comm_latest.add_theme_font_size_override("bold_font_size", 11)
+	comm_latest.add_theme_color_override("default_color", Color("#EEF2F2"))
 	log_bg.add_child(comm_latest)
 	var comm_sep := ColorRect.new()
-	comm_sep.position = Vector2(10, 60)
-	comm_sep.size = Vector2(338, 1)
-	comm_sep.color = Color(0.45, 0.38, 0.18, 0.4)
+	comm_sep.position = Vector2(10, 54)
+	comm_sep.size = Vector2(284, 1)
+	comm_sep.color = Color("#46525C")
 	comm_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_bg.add_child(comm_sep)
-	# history: everything stays here, scrollable (nothing fades away lost)
 	log_rtl = RichTextLabel.new()
 	log_rtl.bbcode_enabled = true
 	log_rtl.scroll_following = true
-	log_rtl.position = Vector2(10, 66)
-	log_rtl.size = Vector2(338, 126)
+	log_rtl.position = Vector2(10, 58)
+	log_rtl.size = Vector2(284, 80)
 	log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_rtl.add_theme_font_size_override("normal_font_size", 11)
-	log_rtl.add_theme_font_size_override("bold_font_size", 11)
-	log_rtl.add_theme_font_size_override("italics_font_size", 11)
-	log_rtl.add_theme_color_override("default_color", Color(0.88, 0.86, 0.78))
+	log_rtl.add_theme_font_size_override("normal_font_size", 10)
+	log_rtl.add_theme_font_size_override("bold_font_size", 10)
+	log_rtl.add_theme_font_size_override("italics_font_size", 10)
+	log_rtl.add_theme_color_override("default_color", Color("#9AA7AD"))
 	log_bg.add_child(log_rtl)
-	# objective line
-	status_label = _mk_label(14, Color(0.98, 0.96, 0.88))
-	status_label.position = Vector2(280, 588)
-	status_label.size = Vector2(720, 20)
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	# Comms recall toggle: sits just left of the comm panel, under the top bar
+	# (top bar ends y=52, comm panel spans x 960..1264 / y 58..204), so it never
+	# overlaps either one.
+	comm_btn = _mk_btn("C · COMMS", Vector2(838, 58), Vector2(114, 36), Callable(self, "_toggle_comm_pin"))
+	comm_btn.tooltip_text = "Show / hide the comm log (C)"
+	ui.add_child(comm_btn)
+
+	# 4. BOTTOM-LEFT SQUAD THUMBS + ACTIVE BUSTER CARD (compact 284 x 208)
+	squad_thumbs = []
+	squad_thumb_frames = []
+	squad_rtls = []
+	for i in range(SQUAD.size()):
+		var tb := Button.new()
+		tb.position = Vector2(16 + i * 54, 498)
+		tb.size = Vector2(46, 46)
+		tb.flat = true
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.pressed.connect(Callable(self, "_select_buster_idx").bind(i))
+		ui.add_child(tb)
+		var pr := TextureRect.new()
+		pr.position = Vector2(2, 2)
+		pr.size = Vector2(42, 42)
+		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr.stretch_mode = TextureRect.STRETCH_SCALE
+		pr.texture = _tex(COMM_PORTRAITS.get(String(SQUAD[i]["name"]).to_lower(), ""))
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(pr)
+		var pfr := TextureRect.new()
+		pfr.position = Vector2.ZERO
+		pfr.size = Vector2(46, 46)
+		pfr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pfr.stretch_mode = TextureRect.STRETCH_SCALE
+		pfr.texture = _tex(UI_DIR + "portrait_frame.png")
+		pfr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(pfr)
+		squad_thumbs.append(tb)
+		squad_thumb_frames.append(pfr)
+		# Hidden compatibility RTL so any legacy squad_rtls reference stays safe
+		var dummy_rtl := RichTextLabel.new()
+		dummy_rtl.visible = false
+		tb.add_child(dummy_rtl)
+		squad_rtls.append(dummy_rtl)
+
+	squad_card = _mk_panel(Vector2(16, 550), Vector2(288, 158), "panel_selected.png", 24)
+	squad_hdr = _mk_label(10, Color("#9AA7AD"))
+	squad_hdr.visible = false
+	squad_card.add_child(squad_hdr)
+	card_portrait = TextureRect.new()
+	card_portrait.position = Vector2(14, 14)
+	card_portrait.size = Vector2(88, 88)
+	card_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card_portrait.stretch_mode = TextureRect.STRETCH_SCALE
+	card_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(card_portrait)
+	var cfr := TextureRect.new()
+	cfr.position = Vector2(11, 11)
+	cfr.size = Vector2(94, 94)
+	cfr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cfr.stretch_mode = TextureRect.STRETCH_SCALE
+	cfr.texture = _tex(UI_DIR + "portrait_frame.png")
+	cfr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(cfr)
+	var ctape := TextureRect.new()
+	ctape.position = Vector2(14, 112)
+	ctape.size = Vector2(88, 22)
+	ctape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ctape.stretch_mode = TextureRect.STRETCH_SCALE
+	ctape.texture = _tex(UI_DIR + "label_tape_blank.png")
+	ctape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(ctape)
+	card_tape_lbl = Label.new()
+	card_tape_lbl.position = Vector2(14, 114)
+	card_tape_lbl.size = Vector2(88, 18)
+	card_tape_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tls := LabelSettings.new()
+	tls.font_size = 11
+	tls.font_color = Color("#0B0E11")
+	card_tape_lbl.label_settings = tls
+	card_tape_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(card_tape_lbl)
+
+	card_name_lbl = _mk_label(15, Color("#EEF2F2"))
+	card_name_lbl.position = Vector2(114, 14)
+	card_name_lbl.size = Vector2(166, 20)
+	squad_card.add_child(card_name_lbl)
+	card_role_lbl = _mk_label(10, Color("#9AA7AD"))
+	card_role_lbl.position = Vector2(114, 34)
+	card_role_lbl.size = Vector2(166, 15)
+	squad_card.add_child(card_role_lbl)
+
+	var ap_hdr := _mk_label(11, Color("#9AA7AD"))
+	ap_hdr.text = "AP"
+	ap_hdr.position = Vector2(114, 58)
+	ap_hdr.size = Vector2(24, 18)
+	squad_card.add_child(ap_hdr)
+	card_ap_pips = []
+	for pi in range(2):
+		var pip := TextureRect.new()
+		pip.position = Vector2(140 + pi * 24, 55)
+		pip.size = Vector2(22, 22)
+		pip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pip.texture = _tex(UI_DIR + "ap_pip_on.png")
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		squad_card.add_child(pip)
+		card_ap_pips.append(pip)
+	card_ap_lbl = _mk_label(12, Color("#38D6E8"))
+	card_ap_lbl.position = Vector2(194, 57)
+	card_ap_lbl.size = Vector2(76, 18)
+	squad_card.add_child(card_ap_lbl)
+
+	var ht_hdr := _mk_label(10, Color("#9AA7AD"))
+	ht_hdr.text = "PACK HEAT"
+	ht_hdr.position = Vector2(114, 84)
+	ht_hdr.size = Vector2(80, 14)
+	squad_card.add_child(ht_hdr)
+	card_heat_img = TextureRect.new()
+	card_heat_img.position = Vector2(114, 100)
+	card_heat_img.size = Vector2(112, 24)
+	card_heat_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card_heat_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card_heat_img.texture = _tex(UI_DIR + "pack_heat_0.png")
+	card_heat_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad_card.add_child(card_heat_img)
+	card_heat_lbl = _mk_label(11, Color("#FF8A2A"))
+	card_heat_lbl.position = Vector2(232, 103)
+	card_heat_lbl.size = Vector2(44, 18)
+	squad_card.add_child(card_heat_lbl)
+
+	card_trap_lbl = _mk_label(11, Color("#F2C230"))
+	card_trap_lbl.position = Vector2(114, 130)
+	card_trap_lbl.size = Vector2(164, 18)
+	squad_card.add_child(card_trap_lbl)
+	squad_det = card_trap_lbl
+
+	# 5. BOTTOM CENTER-RIGHT: HINT BAR + END TURN + DUNCAN ACTION CARDS
+	hint_panel = _mk_panel(Vector2(320, 568), Vector2(444, 28), "panel_normal.png", 12)
+	hint_panel.visible = false
+	status_label = _mk_label(12, Color("#EEF2F2"))
+	_place_lbl(status_label, Vector2(12, 0), Vector2(420, 28), false)
 	status_label.clip_text = true
-	ui.add_child(status_label)
-	# action bar, bottom
-	var bar := _mk_panel(Vector2(206, 608), Vector2(868, 102))
+	hint_panel.add_child(status_label)
+
+	end_turn_btn = TextureButton.new()
+	end_turn_btn.position = Vector2(1088, 550)
+	end_turn_btn.size = Vector2(176, 46)
+	end_turn_btn.ignore_texture_size = true
+	end_turn_btn.stretch_mode = TextureButton.STRETCH_SCALE
+	end_turn_btn.texture_normal = _tex(UI_DIR + "end_turn_button.png")
+	end_turn_btn.focus_mode = Control.FOCUS_NONE
+	end_turn_btn.pressed.connect(Callable(self, "_do_end_turn"))
+	ui.add_child(end_turn_btn)
+
+	# Transparent holder for bar_panel compatibility
+	bar_panel = Panel.new()
+	bar_panel.position = Vector2(320, 602)
+	bar_panel.size = Vector2(944, 106)
+	bar_panel.self_modulate = Color(1, 1, 1, 0)
+	bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bar_panel)
+
 	mode_btns = []
+	mode_btn_icons = []
+	mode_btn_titles = []
+	mode_btn_subs = []
 	for i in range(4):
-		var bt := _mk_btn("", Vector2(10 + i * 158, 4), Vector2(150, 54), Callable(self, "_on_mode_btn").bind(i + 1))
-		bar.add_child(bt)
+		var bt := _mk_btn("", Vector2(i * 102, 0), Vector2(94, 106), Callable(self, "_on_mode_btn").bind(i + 1))
+		bar_panel.add_child(bt)
+		var ic := TextureRect.new()
+		ic.position = Vector2(28, 13)
+		ic.size = Vector2(38, 38)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bt.add_child(ic)
+		var tl := _mk_label(12, Color("#EEF2F2"))
+		tl.position = Vector2(4, 56)
+		tl.size = Vector2(86, 18)
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bt.add_child(tl)
+		var sl := _mk_label(10, Color("#9AA7AD"))
+		sl.position = Vector2(4, 76)
+		sl.size = Vector2(86, 18)
+		sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bt.add_child(sl)
 		mode_btns.append(bt)
-	var ebtn := _mk_btn("E · END TURN\nnext phase", Vector2(652, 4), Vector2(140, 54), Callable(self, "_do_end_turn"))
-	bar.add_child(ebtn)
-	bar_panel = bar
-	var row2 := [["P · SPRING TRAP", 10, 140, Callable(self, "_do_spring")], ["V · VENT HEAT", 158, 130, Callable(self, "_do_vent_btn")], ["T · TAUNT (PETER)", 296, 150, Callable(self, "_do_taunt_key")], ["K · PEEK", 454, 100, Callable(self, "_do_peek_btn")], ["TAB · CYCLE BUSTER", 562, 200, Callable(self, "_cycle_buster")]]
-	var r2i := {"P · SPRING TRAP": "res://assets/comm/comm_trap.png", "V · VENT HEAT": "res://assets/comm/comm_vent.png"}
-	for r in row2:
-		var b2 := _mk_btn(r[0], Vector2(10 + r[1], 66), Vector2(r[2], 26), r[3])
-		var rtx: Texture2D = _tex(String(r2i.get(r[0], "")))
-		if rtx != null:
-			b2.icon = rtx
-			b2.add_theme_constant_override("icon_max_width", 13)
-		bar.add_child(b2)
-	bar.add_child(_mk_btn("H · HELP", Vector2(782, 66), Vector2(76, 26), Callable(self, "_toggle_help")))
-	# prop tooltip under the cursor
+		mode_btn_icons.append(ic)
+		mode_btn_titles.append(tl)
+		mode_btn_subs.append(sl)
+
+	# Compact utility buttons styled with Duncan's button_normal / hover 9-slice
+	var utils := [
+		["P · SPRING", Vector2(422, 0), Vector2(124, 48), Callable(self, "_do_spring"), "res://assets/comm/comm_trap.png"],
+		["V · VENT", Vector2(554, 0), Vector2(114, 48), Callable(self, "_do_vent_btn"), "res://assets/comm/comm_vent.png"],
+		["T · TAUNT", Vector2(676, 0), Vector2(114, 48), Callable(self, "_do_taunt_key"), ""],
+		["K · PEEK", Vector2(422, 56), Vector2(124, 48), Callable(self, "_do_peek_btn"), ""],
+		["TAB · NEXT", Vector2(554, 56), Vector2(114, 48), Callable(self, "_cycle_buster"), "res://assets/comm/comm_squad.png"],
+		["H · HELP", Vector2(676, 56), Vector2(114, 48), Callable(self, "_toggle_help"), ""],
+	]
+	for u in utils:
+		var ub := _mk_btn(String(u[0]), u[1], u[2], u[3])
+		if String(u[4]) != "":
+			var utx: Texture2D = _tex(String(u[4]))
+			if utx != null:
+				ub.icon = utx
+				ub.add_theme_constant_override("icon_max_width", 16)
+		bar_panel.add_child(ub)
+
+	# Prop & XCOM tile reach tooltip under cursor
 	tip_bg = ColorRect.new()
-	tip_bg.color = Color(0.05, 0.06, 0.09, 0.92)
-	tip_bg.size = Vector2(150, 25)
+	tip_bg.color = Color(0.06, 0.08, 0.11, 0.94)
+	tip_bg.size = Vector2(160, 24)
 	tip_bg.visible = false
 	tip_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(tip_bg)
-	tip_label = _mk_label(14, COL_GOLD)
+	ui.add_child(tip_bg)
+	tip_label = _mk_label(11, Color("#F2C230"))
 	tip_label.visible = false
-	hud.add_child(tip_label)
-	# help overlay
-	help_box = Control.new()
+	ui.add_child(tip_label)
+
+	# Help overlay
+	help_box = _mk_panel(Vector2(220, 120), Vector2(840, 440), "panel_normal.png", 28)
 	help_box.visible = false
-	help_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(help_box)
-	var hb := ColorRect.new()
-	hb.color = Color(0, 0, 0, 0.82)
-	hb.size = Vector2(1280, 720)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	help_box.add_child(hb)
+	var hh := _mk_label(15, Color("#F2C230"))
+	hh.text = "SEDGEWICK BALLROOM — FIELD MANUAL  (H to close)"
+	hh.position = Vector2(24, 16)
+	help_box.add_child(hh)
 	help_rtl = RichTextLabel.new()
 	help_rtl.bbcode_enabled = true
-	help_rtl.position = Vector2(90, 60)
-	help_rtl.size = Vector2(1100, 620)
+	help_rtl.position = Vector2(24, 48)
+	help_rtl.size = Vector2(792, 370)
 	help_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	help_rtl.add_theme_font_size_override("normal_font_size", 14)
-	help_rtl.add_theme_font_size_override("bold_font_size", 14)
-	help_rtl.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
-	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight — reads AMBIENT / RESIDUAL / ACTIVE) · 3 Inspect a prop (gold tiles mark every prop on the board; stand next to one — precise, loud) · 4 Observe (range 4, quiet, spends your whole turn; near the hide spot it can catch him moving)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness known, +5 Ray, +10 if the streams cross twice; drags him 1 tile when he's under 50, 2 for Ray) · 3 Scan (locks the weakness) · 4 Deploy trap (clear tile next to a buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring a trap next to him · V vent pack heat · T Peter's taunt (locks Slimer onto him next round) · Scroll zoom · Q/W orbit · K peek under the seep haze · L cycle lighting presets · H help · R restart after the invoice\n\n[b]THE CLOCK[/b]  Every action tells you something true. Too much quiet tells HIM something true — the room escalates at 40/70/90. At 80 he almost gives himself up. You have the actions to work clean: think, move, read.\n\n[b]THE INVOICE[/b]  Footage fee is full ($5,000) with 5+ pieces of evidence in 12 team turns or fewer. Damage, scorch and rampage all bill against you. Peter's charm bills in your favor."
+	help_rtl.add_theme_font_size_override("normal_font_size", 13)
+	help_rtl.add_theme_font_size_override("bold_font_size", 13)
+	help_rtl.add_theme_color_override("default_color", Color("#EEF2F2"))
+	help_rtl.text = "[b]HUNT[/b]  1 Move (4 steps per AP) · 2 PKE Scan (range 3, clear sight) · 3 Inspect a prop (gold tiles; stand adjacent) · 4 Observe (range 4, quiet, spends remaining turn)\n\n[b]COMBAT[/b]  1 Move · 2 Stream (range 7, clear line; drains 25, +5 weakness, +5 Ray, +10 crossed streams; drags under 50%) · 3 Scan (locks weakness) · 4 Deploy trap (clear tile next to buster)\n\n[b]KEYS[/b]  Tab cycle buster · E end turn · P spring trap · V vent pack heat · T Peter's taunt · Scroll zoom · Q/W orbit · K peek · L lighting presets · C comm log · M mute · H help · R restart · F8 Firehouse HQ"
 	help_box.add_child(help_rtl)
-	# end overlay
+
+	# Invoice / defeat overlay
 	overlay_dim = ColorRect.new()
-	overlay_dim.color = Color(0, 0, 0, 0.6)
+	overlay_dim.color = Color(0, 0, 0, 0.72)
 	overlay_dim.size = Vector2(1280, 720)
 	overlay_dim.visible = false
 	overlay_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(overlay_dim)
 	overlay_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.965, 0.937, 0.859)
-	sb.set_content_margin_all(18)
-	sb.set_corner_radius_all(4)
-	overlay_panel.add_theme_stylebox_override("panel", sb)
-	overlay_panel.position = Vector2(240, 40)
-	overlay_panel.size = Vector2(800, 640)
+	var osb := StyleBoxFlat.new()
+	osb.bg_color = Color("#F6EED8")
+	osb.set_corner_radius_all(4)
+	osb.border_width_top = 3
+	osb.border_width_bottom = 3
+	osb.border_width_left = 3
+	osb.border_width_right = 3
+	osb.border_color = Color("#967D55")
+	osb.content_margin_left = 26
+	osb.content_margin_right = 26
+	osb.content_margin_top = 20
+	osb.content_margin_bottom = 20
+	overlay_panel.add_theme_stylebox_override("panel", osb)
+	overlay_panel.position = Vector2(360, 120)
+	overlay_panel.size = Vector2(560, 480)
 	overlay_panel.visible = false
 	overlay_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(overlay_panel)
@@ -2087,7 +2639,7 @@ func _build_hud() -> void:
 	overlay_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay_rtl.add_theme_font_size_override("normal_font_size", 14)
 	overlay_rtl.add_theme_font_size_override("bold_font_size", 14)
-	overlay_rtl.add_theme_color_override("default_color", Color(0.16, 0.13, 0.09))
+	overlay_rtl.add_theme_color_override("default_color", Color("#1C1A18"))
 	overlay_panel.add_child(overlay_rtl)
 
 func _comm_of(bb: String) -> Dictionary:
@@ -2120,10 +2672,43 @@ func _comm_of(bb: String) -> Dictionary:
 func _show_comm() -> void:
 	if _comm_fade != null:
 		_comm_fade.kill()
+		_comm_fade = null
+	log_bg.visible = true
 	log_bg.modulate.a = 1.0
+	if comm_pinned:
+		return   # pinned open: never auto-fade
 	_comm_fade = create_tween()
 	_comm_fade.tween_interval(3.0)
 	_comm_fade.tween_property(log_bg, "modulate:a", 0.0, 0.5)
+	_comm_fade.tween_callback(func() -> void: log_bg.visible = false)
+
+func _toggle_comm_pin() -> void:
+	comm_pinned = not comm_pinned
+	if _comm_fade != null:
+		_comm_fade.kill()
+		_comm_fade = null
+	if comm_pinned:
+		log_bg.visible = true
+		log_bg.modulate.a = 1.0
+		# Let the mouse wheel scroll back through past reports while pinned.
+		log_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+		log_rtl.mouse_filter = Control.MOUSE_FILTER_STOP
+	else:
+		log_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		log_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_comm_fade = create_tween()
+		_comm_fade.tween_property(log_bg, "modulate:a", 0.0, 0.35)
+		_comm_fade.tween_callback(func() -> void: log_bg.visible = false)
+	_refresh_comm_btn()
+
+func _refresh_comm_btn() -> void:
+	if comm_btn == null:
+		return
+	comm_btn.text = "C · HIDE" if comm_pinned else "C · COMMS"
+	var sb: StyleBox = _sb_btn("button_selected.png" if comm_pinned else "button_normal.png")
+	comm_btn.add_theme_stylebox_override("normal", sb)
+	comm_btn.add_theme_stylebox_override("hover", _sb_btn("button_selected.png" if comm_pinned else "button_hover.png"))
+	comm_btn.add_theme_color_override("font_color", Color("#38D6E8") if comm_pinned else Color("#EEF2F2"))
 
 func log_clear() -> void:
 	log_rtl.clear()
@@ -2156,91 +2741,107 @@ func set_status(s: String) -> void:
 	status_label.text = s
 	status_ttl = 4.0
 	status_label.modulate.a = 1.0
+	if hint_panel != null:
+		hint_panel.visible = s.strip_edges() != ""
+		hint_panel.modulate.a = 1.0
 
 func _toggle_help() -> void:
 	help_box.visible = not help_box.visible
 
 func refresh_hud() -> void:
 	_refresh_overlays()
-	squad_hdr.text = "SQUAD · ROUND %d" % (G.hunt.round if G.mode == "hunt" else G.round)
+	var rd: int = G.hunt.round if G.mode == "hunt" else G.round
+	squad_hdr.text = "SQUAD · ROUND %d" % rd
+	top_turn_lbl.text = "TURN  %d" % rd
+	var inv := compute_invoice()
+	top_funds_lbl.text = "INVOICE  $%d" % maxi(0, 5000 - int(inv.damage))
+
+	# Mode buttons (Duncan button_normal / button_selected 9-slice + cyan selection discipline)
 	var keys: Array = ["move", "scan", "inspect", "observe"] if G.mode == "hunt" else ["move", "stream", "scan", "trap"]
-	var names: Array = ["1 · MOVE", "2 · PKE SCAN", "3 · INSPECT", "4 · OBSERVE"] if G.mode == "hunt" else ["1 · MOVE", "2 · STREAM", "3 · SCAN", "4 · DEPLOY TRAP"]
-	var subs: Array = ["4 steps per AP", "Range 3, clear sight", "Gold tiles are props", "Range 4, quiet"] if G.mode == "hunt" else ["4 steps per AP", "Range %d, clear line" % STREAM_RANGE, "Lock the weakness", "Clear tile next to you"]
+	var titles: Array = ["MOVE", "SCAN", "INSPECT", "OBSERVE"] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"]
 	var midx: int = keys.find(G.mode_action)
-	var cnts := {}
 	var selb: Dictionary = _sel()
-	for k in keys:
-		cnts[k] = _tile_list(_tiles_for(selb, k)).size()
+	var sb_norm := _sb_btn("button_normal.png")
+	var sb_sel := _sb_btn("button_selected.png")
 	for i in range(4):
-		mode_btns[i].text = names[i] + " ×" + str(cnts[keys[i]]) + "\n" + subs[i]
-		var itex: Texture2D = _tex(MODE_ICONS.get(String(keys[i]), ""))
+		var k := String(keys[i])
+		var cnt: int = _tile_list(_tiles_for(selb, k)).size()
+		var is_sel: bool = (i == midx)
+		mode_btns[i].add_theme_stylebox_override("normal", sb_sel if is_sel else sb_norm)
+		var itex: Texture2D = _tex(MODE_ICONS.get(k, ""))
 		if itex != null:
-			mode_btns[i].icon = itex
-			mode_btns[i].add_theme_constant_override("icon_max_width", 14)
-		mode_btns[i].modulate = Color(1.5, 1.32, 0.85) if i == midx else Color.WHITE
+			mode_btn_icons[i].texture = itex
+			mode_btn_icons[i].modulate = Color("#38D6E8") if is_sel else Color("#EEF2F2")
+		mode_btn_titles[i].text = titles[i]
+		mode_btn_titles[i].label_settings.font_color = Color("#38D6E8") if is_sel else Color("#EEF2F2")
+		mode_btn_subs[i].text = "[%d] · %d tiles" % [i + 1, cnt]
+		mode_btn_subs[i].label_settings.font_color = Color("#F2C230") if cnt > 0 else Color("#9AA7AD")
+
+	# Squad thumbs highlight
 	for i in range(SQUAD.size()):
-		var b: Dictionary = G.busters[i]
-		var selr: bool = (i == G.sel)
-		var bar := ""
-		for j in range(b.ap):
-			bar += "▮"
-		for j in range(2 - b.ap):
-			bar += "▯"
-		var heat := ""
-		for j in range(b.heat):
-			heat += "🔥"
-		var mode_word := ""
-		if selr and G.mode != "over":
-			var nms: Array = ["MOVE", "SCAN", "INSPECT", "OBSERVE"] if G.mode == "hunt" else ["MOVE", "STREAM", "SCAN", "TRAP"]
-			var kidx: int = keys.find(G.mode_action)
-			mode_word = nms[kidx] if kidx >= 0 else ""
-		var line := ("[color=#e8c747]▸ %s[/color]" % b.name) if selr else ("[color=#cfc7b0]%s[/color]" % b.name)
-		if mode_word != "":
-			line += "  [color=#9a917d]%s[/color]" % mode_word
-		line += "  [color=%s]%s[/color]" % ["#7fd48a" if b.ap > 0 else "#8a4a3a", bar]
-		line += "  [color=#8a8672]T%d[/color]" % b.traps
-		if heat != "":
-			line += "  %s" % heat
-		squad_rtls[i].text = line
-	var s: Dictionary = _sel()
-	var hb2 := ""
-	for j in range(s.heat):
-		hb2 += "▮"
-	for j in range(3 - s.heat):
-		hb2 += "▯"
-	var det := "PACK HEAT " + hb2
-	if s.slimed:
-		det += "  ·  SLIMED −1 AP"
-	if G.mode == "combat" and G.ghost.revealed and not G.ghost.caught:
-		det += "  ·  SLIMER %d%%" % G.ghost.stam
-	squad_det.text = det
+		var is_cur: bool = (i == G.sel)
+		squad_thumb_frames[i].modulate = Color("#38D6E8") if is_cur else Color(0.55, 0.62, 0.68, 0.75)
+		squad_thumbs[i].modulate = Color.WHITE if is_cur else Color(0.75, 0.78, 0.82, 0.9)
+
+	# Active Ghostbuster card (Duncan panel_selected + portrait_frame + AP pips + pack_heat_0..3)
+	var bn := String(selb.name)
+	card_portrait.texture = _tex(COMM_PORTRAITS.get(bn.to_lower(), ""))
+	card_tape_lbl.text = String(BUSTER_LAST_NAMES.get(bn, bn.to_upper()))
+	card_name_lbl.text = String(BUSTER_FULL_NAMES.get(bn, bn.to_upper()))
+	card_role_lbl.text = String(selb.role).to_upper()
+	for pi in range(2):
+		card_ap_pips[pi].texture = _tex(UI_DIR + ("ap_pip_on.png" if pi < int(selb.ap) else "ap_pip_off.png"))
+	card_ap_lbl.text = "%d / 2" % int(selb.ap)
+	var h_clamped: int = clampi(int(selb.heat), 0, 3)
+	card_heat_img.texture = _tex(UI_DIR + "pack_heat_%d.png" % h_clamped)
+	card_heat_lbl.text = "%d / 3" % h_clamped
+	var trap_str := "TRAPS: %d" % int(selb.traps)
+	if selb.slimed:
+		trap_str += "  ·  SLIMED"
+	card_trap_lbl.text = trap_str
+
+	# Top bar PKE / Disturbance / Slimer meter
 	if G.mode == "hunt":
 		var ck: int = G.hunt.clock
-		var stage_word := "AMBIENT HUM"
-		if ck >= 90:
-			stage_word = "MANIFEST IMMINENT"
-		elif ck >= 70:
-			stage_word = "ACTIVE"
+		var dist_file := "disturbance_quiet.png"
+		var dist_word := "QUIET"
+		var dist_col := Color("#7ED957")
+		if ck >= 70:
+			dist_file = "disturbance_activity.png"
+			dist_word = "ACTIVITY"
+			dist_col = Color("#D7261E")
 		elif ck >= 40:
-			stage_word = "UNEASY"
-		clock_lbl.text = "ROUND %d · HUNT · %s" % [G.hunt.round, stage_word]
-		clock_sub.text = "THE CLOCK · %d / 100 PKE" % ck
-		clock_fill.size.x = 318.0 * float(ck) / 100.0
-		clock_fill.color = COL_GOOD if ck < 40 else (COL_GOLD if ck < 70 else COL_BAD)
+			dist_file = "disturbance_unease.png"
+			dist_word = "UNEASE"
+			dist_col = Color("#F2C230")
+		top_dist_icon.texture = _tex(UI_DIR + dist_file)
+		top_dist_lbl.text = dist_word
+		top_dist_lbl.label_settings.font_color = dist_col
+		clock_lbl.text = "PKE  %d / 100" % ck
+		clock_sub.text = "HUNT PHASE"
+		clock_fill.size.x = 138.0 * float(ck) / 100.0
+		clock_fill.color = dist_col
 	elif G.mode == "combat":
-		clock_lbl.text = "ROUND %d · COMBAT" % G.round
-		clock_sub.text = "SLIMER · %d%% — spring under 50" % G.ghost.stam
-		clock_fill.size.x = 318.0 * float(G.ghost.stam) / 100.0
-		clock_fill.color = COL_GOOD if G.ghost.stam > 50 else (COL_GOLD if G.ghost.stam > 25 else COL_BAD)
+		top_dist_icon.texture = _tex(UI_DIR + "disturbance_activity.png")
+		top_dist_lbl.text = "COMBAT"
+		top_dist_lbl.label_settings.font_color = Color("#D7261E")
+		clock_lbl.text = "SLIMER  %d%%" % int(G.ghost.stam)
+		clock_sub.text = "SPRING UNDER 50%"
+		clock_fill.size.x = 138.0 * float(G.ghost.stam) / 100.0
+		clock_fill.color = Color("#7ED957") if G.ghost.stam > 50 else (Color("#F2C230") if G.ghost.stam > 25 else Color("#D7261E"))
 	else:
-		clock_lbl.text = "CASE CLOSED" if G.ghost.caught else "THE BALLROOM WON"
+		clock_lbl.text = "CASE CLOSED" if G.ghost.caught else "BALLROOM LOST"
 		clock_sub.text = ""
 		clock_fill.size.x = 0.0
-	var inv := compute_invoice()
+
+	# Compact objective banner text
 	var o1 := "■" if G.hunt.scans > 0 else "□"
 	var o2 := "■" if G.hunt.inspects > 0 else "□"
 	var o3 := "■" if (G.hunt.intel or G.ghost.revealed) else "□"
-	mission_rtl.text = "[i][color=#8f9ab0]Janine: \"Sedgewick Hotel, ballroom. After closing. The client wants this handled quietly.\"[/color][/i]\n\n%s Scan for PKE signatures (Range 3)\n%s Inspect unusual props\n%s Locate the Class V hidden entity\n[i][color=#9a917d]He's hiding in one of the ordinary things. The chandelier is too obvious.[/color][/i]\n\n[b][color=#e8c747]THE INVOICE: $5,000[/color][/b]\n[color=#8a8672]Evidence %d/5 · %d team turns · damage $%d[/color]" % [o1, o2, o3, inv.evidence, inv.team_turns, inv.damage]
+	if G.mode == "hunt":
+		mission_rtl.text = "%s Scan PKE  ·  %s Inspect props  ·  %s Locate entity  [color=#9AA7AD](%d/5)[/color]" % [o1, o2, o3, inv.evidence]
+	else:
+		mission_rtl.text = "Wrangle Slimer under 50%%, deploy a Ghost Trap, and spring it!  [color=#F2C230](Damage $%d)[/color]" % int(inv.damage)
 
 func _tiles_for(b: Dictionary, key: String) -> Dictionary:
 	# the per-action reachable tile set for one buster; shared by the floor
@@ -2300,19 +2901,21 @@ func _refresh_overlays() -> void:
 	for t in _tile_list(tiles):
 		var idx: int = t.y * W + t.x
 		var q2: MeshInstance3D = overlay_pool[idx]
+		q2.position = tile_world(t.x, t.y) + Vector3(0, 0.008, 0)
 		q2.visible = true
 		var key := str(t.x) + "," + str(t.y)
-		# alpha raised hard: faint tiles vanished against the moody ballroom
-		# (Steve's "the guides never came through", Dec 21 night)
-		var col := Color(0.35, 0.65, 1.0, 0.42)
+		# Distinct XCOM tactical colors per mode, cleanly visible on the moody ballroom floor
+		var col := Color(0.24, 0.72, 1.0, 0.48)
 		if G.mode_action == "scan":
-			col = Color(0.35, 0.65, 1.0, 0.34)
+			col = Color(0.25, 0.95, 0.48, 0.42)
 		elif G.mode_action == "inspect":
-			col = Color(0.9, 0.7, 0.25, 0.55) if inspect_near.has(key) else Color(0.9, 0.7, 0.25, 0.22)
+			col = Color(0.98, 0.76, 0.22, 0.62) if inspect_near.has(key) else Color(0.92, 0.70, 0.22, 0.26)
 		elif G.mode_action == "observe":
-			col = Color(0.55, 0.85, 0.6, 0.34)
+			col = Color(0.32, 0.88, 0.78, 0.40)
 		elif G.mode_action == "stream":
-			col = Color(1.0, 0.35, 0.25, 0.55)
+			col = Color(1.0, 0.42, 0.18, 0.64)
+		elif G.mode_action == "trap":
+			col = Color(1.0, 0.78, 0.15, 0.60)
 		(q2.material_override as StandardMaterial3D).albedo_color = col
 
 func _scan_tiles(b: Dictionary) -> Array:
@@ -2369,21 +2972,133 @@ func _add_decal(tile: Dictionary, col: Color) -> void:
 	(q.material_override as StandardMaterial3D).albedo_color = col
 	q.visible = true
 
-func _add_trap_visual(tile: Dictionary) -> void:
-	var g := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
-	cy.top_radius = 0.28
-	cy.bottom_radius = 0.28
-	cy.height = 0.05
-	g.mesh = cy
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color("#e8b23a")
-	g.material_override = m
-	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(g)
-	g.position = tile_world(tile.x, tile.y) + Vector3(0, 0.03, 0)
-	trap_visuals.append(g)
+func _add_trap_visual(tile: Dictionary, owner_bi: int = 0) -> void:
+	var holder := Node3D.new()
+	holder.name = "DeployedTrap_%d_%d" % [tile.x, tile.y]
+	holder.set_meta("tile_x", tile.x)
+	holder.set_meta("tile_y", tile.y)
+	root.add_child(holder)
+	var trap_pos := tile_world(tile.x, tile.y) + Vector3(0, 0.005, 0)
+	var tps: PackedScene = load("res://models/ghost_trap.glb")
+	var trap_node: Node3D = tps.instantiate() if tps != null else Node3D.new()
+	trap_node.name = "TrapMesh"
+	trap_node.position = trap_pos
+	trap_node.scale = Vector3.ONE * 1.15
+	holder.add_child(trap_node)
+	holder.set_meta("trap_node", trap_node)
+	# Glowing ecto-capture light cone (hidden until trap is sprung)
+	var cone_origin := UalRetarget._find_socket(trap_node, "light_cone_origin")
+	var cone := MeshInstance3D.new()
+	cone.name = "CaptureCone"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.55
+	cm.bottom_radius = 0.08
+	cm.height = 1.65
+	cone.mesh = cm
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cmat.albedo_color = Color(0.45, 0.95, 1.0, 0.55)
+	cone.material_override = cmat
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cone.position = (cone_origin.global_position if cone_origin != null else trap_pos) + Vector3(0, 0.82, 0)
+	cone.visible = false
+	holder.add_child(cone)
+	holder.set_meta("capture_cone", cone)
+	var clight := OmniLight3D.new()
+	clight.light_color = Color(0.45, 0.92, 1.0)
+	clight.light_energy = 0.0
+	clight.omni_range = 4.5
+	clight.shadow_enabled = false
+	clight.position = trap_pos + Vector3(0, 0.35, 0)
+	holder.add_child(clight)
+	holder.set_meta("capture_light", clight)
+	# Trap pedal beside the deploying buster's foot + dynamic cable to trap
+	var pedal_pos := trap_pos + Vector3(0.32, 0.0, 0.32)
+	if G.has("busters") and owner_bi >= 0 and owner_bi < G.busters.size():
+		var ob: Dictionary = G.busters[owner_bi]
+		pedal_pos = tile_world(ob.x, ob.y) + Vector3(0.18, 0.005, 0.14)
+	var pps: PackedScene = load("res://models/trap_pedal.glb")
+	if pps != null:
+		var pedal: Node3D = pps.instantiate()
+		pedal.name = "TrapPedal"
+		pedal.position = pedal_pos
+		pedal.scale = Vector3.ONE * 1.35
+		holder.add_child(pedal)
+		pedal.look_at(Vector3(trap_pos.x, pedal_pos.y, trap_pos.z), Vector3.UP)
+		holder.set_meta("pedal_node", pedal)
+		# Dynamic floor cable connecting trap to pedal
+		var cable := MeshInstance3D.new()
+		var span := trap_pos.distance_to(pedal_pos)
+		if span > 0.05:
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.018, 0.012, span)
+			cable.mesh = bm
+			var kmat := StandardMaterial3D.new()
+			kmat.albedo_color = Color(0.08, 0.08, 0.09)
+			kmat.roughness = 0.7
+			cable.material_override = kmat
+			cable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(cable)
+			cable.global_position = (trap_pos + pedal_pos) * 0.5 + Vector3(0, 0.012, 0)
+			cable.look_at(Vector3(trap_pos.x, cable.global_position.y, trap_pos.z), Vector3.UP)
+	var cone_world: Vector3 = cone_origin.global_position if cone_origin != null else trap_pos + Vector3(0, 0.12, 0)
+	ParanormalVfx.upgrade_trap(holder, trap_node, cone_world)
+	trap_visuals.append(holder)
+
+func _anim_spring_trap(e: Dictionary, gen0: int) -> void:
+	var tx: int = int(e.tile.x)
+	var ty: int = int(e.tile.y)
+	var caught: bool = bool(e.get("caught", false))
+	var holder: Node3D = null
+	for h in trap_visuals:
+		if h is Node3D and int(h.get_meta("tile_x", -1)) == tx and int(h.get_meta("tile_y", -1)) == ty:
+			holder = h
+			break
+	if holder != null:
+		var pedal: Node3D = holder.get_meta("pedal_node", null)
+		if pedal != null:
+			var hinge := UalRetarget._find_socket(pedal, "tread_hinge")
+			if hinge != null:
+				hinge.rotation.x = deg_to_rad(-18.0)
+		var tnode: Node3D = holder.get_meta("trap_node", null)
+		if tnode != null:
+			var tap: AnimationPlayer = root._find_anim(tnode)
+			if tap and tap.has_animation("Trap_Open_Close"):
+				tap.play("Trap_Open_Close")
+		ParanormalVfx.trap_set_state(holder, "sprung")
+		ParanormalVfx.trap_burst(holder)
+	if caught:
+		_play_slimer_clip("Trapped")
+		var gnode: Node3D = root.slimer
+		var start_p := gnode.global_position
+		var end_p := tile_world(tx, ty) + Vector3(0, 0.08, 0)
+		var base_s := gnode.scale
+		var t := 0.0
+		while t < 1.0:
+			var dt: float = get_process_delta_time()
+			t += dt / 0.85
+			var u := minf(t, 1.0)
+			gnode.global_position = start_p.lerp(end_p, u * u)
+			gnode.scale = base_s * (1.0 - 0.85 * u)
+			await get_tree().process_frame
+			if gen != gen0:
+				return
+		gnode.visible = false
+		gnode.scale = Vector3.ONE * root.SLIMER_SCALE
+	else:
+		_play_slimer_clip("Hit")
+		await get_tree().create_timer(0.65).timeout
+		if gen != gen0:
+			return
+	if holder != null:
+		if caught:
+			ParanormalVfx.trap_burst(holder)
+			ParanormalVfx.trap_set_state(holder, "spent")
+		else:
+			ParanormalVfx.trap_set_state(holder, "armed")
 
 func _refresh_traps() -> void:
 	for g in trap_visuals:
@@ -2392,7 +3107,7 @@ func _refresh_traps() -> void:
 	if not G.has("traps"):
 		return
 	for t in G.traps:
-		_add_trap_visual({"x": t.x, "y": t.y})
+		_add_trap_visual({"x": t.x, "y": t.y}, int(t.get("owner_bi", 0)))
 
 func _refresh_traces() -> void:
 	if not G.has("hunt"):
@@ -2520,8 +3235,90 @@ func _restart() -> void:
 	_refresh_traps()
 	beam_a.visible = false
 	beam_b.visible = false
+	_vfx_hide_all_beams()
+	if audio != null:
+		audio.reset()
 	root.slimer.visible = false
+	if root.slimer_shadow:
+		root.slimer_shadow.visible = false
 	_reset_game()
-	cam.global_transform = cam_fit_tf
+	zoom_factor = START_ZOOM
+	orbit_yaw = 0.0
+	cam.global_transform = _apply_camera_dressing(cam_fit_tf) if cam_dressed else cam_fit_tf
 	root._place_backdrop(cam)
 	busy = false
+
+# ---------------------------------------------------------------- paranormal VFX tick
+# ---------------------------------------------------------------- paranormal audio
+func _audio_setup() -> void:
+	if audio != null and is_instance_valid(audio):
+		return
+	audio = ParanormalAudio.new()
+	audio.name = "ParanormalAudio"
+	add_child(audio)
+
+
+func _audio_stop_streams() -> void:
+	if audio != null:
+		audio.stop_all_streams()
+
+
+# Scan pose -> PKE tier from the reading that follows it in the same event
+# list (float word + status text). Taunt pose -> Slimer's short bark.
+func _audio_pose(e: Dictionary, ev: Array, ei: int) -> void:
+	if audio == null:
+		return
+	var action := String(e.get("action", ""))
+	if action == "taunt":
+		audio.play_slimer("taunt", -2.0)
+		return
+	if action != "scan":
+		return
+	var word := ""
+	var text := ""
+	for j in range(ei + 1, ev.size()):
+		var f: Dictionary = ev[j]
+		if f.kind == "pose":
+			break
+		if f.kind == "float" and word == "":
+			word = String(f.text)
+		elif f.kind == "status" and text == "":
+			text = String(f.text)
+	var tier := "low"
+	if word == "WEAKNESS":
+		tier = "full"          # combat scan of Slimer up close
+	elif word == "ACTIVE":
+		if text.contains("very close"):
+			tier = "full"
+		elif text.contains("faint"):
+			tier = "high"
+		else:
+			tier = "mid"          # on the meter's edge
+	elif word == "RESIDUAL":
+		tier = "low"
+	audio.play_pke(tier)
+
+
+func _vfx_tick(dt: float) -> void:
+	vfx_time += dt
+	if not G.has("busters"):
+		return
+	for bi in range(G.busters.size()):
+		var b: Dictionary = G.busters[bi]
+		var n: Node3D = b.node
+		if n == null or not is_instance_valid(n):
+			continue
+		var streaming: bool = bool(n.get_meta("vfx_streaming", false))
+		var aiming := false
+		var ap: AnimationPlayer = b.get("anim")
+		if ap != null and String(ap.current_animation) in ["Aim", "ual/Pistol_Aim_Neutral"]:
+			aiming = true
+		ParanormalVfx.update_equipment(n, vfx_time + float(bi) * 0.37, float(b.get("heat", 0)), streaming, aiming)
+		var prox := 0.0
+		if G.has("ghost") and bool(G.ghost.get("revealed", false)):
+			var d := float(tdist(b, G.ghost))
+			prox = clampf(1.0 - d / 8.0, 0.0, 1.0)
+		ParanormalVfx.update_pke(n, vfx_time, prox)
+	for h in trap_visuals:
+		if h is Node3D:
+			ParanormalVfx.trap_tick(h, dt)
